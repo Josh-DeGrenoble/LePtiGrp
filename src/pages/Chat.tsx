@@ -2,6 +2,7 @@ import { HeaderMenu } from '../components/HeaderMenu'
 import { PollCard } from '../components/PollCard'
 import { BackButton } from '../components/BackButton'
 import { ask, notify } from '../components/Dialog'
+import { clearNotifs } from '../lib/push'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { supabase, errMsg, isPinned, type Member, type Message } from '../lib/supabase'
@@ -79,6 +80,13 @@ export default function Chat() {
   // réponse en cours (glisser un message vers la droite)
   const [reply, setReply] = useState<ReplyRef | null>(null)
   useEffect(() => setReply(null), [id])
+  // conv ouverte : ses notifs n'ont plus lieu d'être
+  useEffect(() => {
+    const clear = () => { if (document.visibilityState === 'visible') clearNotifs(`/c/${id}`) }
+    clear()
+    document.addEventListener('visibilitychange', clear)
+    return () => document.removeEventListener('visibilitychange', clear)
+  }, [id])
   // Bas du fil : on suit les nouveaux messages seulement si on y est ; sinon bouton ↓ avec le nombre de nouveaux
   const [atBottom, setAtBottom] = useState(true)
   const atBottomRef = useRef(true)

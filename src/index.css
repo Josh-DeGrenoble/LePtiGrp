@@ -808,6 +808,11 @@ h1, .chat-title-text > span, .conv-name, .me-name, .sheet-title, .sgroup-title, 
 .bubble-text { font-size: calc(16px * var(--ts, 1)); }
 .bubble-name, .bubble-head { font-size: calc(13px * var(--ts, 1)); }
 .msg-meta { font-size: calc(11px * var(--ts, 1)); }
+/* Texte agrandi : bulles plus larges (82 % → 96 % en x3), sinon 2-3 mots par ligne */
+.chat-screen .bubble, .chat-screen .bubble.has-poll { --bw: min(calc(82% + (var(--ts, 1) - 1) * 7%), calc(480px * var(--ts, 1))); max-width: var(--bw); }
+.chat-screen .bubble.has-poll { width: var(--bw); }
+.chat-screen .bubble { padding-inline: calc(12px - (var(--ts, 1) - 1) * 2px); }
+.poll-edit { float: right; display: inline-flex; align-items: center; gap: 4px; margin: -2px 0 0 8px; padding: 3px 10px; border-radius: 99px; border: 1.5px solid currentColor; background: transparent; color: inherit; font-size: 12px; font-weight: 700; }
 .composer textarea { font-size: calc(16px * var(--ts, 1)); }
 .conv-name { font-size: calc(16px * var(--ts, 1)); }
 .conv-last { font-size: calc(14px * var(--ts, 1)); }

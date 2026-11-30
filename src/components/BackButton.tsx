@@ -9,17 +9,52 @@ let lastPath = ''
 // Dernier état de navigation vu pour chaque page (d'où on venait) : remis quand on y retourne sans l'historique,
 // sinon la page parente oublie sa propre page de retour (ex. Sondages -> retour à l'accueil au lieu de la conv)
 const lastState = new Map<string, unknown>()
+type CW = { destroy(): void; onclose: (() => void) | null }
+declare global { interface Window { CloseWatcher?: new () => CW } }
+
 /**
- * Appli ouverte directement sur une page intérieure (notif, lien) : on glisse l'accueil dessous dans l'historique,
- * pour que le retour du téléphone ramène à l'accueil au lieu de fermer l'appli.
- * À appeler avant le 1er rendu. Un rechargement garde l'état du routeur (history.state) : rien n'est ajouté.
+ * Appli ouverte directement sur une page intérieure (notif, lien) : le retour du téléphone doit ramener à l'accueil
+ * au lieu de fermer l'appli. À appeler avant le 1er rendu. Un rechargement garde history.state : rien à faire.
+ *
+ * Piège Chrome Android : une entrée d'historique ajoutée sans geste de l'utilisateur est SAUTÉE par le bouton retour
+ * (« history manipulation intervention »). Glisser l'accueil dessous dès l'ouverture ne sert donc à rien.
+ * - Chrome/Opera : un CloseWatcher capte le 1er retour (autorisé sans geste) et affiche l'accueil.
+ *   Au 1er toucher de l'écran, on glisse l'accueil dans l'historique (geste présent : l'entrée n'est plus sautée).
+ * - Autres navigateurs (pas d'intervention) : on glisse l'accueil tout de suite.
  */
 export function seedHome() {
   const { pathname, search, hash } = window.location
-  if (pathname === '/' || history.state || /^\/(confirmed|confidentialite)$/.test(pathname)) return
-  history.replaceState({ usr: null, key: 'home', idx: 0 }, '', '/')
-  history.pushState({ usr: null, key: 'deep', idx: 1 }, '', pathname + search + hash)
-  stack.push('/')
+  if (pathname === '/' || history.state || /^\/(confirmed|confidentialite|add\/\d+|cercle\/\w+)$/.test(pathname)) return
+  const deep = pathname + search + hash
+  const seed = () => {
+    history.replaceState({ usr: null, key: 'home', idx: 0 }, '', '/')
+    history.pushState({ usr: null, key: 'deep', idx: 1 }, '', deep)
+  }
+  if (!window.CloseWatcher) { seed(); stack.push('/'); return }
+  let watcher: CW | null = new window.CloseWatcher()
+  const stop = () => {
+    watcher?.destroy(); watcher = null
+    for (const e of ['pointerup', 'keydown'] as const) window.removeEventListener(e, onTouch, true)
+  }
+  // 1er retour avant tout toucher : on affiche l'accueil (le routeur suit l'adresse via popstate)
+  watcher.onclose = () => {
+    watcher = null; stop()
+    stack.length = 0
+    history.replaceState({ usr: null, key: 'home', idx: 0 }, '', '/')
+    window.dispatchEvent(new PopStateEvent('popstate', { state: history.state }))
+  }
+  // 1er toucher : on glisse l'accueil dessous, toujours sur la page d'arrivée (sinon on laisse l'historique tel quel)
+  function onTouch(e: Event) {
+    // Échap / touche retour : c'est le CloseWatcher qui s'en charge
+    if (e instanceof KeyboardEvent && /^(Escape|GoBack|BrowserBack)$/.test(e.key)) return
+    stop()
+    if (location.pathname + location.search + location.hash !== deep || stack.length !== 1) return
+    const st = history.state as { usr?: unknown; key?: string } | null
+    history.replaceState({ usr: null, key: 'home', idx: 0 }, '', '/')
+    history.pushState({ usr: st?.usr ?? null, key: st?.key ?? 'deep', idx: 1 }, '', deep)
+    stack.unshift('/')
+  }
+  for (const e of ['pointerup', 'keydown'] as const) window.addEventListener(e, onTouch, true)
 }
 
 /** Sens de la dernière navigation, pour l'animation d'entrée de page */

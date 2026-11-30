@@ -87,3 +87,11 @@ export async function testPush(retry = true): Promise<string> {
   if (r.errors.length) return `Envoi refusé : ${r.errors[0]}`
   return `Notification envoyée à ${r.sent} appareil${r.sent > 1 ? 's' : ''}. Si rien n'arrive, vérifie que Chrome a le droit d'afficher les notifications (réglages Android).`
 }
+
+/** Efface les notifs déjà affichées pour cette page (sinon la pile de messages de la conv continue de grossir) */
+export function clearNotifs(url: string) {
+  if (!('serviceWorker' in navigator)) return
+  navigator.serviceWorker.getRegistration().then((r) => r?.getNotifications()).then((list) => {
+    list?.forEach((n) => { if ((n.data as { url?: string } | null)?.url === url) n.close() })
+  }).catch(() => {})
+}

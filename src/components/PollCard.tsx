@@ -4,6 +4,7 @@ import { readCache, writeCache } from '../lib/network'
 import { useMe } from '../lib/auth'
 import { usePeople } from '../lib/tools'
 import { notify } from './Dialog'
+import { IconCheck, IconPencil } from './Icons'
 
 /** Sondage votable (page Sondage et message dans le chat), résultats en direct */
 export function PollCard({ pollId, compact, version = 0 }: { pollId: string; compact?: boolean; version?: number }) {
@@ -14,6 +15,9 @@ export function PollCard({ pollId, compact, version = 0 }: { pollId: string; com
   const nameOf = (uid: string) => (uid === me ? 'moi' : people.find((p) => p.id === uid)?.display_name ?? '?')
 
   const [reload, setReload] = useState(0)
+  // Dans le chat, un vote déjà fait est verrouillé (pas de changement en touchant sans le vouloir en faisant défiler) :
+  // bouton « Modifier » pour le changer, « Terminer » pour reverrouiller. Page Sondage : toujours ouvert.
+  const [unlocked, setUnlocked] = useState(false)
   useEffect(() => {
     const load = async () => {
       const [{ data: p }, { data: v }] = await Promise.all([
@@ -37,8 +41,12 @@ export function PollCard({ pollId, compact, version = 0 }: { pollId: string; com
   const closesLabel = poll.closes_at && new Date(poll.closes_at).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
   const mine = votes.filter((v) => v.user_id === me).map((v) => v.option)
   const voters = new Set(votes.map((v) => v.user_id)).size
+  const locked = !!compact && !closed && mine.length > 0 && !unlocked
   const vote = async (option: number) => {
     if (closed) return notify('Ce sondage est clôturé.')
+    if (locked) return
+    // choix unique dans le chat : un vote fait = verrouillé de nouveau
+    if (compact && !poll.multiple) setUnlocked(false)
     const had = mine.includes(option)
     // choix unique : voter ailleurs remplace mon vote
     const drop = had ? [option] : poll.multiple ? [] : mine
@@ -53,12 +61,14 @@ export function PollCard({ pollId, compact, version = 0 }: { pollId: string; com
     <div className={`poll${compact ? ' compact' : ''}`} onClick={(e) => e.stopPropagation()}>
       {!compact && <div className="poll-question">{poll.question}</div>}
       <div className="poll-meta">{poll.multiple ? 'Plusieurs réponses possibles' : 'Une seule réponse'} · {voters} votant{voters > 1 ? 's' : ''}
-        {closed ? <b className="poll-closed"> · 🔒 Clôturé</b> : closesLabel && <span> · clôture {closesLabel}</span>}</div>
+        {closed ? <b className="poll-closed"> · 🔒 Clôturé</b> : closesLabel && <span> · clôture {closesLabel}</span>}
+        {compact && !closed && (mine.length > 0 || unlocked) && <button className="poll-edit" onClick={() => setUnlocked(!unlocked)}>
+          {unlocked ? <><IconCheck size={13} /> Terminer</> : <><IconPencil size={13} /> Modifier</>}</button>}</div>
       {poll.options.map((o, i) => {
         const who = votes.filter((v) => v.option === i).map((v) => v.user_id)
         const pct = voters ? Math.round((who.length / voters) * 100) : 0
         return (
-          <button key={i} className={`poll-option${mine.includes(i) ? ' on' : ''}${closed ? ' closed' : ''}`} onClick={() => vote(i)}>
+          <button key={i} className={`poll-option${mine.includes(i) ? ' on' : ''}${closed || locked ? ' closed' : ''}`} aria-disabled={closed || locked} onClick={() => vote(i)}>
             <span className="poll-bar" style={{ width: `${pct}%` }} />
             <span className="poll-label"><span className="poll-check" />{o}</span>
             <span className="poll-count">{who.length}</span>

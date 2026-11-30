@@ -40,9 +40,17 @@ self.addEventListener('push', (event) => {
     // Pas de notif si la conversation est déjà ouverte à l'écran
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
     if (wins.some((w) => w.visibilityState === 'visible' && new URL(w.url).pathname === data.url)) return
-    await self.registration.showNotification(data.title, {
-      body: await decryptBody(data), tag: data.tag, data: { url: data.url }, icon: '/icon-v3-192.png', badge: '/badge-v1.png',
-    })
+    // Même conversation = même tag : la nouvelle notif remplace l'ancienne. Sans renotify, Android la remplace
+    // en silence (ni son ni vibration) : on croyait ne recevoir que la 1re. On empile aussi les derniers messages.
+    const body = await decryptBody(data)
+    const stack = data.tag && data.url.startsWith('/c/')
+    const prev = stack ? (await self.registration.getNotifications({ tag: data.tag }))[0]?.data as { lines?: string[]; n?: number } | undefined : undefined
+    const lines = [...(prev?.lines ?? []), body].slice(-6)
+    const n = (prev?.n ?? 0) + 1
+    await self.registration.showNotification(n > 1 ? `${data.title} · ${n} messages` : data.title, {
+      body: lines.join('\n'), tag: data.tag, renotify: !!data.tag, data: { url: data.url, lines, n },
+      icon: '/icon-v3-192.png', badge: '/badge-v1.png',
+    } as NotificationOptions)
   })())
 })
 
@@ -52,8 +60,12 @@ self.addEventListener('notificationclick', (event) => {
   event.waitUntil((async () => {
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
     const win = wins[0]
-    // navigate() échoue sur une fenêtre pas encore contrôlée par ce service worker : on ouvre alors l'appli à la bonne page
-    if (win) { try { await win.focus(); await win.navigate(url); return } catch { /* on ouvre ci-dessous */ } }
+    // Appli déjà ouverte : elle change de page elle-même (historique gardé, retour = page d'avant, pas de rechargement)
+    if (win) {
+      try { await win.focus(); win.postMessage({ type: 'open', url }); return } catch { /* essai suivant */ }
+      // navigate() échoue sur une fenêtre pas encore contrôlée par ce service worker : on ouvre alors l'appli à la bonne page
+      try { await win.navigate(url); return } catch { /* on ouvre ci-dessous */ }
+    }
     await self.clients.openWindow(url)
   })())
 })
