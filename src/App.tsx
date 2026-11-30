@@ -1,4 +1,4 @@
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { AuthProvider, useAuth } from './lib/auth'
 import { isConfigured } from './lib/supabase'
 import Login from './pages/Login'
@@ -68,6 +68,17 @@ function Routed() {
   const { session, loading } = useAuth()
   useTrackHistory()
   const { pathname } = useLocation()
+  const nav = useNavigate()
+  // notif touchée alors que l'appli est déjà ouverte : le service worker demande la page, on y va sans recharger
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return
+    const onMsg = (e: MessageEvent) => {
+      const d = e.data as { type?: string; url?: string } | null
+      if (d?.type === 'open' && d.url && d.url !== location.pathname) nav(d.url)
+    }
+    navigator.serviceWorker.addEventListener('message', onMsg)
+    return () => navigator.serviceWorker.removeEventListener('message', onMsg)
+  }, [nav])
   const uid = session?.user.id
   const { state: e2ee, checked } = useE2EE()
   const [infoDone, setInfoDone] = useState(false)
