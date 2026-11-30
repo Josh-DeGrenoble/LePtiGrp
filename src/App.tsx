@@ -15,6 +15,7 @@ import { ErrorBoundary } from './components/ErrorBoundary'
 import { rememberFriendCode, addPendingFriend, rememberCircle, joinPendingCircle } from './lib/friends'
 import { initE2EE, useE2EE } from './lib/e2ee'
 import E2EESetup, { hasPassword, E2EEInfo, infoSeen } from './pages/E2EESetup'
+import ResetPassword from './pages/ResetPassword'
 
 
 // Pages chargées à la demande : l'ouverture n'attend que la liste des conversations et le chat.
@@ -65,7 +66,7 @@ export function preloadPages() {
 }
 
 function Routed() {
-  const { session, loading } = useAuth()
+  const { session, loading, recovery, endRecovery } = useAuth()
   useTrackHistory()
   const { pathname } = useLocation()
   const nav = useNavigate()
@@ -83,6 +84,8 @@ function Routed() {
   const { state: e2ee, checked } = useE2EE()
   const [infoDone, setInfoDone] = useState(false)
   useEffect(() => { if (uid) initE2EE(uid) }, [uid])
+  // lien de réinitialisation expiré ou déjà utilisé : pas de session, on oublie la demande
+  useEffect(() => { if (!loading && !session && recovery) endRecovery() }, [loading, session, recovery, endRecovery])
   useEffect(() => { if (uid && e2ee === 'ready') preloadPages() }, [uid, e2ee])
   // envois seulement une fois la clé locale confirmée par le serveur (l'affichage, lui, n'attend pas)
   useEffect(() => { if (uid && e2ee === 'ready' && checked) { startOutbox(); syncPush(); startReminders(); addPendingFriend(); joinPendingCircle() } }, [uid, e2ee, checked])
@@ -94,6 +97,8 @@ function Routed() {
   if (pathname === '/confidentialite') return <Suspense fallback={null}><Privacy /></Suspense>
   if (loading) return <div className="splash">LePtiGrp</div>
   if (!session) return <Login />
+  // lien « mot de passe oublié » : nouveau mot de passe d'abord (avant le déverrouillage des clés)
+  if (recovery) return <ResetPassword uid={session.user.id} />
   if (e2ee !== 'ready') return <E2EESetup state={e2ee} uid={session.user.id} email={session.user.email ?? ''} hasPassword={hasPassword(session.user)} />
   if (!infoDone && !infoSeen(session.user.id, session.user.user_metadata)) return <E2EEInfo uid={session.user.id} onDone={() => setInfoDone(true)} />
   return (<>

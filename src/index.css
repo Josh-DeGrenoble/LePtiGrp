@@ -153,7 +153,7 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--primary); 
 /* Fenêtres de confirmation */
 .center-modal { align-items: center; padding: 24px; }
 .dialog { background: var(--bg); border-radius: 18px; padding: 20px; width: 100%; max-width: 340px; box-shadow: var(--shadow); animation: fade .15s; }
-.dialog p { margin: 0 0 18px; }
+.dialog p { margin: 0 0 18px; white-space: pre-line; }
 .dialog-actions { display: flex; gap: 8px; justify-content: flex-end; }
 .danger-btn { background: var(--danger); color: #fff; }
 
@@ -1057,3 +1057,13 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
 .react-tabs small { font-size: 12px; font-weight: 700; color: var(--muted); }
 .who-list .srow:disabled { opacity: 1; color: var(--text); }
 .who-emoji { font-size: 22px; flex: none; }
+
+/* Champ mot de passe : dernière lettre visible un instant + œil */
+.pw-field { position: relative; width: 100%; }
+.pw-field input { padding-right: 92px; }
+.pw-eye { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; display: grid; place-items: center; color: var(--muted); }
+.pw-peek { position: absolute; right: 46px; top: 50%; transform: translateY(-50%); min-width: 28px; padding: 2px 8px; border-radius: 8px; text-align: center; font-weight: 700; font-size: 17px;
+  color: var(--primary); background: color-mix(in srgb, var(--primary) 14%, transparent); pointer-events: none; animation: pw-peek 1.2s ease forwards; }
+@keyframes pw-peek { 0% { opacity: 0; } 8%, 75% { opacity: 1; } 100% { opacity: 0; } }
+.pw-rule.ko { color: var(--danger); }
+.forgot-link { align-self: center; padding: 4px 8px; font-size: 14px; }

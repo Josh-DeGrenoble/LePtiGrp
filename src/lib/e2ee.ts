@@ -94,6 +94,23 @@ export async function changePassword(email: string, current: string, next: strin
   if (me) await saveBackup(me)
 }
 
+/** Mot de passe oublié : lien de réinitialisation envoyé par mail (ouvre /reset avec une session de récupération) */
+export async function sendPasswordReset(email: string) {
+  const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/reset` })
+  if (error) throw error
+}
+
+/** Nouveau mot de passe après le lien reçu par mail. La sauvegarde des clés, faite avec l'ancien, ne s'ouvre plus :
+ *  clé encore sur ce téléphone = on la resauvegarde (rien de perdu), sinon nouvelles clés (anciens messages illisibles) */
+export async function resetPassword(uid: string, next: string) {
+  const k = await keysOf(next)
+  const { error } = await supabase.auth.updateUser({ password: k.authPassword })
+  if (error) throw error
+  kekRoot = k.kekRoot
+  await initE2EE(uid)
+  if (state === 'reset' || state === 'restore') await newKeys(uid)
+}
+
 /** Écran de déverrouillage : le mot de passe est bon s'il ouvre la sauvegarde des clés */
 export async function unlock(uid: string, password: string) {
   const root = (await keysOf(password)).kekRoot
