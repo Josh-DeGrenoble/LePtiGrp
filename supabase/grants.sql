@@ -40,6 +40,12 @@ begin
     revoke update on public.events from authenticated;
     grant update (title, day, at_time, place, repeat, repeat_until) on public.events to authenticated;
   end if;
+  if to_regclass('public.santas') is not null then  -- Père Noël secret (santa.sql) : drawn_at seulement via draw_santa
+    revoke update on public.santas, public.santa_players from authenticated;
+    revoke insert, update, delete on public.santa_pairs from authenticated;
+    grant update (title, budget, exchange_day) on public.santas to authenticated;
+    grant update (wish) on public.santa_players to authenticated;
+  end if;
   -- réglages de l'activité des outils (activity.sql)
   if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'members' and column_name = 'show_tools') then
     grant update (show_tools, notify_tools) on public.members to authenticated;

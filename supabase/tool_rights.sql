@@ -47,7 +47,7 @@ do $$
 declare t text[];
 begin
   foreach t slice 1 in array array[['lists', 'list'], ['list_items', 'list'], ['ledgers', 'ledger'], ['expenses', 'ledger'],
-                                   ['polls', 'poll'], ['events', 'event']] loop
+                                   ['polls', 'poll'], ['events', 'event'], ['santas', 'santa']] loop
     if to_regclass('public.' || t[1]) is not null then
       execute format('drop trigger if exists guard_tool on public.%I', t[1]);
       execute format('create trigger guard_tool before insert or update or delete on public.%I for each row execute function public.guard_tool(%L)', t[1], t[2]);

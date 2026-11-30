@@ -35,6 +35,7 @@ const pages = {
   CalendarPage: () => import('./pages/CalendarPage'),
   AdminPage: () => import('./pages/AdminPage'),
   EventPage: () => import('./pages/EventPage'),
+  SantaPage: () => import('./pages/SantaPage'),
   Confirmed: () => import('./pages/Confirmed'),
   Privacy: () => import('./pages/Privacy'),
   JoinCircle: () => import('./pages/JoinCircle'),
@@ -54,6 +55,7 @@ const PollPage = lazy(pages.PollPage)
 const CalendarPage = lazy(pages.CalendarPage)
 const AdminPage = lazy(pages.AdminPage)
 const EventPage = lazy(pages.EventPage)
+const SantaPage = lazy(pages.SantaPage)
 const Confirmed = lazy(pages.Confirmed)
 const Privacy = lazy(pages.Privacy)
 const JoinCircle = lazy(pages.JoinCircle)
@@ -111,6 +113,9 @@ function Routed() {
       <Route path="/calendar" element={<CalendarPage />} />
       <Route path="/calendar/new" element={<CalendarPage />} />
       <Route path="/calendar/:id" element={<EventPage />} />
+      <Route path="/santa" element={<ToolIndex key="santa" kind="santa" />} />
+      <Route path="/santa/new" element={<NewTool key="santa" kind="santa" />} />
+      <Route path="/santa/:id" element={<SantaPage />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
     </Suspense>

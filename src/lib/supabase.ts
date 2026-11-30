@@ -12,7 +12,7 @@ export type Profile = {
   show_tools_default?: ToolKey[]; notify_tools_default?: ToolKey[]
 }
 /** Outils dont l'activité peut s'afficher dans le chat */
-export type ToolKey = 'list' | 'poll' | 'ledger' | 'event'
+export type ToolKey = 'list' | 'poll' | 'ledger' | 'event' | 'santa'
 export type Tag = { id: string; name: string; color: string }
 export type Role = 'super_admin' | 'admin' | 'member'
 
@@ -49,7 +49,7 @@ export type Message = {
   pinned_at: string | null; pinned_until: string | null; pinned_by: string | null; created_at: string
   client_id?: string | null; poll_id?: string | null
   /** 'activity' : modif d'un outil rattaché à la conv, écrite par le serveur, en clair */
-  kind?: 'msg' | 'activity'; tool?: 'list' | 'ledger' | 'poll' | null; tool_id?: string | null; tool_name?: string | null
+  kind?: 'msg' | 'activity'; tool?: ToolKey | null; tool_id?: string | null; tool_name?: string | null
 }
 
 export function isPinned(m: Message, now = Date.now()) {
@@ -85,6 +85,9 @@ export type Ledger = Shared & { name: string }
 /** Événement du calendrier (calendar.sql) : `day` AAAA-MM-JJ, `at_time` HH:MM:SS */
 export type Repeat = 'day' | 'week' | 'month' | 'year'
 export type CalEvent = Shared & { title: string; day: string; at_time: string | null; place: string | null; repeat?: Repeat | null; repeat_until?: string | null }
+/** Père Noël secret (santa.sql) : `drawn_at` non nul = tirage fait ; la cible se lit dans santa_pairs (seulement la sienne) */
+export type Santa = Shared & { title: string; budget: string | null; exchange_day: string | null; drawn_at: string | null }
+export type SantaPlayer = { santa_id: string; user_id: string; wish: string | null }
 export type EventReply = { event_id: string; user_id: string; going: boolean }
 export type Expense = { id: number; ledger_id: string; label: string; amount: number; paid_by: string; split: string[]; spent_at: string; created_at: string; repeat?: 'week' | 'month' | 'year' | null; repeat_until?: string | null }
 export type Poll = Shared & { question: string; options: string[]; multiple: boolean; closes_at?: string | null; dates?: string[] | null }

@@ -768,6 +768,18 @@ h1, .chat-title-text > span, .conv-name, .me-name, .sheet-title, .sgroup-title, 
 .event-head .muted:first-letter { text-transform: uppercase; }
 .event-head-icon { width: 40px; height: 40px; border-radius: 12px; background: var(--surface2); display: flex; align-items: center; justify-content: center; color: var(--primary); flex: none; }
 .event-answer { display: flex; gap: 8px; margin: 12px 0 4px; }
+.santa-target { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 22px 16px; margin-top: 12px; color: inherit; font: inherit; text-align: center;
+  background: color-mix(in srgb, var(--primary) 10%, var(--surface)); border: 1.5px dashed color-mix(in srgb, var(--primary) 45%, transparent); }
+.santa-target.on { border-style: solid; }
+.santa-target b { font-family: var(--font-title); font-size: 18px; }
+.santa-gift { font-size: 44px; line-height: 1; }
+.santa-wish { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.santa-mywish { width: 100%; display: flex; flex-direction: column; gap: 4px; text-align: left; color: inherit; font: inherit; margin-top: 12px; }
+.santa-mywish > span { white-space: pre-wrap; overflow-wrap: anywhere; }
+.santa-who { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.santa-who small { overflow-wrap: anywhere; }
+.santa-draw { margin-top: 14px; }
+.santa-wish-input { width: 100%; box-sizing: border-box; font: inherit; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text); resize: vertical; margin-bottom: 10px; }
 .event-extra { display: flex; flex-direction: column; gap: 8px; }
 /* formulaire d'événement (pop-up) */
 .event-form { display: flex; flex-direction: column; gap: 10px; }

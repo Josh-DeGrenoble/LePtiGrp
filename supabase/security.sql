@@ -70,6 +70,12 @@ do $$ begin
     revoke update on public.events from authenticated;
     grant update (title, day, at_time, place, repeat, repeat_until) on public.events to authenticated;
   end if;
+  if to_regclass('public.santas') is not null then  -- Père Noël secret (santa.sql) : drawn_at seulement via draw_santa
+    revoke update on public.santas, public.santa_players from authenticated;
+    revoke insert, update, delete on public.santa_pairs from authenticated;
+    grant update (title, budget, exchange_day) on public.santas to authenticated;
+    grant update (wish) on public.santa_players to authenticated;
+  end if;
 end $$;
 
 -- ---------- 4. Message de sondage : seulement un sondage de la même conv ----------

@@ -3,7 +3,7 @@ import type { Conversation, Role } from './supabase'
 /** Miroir de public.can() / default_permission() dans supabase/permissions.sql */
 export type Level = 'all' | 'admins' | 'super'
 export type Action = 'write' | 'mention_all' | 'pin' | 'delete_others' | 'invite' | 'kick' | 'edit_info' | 'manage_admins'
-  | 'tool_list' | 'tool_ledger' | 'tool_poll' | 'tool_event'
+  | 'tool_list' | 'tool_ledger' | 'tool_poll' | 'tool_event' | 'tool_santa'
 
 export const PERMISSIONS: { action: Action; label: string; default: Level }[] = [
   { action: 'write', label: 'Écrire des messages', default: 'all' },
@@ -19,6 +19,7 @@ export const PERMISSIONS: { action: Action; label: string; default: Level }[] = 
   { action: 'tool_ledger', label: 'Gérer les comptes', default: 'all' },
   { action: 'tool_poll', label: 'Gérer les sondages', default: 'all' },
   { action: 'tool_event', label: 'Gérer le calendrier', default: 'all' },
+  { action: 'tool_santa', label: 'Gérer les Pères Noël secrets', default: 'all' },
 ]
 
 export const LEVEL_LABEL: Record<Level, string> = { all: 'Tous', admins: 'Admins', super: 'Super' }
