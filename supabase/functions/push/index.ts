@@ -58,6 +58,14 @@ async function purgeMedia(conv: string) {
   return Response.json({ purged: removed })
 }
 
+// Message supprimé : efface sa photo (media/<conv>/<client_id>)
+async function purgeFile(conv: string, file: string) {
+  const uuid = /^[0-9a-f-]{36}$/
+  if (!uuid.test(conv) || !uuid.test(file)) return new Response('bad file', { status: 400 })
+  const { error } = await db.storage.from('media').remove([`${conv}/${file}`])
+  return Response.json({ purged: error ? 0 : 1 })
+}
+
 // Bouton « Tester » des réglages : appelé par l'appli avec la session de l'utilisateur, envoie une notif à ses appareils
 // et renvoie le détail (nombre d'abonnements, codes d'erreur du service push) pour diagnostiquer
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info' }
@@ -109,11 +117,12 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   if (!req.headers.get('x-push-secret')) return sendTest(req)
   if (req.headers.get('x-push-secret') !== Deno.env.get('PUSH_SECRET')) return new Response('forbidden', { status: 403 })
-  const body = await req.json() as { event: 'message' | 'pin' | 'reminders' | 'usage' | 'purge' | 'invite' | 'santa'; message_id: number; event_id?: string; santa_id?: string; actor?: string; kind?: 'db' | 'storage'; pct?: number; conv?: string }
+  const body = await req.json() as { event: 'message' | 'pin' | 'reminders' | 'usage' | 'purge' | 'purge_file' | 'invite' | 'santa'; message_id: number; event_id?: string; santa_id?: string; actor?: string; kind?: 'db' | 'storage'; pct?: number; conv?: string; file?: string }
   const { event, message_id } = body
   if (event === 'reminders') return sendReminders()
   if (event === 'usage') return sendUsage(body.kind!, body.pct!)
   if (event === 'purge') return purgeMedia(body.conv ?? '')
+  if (event === 'purge_file') return purgeFile(body.conv ?? '', body.file ?? '')
   if (event === 'invite') return sendInvite(body.event_id ?? '')
   if (event === 'santa') return sendSanta(body.santa_id ?? '', body.actor)
 
