@@ -3,6 +3,7 @@ import { supabase, errMsg } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { Sheet } from './Sheet'
 import { notify } from './Dialog'
+import { PasswordInput } from './PasswordInput'
 import { changePassword, changeSecret, signIn } from '../lib/e2ee'
 import { hasPassword } from '../pages/E2EESetup'
 
@@ -52,14 +53,14 @@ export function AccountForm({ kind, onClose }: { kind: Kind | null; onClose: () 
           </label>
         </> : <>
           <label className="field-label">Nouveau mot de passe
-            <input type="password" placeholder="8 caractères minimum" value={value} minLength={8} onChange={(e) => setValue(e.target.value)} required autoComplete="new-password" autoFocus />
+            <PasswordInput placeholder="8 caractères minimum" value={value} minLength={8} onChange={(e) => setValue(e.target.value)} required autoComplete="new-password" autoFocus />
           </label>
           <label className="field-label">Confirme le nouveau mot de passe
-            <input type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required autoComplete="new-password" />
+            <PasswordInput value={confirm} onChange={(e) => setConfirm(e.target.value)} required autoComplete="new-password" />
           </label>
         </>}
         <label className="field-label">Ton mot de passe actuel, pour confirmer
-          <input type="password" value={current} onChange={(e) => setCurrent(e.target.value)} required autoComplete="current-password" />
+          <PasswordInput value={current} onChange={(e) => setCurrent(e.target.value)} required autoComplete="current-password" />
         </label>
         {error && <p className="error">{error}</p>}
         <button className="btn primary" disabled={busy}>Valider</button>

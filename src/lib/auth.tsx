@@ -23,8 +23,17 @@ export async function signOut() {
   await supabase.auth.signOut()
 }
 
-type AuthCtx = { session: Session | null; profile: Profile | null; loading: boolean; refreshProfile: () => Promise<void> }
-const Ctx = createContext<AuthCtx>({ session: null, profile: null, loading: true, refreshProfile: async () => {} })
+/** Lien « mot de passe oublié » ouvert : on demande le nouveau mot de passe avant tout (gardé si la page est rechargée).
+ *  Lu au chargement, avant que Supabase n'efface le #type=recovery de l'adresse. */
+const RECOVERY = 'pw-recovery'
+const setRecoveryFlag = (on: boolean) => { try { if (on) sessionStorage.setItem(RECOVERY, '1'); else sessionStorage.removeItem(RECOVERY) } catch { /* rien */ } }
+const recoveryAtStart = (() => {
+  if (/type=recovery/.test(location.hash) || location.pathname === '/reset') setRecoveryFlag(true)
+  try { return sessionStorage.getItem(RECOVERY) === '1' } catch { return false }
+})()
+
+type AuthCtx = { session: Session | null; profile: Profile | null; loading: boolean; refreshProfile: () => Promise<void>; recovery: boolean; endRecovery: () => void }
+const Ctx = createContext<AuthCtx>({ session: null, profile: null, loading: true, refreshProfile: async () => {}, recovery: false, endRecovery: () => {} })
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(storedSession)
@@ -34,6 +43,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   })
   // Session déjà sur le téléphone : on affiche tout de suite (le profil et le jeton se mettent à jour derrière)
   const [loading, setLoading] = useState(() => !session)
+  const [recovery, setRecovery] = useState(recoveryAtStart)
+  const endRecovery = () => { setRecoveryFlag(false); setRecovery(false) }
 
   const loadProfile = async (uid: string | undefined) => {
     if (!uid) { setProfile(null); return }
@@ -49,7 +60,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (data.session) loadProfile(data.session.user.id)
     })
     const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
-      if (event === 'SIGNED_OUT') { clearCache(); resetWrites(); stopReminders() }
+      if (event === 'SIGNED_OUT') { clearCache(); resetWrites(); stopReminders(); setRecoveryFlag(false); setRecovery(false) }
+      if (event === 'PASSWORD_RECOVERY') { setRecoveryFlag(true); setRecovery(true) }
       if (event === 'INITIAL_SESSION') return  // déjà traité par getSession() ci-dessus
       setSession(s)
       setTimeout(() => loadProfile(s?.user.id), 0)
@@ -58,7 +70,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   return (
-    <Ctx.Provider value={{ session, profile, loading, refreshProfile: () => loadProfile(session?.user.id) }}>
+    <Ctx.Provider value={{ session, profile, loading, refreshProfile: () => loadProfile(session?.user.id), recovery, endRecovery }}>
       {children}
     </Ctx.Provider>
   )

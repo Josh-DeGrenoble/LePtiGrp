@@ -3,6 +3,7 @@ import { restore, newKeys, unlock, createKeys, forgotKeys, parsePhrase, initE2EE
 import { supabase, errMsg } from '../lib/supabase'
 import { signOut } from '../lib/auth'
 import { ask } from '../components/Dialog'
+import { PasswordInput } from '../components/PasswordInput'
 
 /** Écran affiché tant que les clés de chiffrement ne sont pas prêtes sur cet appareil (cas rares) */
 export default function E2EESetup({ state, uid, email, hasPassword }: { state: E2EEState; uid: string; email: string; hasPassword: boolean }) {
@@ -41,7 +42,7 @@ function Unlock({ uid, hasPassword, email, create }: { uid: string; hasPassword:
     <form className="login e2ee" onSubmit={go}>
       <h1>🔒 Déverrouiller tes messages</h1>
       <p>Tes messages sont chiffrés. Saisis {pwName(hasPassword)} pour les relire sur ce téléphone.</p>
-      <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={hasPassword ? 'Mot de passe' : 'Mot de passe de chiffrement'} autoComplete="current-password" required autoFocus />
+      <PasswordInput value={password} onChange={(e) => setPassword(e.target.value)} placeholder={hasPassword ? 'Mot de passe' : 'Mot de passe de chiffrement'} autoComplete="current-password" required autoFocus />
       {err && <p className="error">{err}</p>}
       <button className="btn primary" disabled={busy || !password}>{busy ? 'Déverrouillage…' : 'Déverrouiller'}</button>
       {!hasPassword && !create && <button type="button" className="link danger" onClick={() => setForgot(true)}>J'ai oublié mon mot de passe de chiffrement</button>}
@@ -74,8 +75,8 @@ function Choose({ uid, forgot, onBack }: { uid: string; forgot?: boolean; onBack
         <li>📱 Il te sera demandé seulement sur un nouveau téléphone.</li>
         <li>⚠️ <b>Oublié = anciens messages perdus.</b> Choisis-en un dont tu te souviendras.</li>
       </ul>
-      <input type="password" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="Mot de passe de chiffrement" autoComplete="new-password" required minLength={8} autoFocus />
-      <input type="password" value={pw2} onChange={(e) => setPw2(e.target.value)} placeholder="Confirme-le" autoComplete="new-password" required />
+      <PasswordInput value={pw} onChange={(e) => setPw(e.target.value)} placeholder="Mot de passe de chiffrement" autoComplete="new-password" required minLength={8} autoFocus />
+      <PasswordInput value={pw2} onChange={(e) => setPw2(e.target.value)} placeholder="Confirme-le" autoComplete="new-password" required />
       <p className={`pw-rule${pw.length >= 8 ? ' ok' : ''}`}>{pw.length >= 8 ? '✓' : '○'} 8 caractères minimum</p>
       {err && <p className="error">{err}</p>}
       <button className="btn primary" disabled={busy || pw.length < 8 || !pw2}>{busy ? 'Création des clés…' : 'Valider'}</button>
