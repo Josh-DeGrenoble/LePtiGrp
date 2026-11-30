@@ -90,6 +90,15 @@ export default function GroupSettings() {
     await navigator.clipboard?.writeText(other.friend_code)
     setCopied(true); setTimeout(() => setCopied(false), 2000)
   }
+  // ajout d'ami instantané, comme avec son code (les membres d'une conv voient le code les uns des autres)
+  const befriend = async (p: { id: string; display_name: string; friend_code: string }) => {
+    const { data, error } = await supabase.rpc('add_friend_by_code', { code: p.friend_code })
+    if (error || !(data as { id?: string } | null)?.id) return notify(error ? errMsg(error) : 'Ce compte n\'existe plus.')
+    setFriendIds((ids) => [...ids, p.id])
+    notify(`${p.display_name} est maintenant ton ami(e) !`)
+    loadFriends().catch(() => {})
+  }
+  const canBefriend = (p: { id: string; deleted_at?: string | null } | null | undefined) => !!p && p.id !== me && !p.deleted_at && !friendIds.includes(p.id)
   const unfriend = async () => {
     if (!other || !(await ask(`Retirer ${other.display_name} de tes amis ?`))) return
     const { error } = await supabase.rpc('remove_friend', { friend: other.id })
@@ -154,6 +163,9 @@ export default function GroupSettings() {
                 {m.profiles?.display_name}{m.user_id === me && ' (moi)'}
                 {conv.is_group && r !== 'member' && <span className="role-star" title={ROLE_LABEL[r]}><IconStar size={18} filled={r === 'super_admin'} /></span>}
               </button>
+              {canBefriend(m.profiles) && (
+                <button className="icon-btn" onClick={() => befriend(m.profiles!)} aria-label={`Ajouter ${m.profiles!.display_name} en ami`} title="Ajouter en ami"><IconUserPlus /></button>
+              )}
               {c.can('kick') && m.user_id !== me && (m.role === 'member' || isSuper) && (
                 <button className="icon-btn" onClick={() => kick(m)} aria-label="Exclure"><IconUserMinus /></button>
               )}
@@ -190,6 +202,7 @@ export default function GroupSettings() {
       <SGroup>
         {c.can('pin') && <SRow icon={<IconPin size={18} />} label="Désépingler tous les messages" chevron={false}
           onClick={async () => (await ask('Désépingler tous les messages ?')) && call('unpin_all', { conv: id })} />}
+        {!conv.is_group && canBefriend(other) && <SRow icon={<IconUserPlus size={18} />} label="Ajouter en ami" chevron={false} onClick={() => befriend(other!)} />}
         {isFriend && <SRow icon={<IconUserMinus size={18} />} label="Retirer des amis" danger chevron={false} onClick={unfriend} />}
         <SRow icon={conv.is_group ? <IconLeave size={18} /> : <IconTrash size={18} />} danger chevron={false} onClick={leave}
           label={conv.is_group ? 'Quitter le groupe' : 'Supprimer la conversation'}

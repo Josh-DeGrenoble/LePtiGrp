@@ -54,6 +54,16 @@ self.addEventListener('push', (event) => {
   })())
 })
 
+// L'appli ouvre une conv : on efface ses notifs ici (plus fiable que getNotifications() côté page sur Android)
+self.addEventListener('message', (event) => {
+  const d = event.data as { type?: string; url?: string } | undefined
+  if (d?.type !== 'clear-notifs' || !d.url) return
+  const conv = d.url.startsWith('/c/') ? d.url.slice(3) : null
+  event.waitUntil(self.registration.getNotifications().then((list) => list.forEach((n) => {
+    if ((n.data as { url?: string } | null)?.url === d.url || (conv && n.tag.startsWith(conv))) n.close()
+  })))
+})
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   const url = (event.notification.data as { url?: string })?.url ?? '/'

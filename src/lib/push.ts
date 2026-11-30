@@ -91,7 +91,12 @@ export async function testPush(retry = true): Promise<string> {
 /** Efface les notifs déjà affichées pour cette page (sinon la pile de messages de la conv continue de grossir) */
 export function clearNotifs(url: string) {
   if (!('serviceWorker' in navigator)) return
-  navigator.serviceWorker.getRegistration().then((r) => r?.getNotifications()).then((list) => {
-    list?.forEach((n) => { if ((n.data as { url?: string } | null)?.url === url) n.close() })
+  const conv = url.startsWith('/c/') ? url.slice(3) : null
+  const mine = (n: Notification) => (n.data as { url?: string } | null)?.url === url || (!!conv && n.tag.startsWith(conv))
+  // les deux : depuis la page, et en demandant au service worker (getNotifications() côté page peut rendre une liste vide sur Android)
+  navigator.serviceWorker.getRegistration().then(async (r) => {
+    ;(navigator.serviceWorker.controller ?? r?.active)?.postMessage({ type: 'clear-notifs', url })
+    const list = await r?.getNotifications()
+    list?.forEach((n) => { if (mine(n)) n.close() })
   }).catch(() => {})
 }

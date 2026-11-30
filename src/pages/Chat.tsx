@@ -268,7 +268,7 @@ export default function Chat() {
   const startReply = (g: Item[], target: HTMLElement) => {
     const mid = Number(target.closest<HTMLElement>('[data-mid]')?.dataset.mid)
     const m = g.find((it) => it.m?.id === mid)?.m ?? [...g].reverse().find((it) => it.m && keep(it))?.m
-    if (!m) return
+    if (!m || m.deleted_at) return
     const pl = plainOf(m)
     const x = pl?.text ? pl.text.slice(0, 140) : pl?.photo ? '📷 Photo' : m.poll_id ? '📊 Sondage' : '…'
     setReply({ c: m.client_id ?? `m${m.id}`, a: m.author_id, x })
@@ -280,6 +280,8 @@ export default function Chat() {
     el.scrollIntoView({ behavior: 'smooth', block: 'center' })
     el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash')
   }
+  // messages supprimés : leur citation dans une réponse est masquée aussi
+  const goneKeys = new Set(messages.filter((m) => m.deleted_at).map((m) => m.client_id ?? `m${m.id}`))
   const whoName = (uid: string | null) => uid === me ? 'Toi' : names.get(uid ?? '') ?? 'Ancien membre'
   const kindLabel = { pinned: <><IconPin size={14} filled /> Épinglés</>, polls: <><IconPoll size={14} /> Sondages</>, activity: <><IconBell size={14} /> Activité</> }
 
@@ -357,14 +359,14 @@ export default function Chat() {
                   onPointerUp={(e) => {
                     // toucher le nom ou le bord de la bulle = comme toucher son dernier message
                     const d = bubbleTap.current; bubbleTap.current = null
-                    const lastM = [...g].reverse().find((it) => it.m && keep(it))?.m
+                    const lastM = [...g].reverse().find((it) => it.m && keep(it) && !it.m.deleted_at)?.m
                     if (d && lastM && Date.now() - d.t < 450 && Math.abs(e.clientX - d.x) < 10 && Math.abs(e.clientY - d.y) < 10) setQuick((q) => q?.id === lastM.id ? null : lastM)
                   }}
                   className={`bubble${mine ? ' mine' : ''}${g.some((it) => it.m?.poll_id) ? ' has-poll' : ''}${g.every(pinnedLine) ? ' pinned' : ''}${!mine && g.some((it) => { const pl = it.m && plainOf(it.m); return !!pl && (pl.mention_all || pl.mentions.includes(me)) }) ? ' mentioned' : ''}`}>
                   {showWho && <div className="bubble-name" style={{ color: colorOf(name) }}>{name}</div>}
                   {g.map((it, j) => <Fold key={it.key} line hidden={!keep(it)} dataKey={it.key} mid={it.m?.id} arrive={j > 0 && !mine && recent(it.created_at)}>
                     {it.m ? <Line m={it.m} plain={plainOf(it.m)} mine={mine} names={names} last={j === g.length - 1} onPhoto={setViewPhoto}
-                        replyName={whoName} onJump={jump}
+                        replyName={whoName} onJump={jump} gone={(k) => goneKeys.has(k)}
                         onMenu={() => setSelected(it.m!)} onTap={() => setQuick((q) => q?.id === it.m!.id ? null : it.m!)}
                         reactions={reactsOf(it.m.id)} me={me} onReactions={(e) => { setReactsFor(it.m!.id); setReactTab(e) }} />
                       : <PendingLine p={it.p!} replyName={whoName} />}
@@ -484,6 +486,8 @@ export default function Chat() {
 
 function keepBig(old: Message, upd: Message): Message {
   const m = { ...old, ...upd }
+  // message supprimé : on ne remet surtout pas l'ancien contenu
+  if (upd.deleted_at) return { ...m, content: null, ciphertext: null, has_media: false, poll_id: null }
   for (const k of ['ciphertext', 'content', 'epoch', 'client_id'] as const) if (upd[k] == null && old[k] != null) (m as Record<string, unknown>)[k] = old[k]
   return m
 }
@@ -603,10 +607,10 @@ function seenLabel(iso: string) {
 }
 
 /** Une ligne d'une bulle = un message (appui long : épingler, supprimer…) ; petite coche quand il est arrivé */
-function Line({ m, plain, mine, names, onMenu, onPhoto, last, onTap, reactions, me, onReactions, replyName, onJump }: {
+function Line({ m, plain, mine, names, onMenu, onPhoto, last, onTap, reactions, me, onReactions, replyName, onJump, gone }: {
   m: Message; plain: Plain | undefined; mine: boolean; names: Map<string, string>; onMenu: () => void; onPhoto: (p: PhotoRef) => void; last: boolean
   onTap: () => void; reactions: Reaction[]; me: string; onReactions: (emoji: string | null) => void
-  replyName: (uid: string | null) => string; onJump: (key: string) => void
+  replyName: (uid: string | null) => string; onJump: (key: string) => void; gone: (key: string) => boolean
 }) {
   // appui court = réagir / épingler (sauf sur une photo, un sondage, un lien ou un bouton) ; appui long = toutes les options
   const press = useLongPress(onMenu, (e) => { if (!(e.target as HTMLElement).closest('button, a, input, .poll, .photo, .react-chips')) onTap() })
@@ -614,9 +618,14 @@ function Line({ m, plain, mine, names, onMenu, onPhoto, last, onTap, reactions, 
   for (const r of reactions) { const x = counts.get(r.emoji) ?? { n: 0, mine: false }; counts.set(r.emoji, { n: x.n + 1, mine: x.mine || r.user_id === me }) }
   const pinned = isPinned(m)
   const photo = plain?.photo
+  if (m.deleted_at) return (
+    <div className="line deleted"><div className="bubble-text"><i className="muted">🚫 {m.deleted_by && m.deleted_by !== m.author_id
+      ? `Message supprimé par ${m.deleted_by === me ? 'toi' : names.get(m.deleted_by) ?? 'un admin'}` : 'Message supprimé'}</i>
+      <span className="msg-meta">{hhmm(new Date(m.created_at))}</span></div></div>
+  )
   return (
     <div className={`line${pinned ? ' pinned' : ''}${photo ? ' has-photo' : ''}`} {...press}>
-      {plain?.reply && <Quote r={plain.reply} name={replyName(plain.reply.a)} onClick={() => onJump(plain.reply!.c)} />}
+      {plain?.reply && <Quote r={gone(plain.reply.c) ? { ...plain.reply, x: '🚫 Message supprimé' } : plain.reply} name={replyName(plain.reply.a)} onClick={() => onJump(plain.reply!.c)} />}
       {photo && <Photo photo={photo} onOpen={() => onPhoto(photo)} />}
       {!(photo && !plain.text) && <div className="bubble-text">{!plain ? <i className="muted">🔒 Déchiffrement…</i>
         : plain.status === 'locked' ? <i className="muted">🔒 Message illisible : envoyé avant ton arrivée ou avec une ancienne phrase</i>

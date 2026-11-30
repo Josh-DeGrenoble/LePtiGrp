@@ -50,6 +50,8 @@ export type Message = {
   mentions: string[]; mention_all: boolean
   pinned_at: string | null; pinned_until: string | null; pinned_by: string | null; created_at: string
   client_id?: string | null; poll_id?: string | null
+  /** Message supprimé (deleted.sql) : vidé, affiché « Message supprimé » */
+  deleted_at?: string | null; deleted_by?: string | null
   /** 'activity' : modif d'un outil rattaché à la conv, écrite par le serveur, en clair */
   kind?: 'msg' | 'activity'; tool?: ToolKey | null; tool_id?: string | null; tool_name?: string | null
 }
