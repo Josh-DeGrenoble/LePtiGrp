@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { cachedPhoto, photoUrl, type PhotoRef } from '../lib/media'
 import { IconBack, IconClose } from './Icons'
+import { useBackClose } from '../lib/backClose'
 
 /** Photo déchiffrée à la volée ; miniature floue en attendant */
 export function Photo({ photo, onOpen, square }: { photo: PhotoRef; onOpen?: () => void; square?: boolean }) {
@@ -41,6 +42,7 @@ const EASE = 'transform .32s cubic-bezier(.22,.8,.3,1)'
  */
 export function Lightbox({ photo, photos, onClose }: { photo: PhotoRef | null; photos?: PhotoRef[]; onClose: () => void }) {
   const list = photos?.length ? photos : photo ? [photo] : []
+  useBackClose(!!photo, onClose)
   const [idx, setIdx] = useState(0)
   const [dx, setDx] = useState(0)
   const [dy, setDy] = useState(0)  // balayage vertical : vers le bas = fermer

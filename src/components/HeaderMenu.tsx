@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { IconBell, IconDown, IconPlus } from './Icons'
 import { ReminderSheet } from './ReminderSheet'
 import { ToolIcon } from './ToolIcon'
+import { useBackClose } from '../lib/backClose'
 import { TOOLS, cachedTools, loadTools, type ToolItem, type ToolKind } from '../lib/tools'
 
 const KINDS: ToolKind[] = ['notes', 'accounts', 'polls', 'calendar', 'santa']
@@ -30,6 +31,7 @@ export function HeaderMenu({ convId }: { convId?: string }) {
     }
   }
   const close = () => setPos(null)
+  useBackClose(!!pos, close)
   // Les outils sont des pages sœurs : passer de l'un à l'autre remplace la page (pas d'empilement)
   // et le retour ramène toujours à la page d'origine (la conv, ou la liste des convs)
   const inTool = /^\/(notes|accounts|polls|calendar|santa)(\/|$)/.test(pathname)

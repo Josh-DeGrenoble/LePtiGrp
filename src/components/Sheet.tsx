@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useBackClose } from '../lib/backClose'
 
 const TYPABLE = 'input:not([type=date]):not([type=time]):not([type=datetime-local]):not([type=range]):not([type=checkbox]):not([type=radio]):not([disabled]), textarea'
 
@@ -11,6 +12,7 @@ export function Sheet({ open, onClose, title, children, tall, form, autoFocus }:
   open: boolean; onClose: () => void; title?: string; children: ReactNode; tall?: boolean; form?: boolean; autoFocus?: boolean
 }) {
   const [dy, setDy] = useState(0)
+  useBackClose(open, onClose)
   const start = useRef<number | null>(null)
   const box = useRef<HTMLDivElement>(null)
   // le doigt qui a ouvert la fenêtre (appui long) se relève dessus : on ignore les touches des 350 premières ms
