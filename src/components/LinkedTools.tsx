@@ -4,7 +4,7 @@ import { SGroup, SRow } from './SettingsRow'
 import { ToolIcon } from './ToolIcon'
 import { TOOLS, cachedTools, loadTools, type ToolItem, type ToolKind } from '../lib/tools'
 
-const KINDS: ToolKind[] = ['notes', 'accounts', 'polls', 'calendar']
+const KINDS: ToolKind[] = ['notes', 'accounts', 'polls', 'calendar', 'santa']
 
 /** Paramètres d'une conv : tous les outils qui lui sont rattachés (pense-bêtes, comptes, sondages, événements) */
 export function LinkedTools({ convId }: { convId: string }) {

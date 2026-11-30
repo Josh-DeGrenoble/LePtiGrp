@@ -36,7 +36,7 @@ const flip = <T,>(xs: T[], x: T) => xs.includes(x) ? xs.filter((y) => y !== x) :
 /** Réactions proposées à l'appui court sur un message */
 const EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🎉']
 type Reaction = { message_id: number; user_id: string; emoji: string }
-const TOOL_PATH = { list: 'notes', ledger: 'accounts', poll: 'polls', event: 'calendar' } as const
+const TOOL_PATH = { list: 'notes', ledger: 'accounts', poll: 'polls', event: 'calendar', santa: 'santa' } as const
 const TOOL_KIND = TOOL_PATH
 
 export default function Chat() {

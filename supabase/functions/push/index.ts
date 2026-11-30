@@ -93,16 +93,29 @@ async function sendInvite(id: string) {
   return Response.json({ sent: results.filter((r) => r.status === 'fulfilled').length })
 }
 
+// Père Noël secret « avec des amis » (hors conv) : tirage fait → notif aux participants (sans dire la cible)
+async function sendSanta(id: string, actor?: string) {
+  const { data: s } = await db.from('santas').select('id, title').eq('id', id).single()
+  if (!s) return new Response('no santa')
+  const { data: players } = await db.from('santa_players').select('user_id').eq('santa_id', id)
+  const ids = (players ?? []).map((p) => p.user_id as string).filter((u) => u !== actor)
+  const { data: subs } = await db.from('push_subscriptions').select('*').in('user_id', ids)
+  const payload = JSON.stringify({ title: '🎅 Tirage au sort fait !', body: `${short(s.title, 60)} : découvre à qui tu offres un cadeau`, url: `/santa/${s.id}`, tag: `santa-${s.id}` })
+  const results = await sendAll(subs ?? [], payload)
+  return Response.json({ sent: results.filter((r) => r.status === 'fulfilled').length })
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   if (!req.headers.get('x-push-secret')) return sendTest(req)
   if (req.headers.get('x-push-secret') !== Deno.env.get('PUSH_SECRET')) return new Response('forbidden', { status: 403 })
-  const body = await req.json() as { event: 'message' | 'pin' | 'reminders' | 'usage' | 'purge' | 'invite'; message_id: number; event_id?: string; kind?: 'db' | 'storage'; pct?: number; conv?: string }
+  const body = await req.json() as { event: 'message' | 'pin' | 'reminders' | 'usage' | 'purge' | 'invite' | 'santa'; message_id: number; event_id?: string; santa_id?: string; actor?: string; kind?: 'db' | 'storage'; pct?: number; conv?: string }
   const { event, message_id } = body
   if (event === 'reminders') return sendReminders()
   if (event === 'usage') return sendUsage(body.kind!, body.pct!)
   if (event === 'purge') return purgeMedia(body.conv ?? '')
   if (event === 'invite') return sendInvite(body.event_id ?? '')
+  if (event === 'santa') return sendSanta(body.santa_id ?? '', body.actor)
 
   const { data: msg } = await db.from('messages').select('*').eq('id', message_id).single()
   if (!msg) return new Response('no message')
@@ -125,7 +138,7 @@ Deno.serve(async (req) => {
     if (m.user_id === actorId) return false
     if (event === 'pin') return m.notify_pins
     // activité des outils : « Notif » cochée pour cet outil (réglage de la conv, sinon celui par défaut du profil)
-    if (msg.kind === 'activity') return (m.notify_tools ?? (m.profiles as unknown as { notify_tools_default?: string[] } | null)?.notify_tools_default ?? ['list', 'poll', 'ledger', 'event']).includes(msg.tool)
+    if (msg.kind === 'activity') return (m.notify_tools ?? (m.profiles as unknown as { notify_tools_default?: string[] } | null)?.notify_tools_default ?? ['list', 'poll', 'ledger', 'event', 'santa']).includes(msg.tool)
     const mentioned = msg.mention_all || (msg.mentions ?? []).includes(m.user_id)
     return m.notify_all || (m.notify_mentions && mentioned)
   }).map((m) => m.user_id)

@@ -4,7 +4,7 @@ import { readCache, writeCache } from './network'
 import { dbWrite, flushWrites } from './offlineDb'
 
 /** Les outils du menu ▽ : même logique de partage, de liste et de création */
-export type ToolKind = 'notes' | 'accounts' | 'polls' | 'calendar'
+export type ToolKind = 'notes' | 'accounts' | 'polls' | 'calendar' | 'santa'
 
 type Row = Shared & Record<string, unknown>
 
@@ -88,6 +88,14 @@ export const TOOLS: Record<ToolKind, {
     summary: (r) => {
       const yes = (r.event_replies as { going: boolean }[]).filter((x) => x.going).length
       return eventWhen(String(r.day), r.at_time as string | null) + (yes ? ` · ${yes} ✓` : '')
+    },
+  },
+  santa: {
+    table: 'santas', label: 'Père Noël secret', newTitle: 'Nouveau Père Noël secret', placeholder: 'Nom (ex. : Noël en famille)', field: 'title',
+    select: '*, santa_players(user_id)',
+    summary: (r) => {
+      const n = (r.santa_players as unknown[]).length
+      return r.drawn_at ? 'Tirage fait 🎁' : `${n} participant${n > 1 ? 's' : ''}`
     },
   },
   polls: {

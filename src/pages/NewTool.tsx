@@ -21,20 +21,25 @@ export default function NewTool({ kind }: { kind: ToolKind }) {
   const backTo = st?.from ?? `/${kind}`
   const t = TOOLS[kind]
   const [title, setTitle] = useState(params.get('q') ?? '')
-  const [share, setShare] = useState<Share>(() => ({ mode: params.get('conv') ? 'conv' : 'me', conv: params.get('conv'), ids: [] }))
+  const [share, setShare] = useState<Share>(() => ({ mode: params.get('conv') ? 'conv' : kind === 'santa' ? 'free' : 'me', conv: params.get('conv'), ids: [] }))
+  const [budget, setBudget] = useState('')
+  const [exchange, setExchange] = useState<Date | null>(null)
   const [options, setOptions] = useState(['', ''])
   const [multiple, setMultiple] = useState(false)
   const [byDates, setByDates] = useState(false)
   const [dates, setDates] = useState<Date[]>([])
   const [busy, setBusy] = useState(false)
   const filled = byDates ? dates.map(dateLabel) : options.map((o) => o.trim()).filter(Boolean)
+  // Père Noël secret : au moins 3 personnes (moi + 2 amis), ou une conv
   const valid = !!title.trim() && (share.mode !== 'conv' || !!share.conv) && (kind !== 'polls' || filled.length >= 2)
+    && (kind !== 'santa' || share.mode === 'conv' || share.ids.length >= 2)
 
   const create = async () => {
     setBusy(true)
     try {
       const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
       const fields = kind === 'polls' ? { question: title.trim(), options: filled, multiple, ...(byDates && { dates: dates.map(ymd) }) }
+        : kind === 'santa' ? { title: title.trim(), budget: budget.trim() || null, exchange_day: exchange && ymd(exchange) }
         : { name: title.trim() }
       const item = await createTool(kind, fields, share, me)
       // Un sondage de conv apparaît aussi dans le chat, comme un message votable
@@ -59,7 +64,7 @@ export default function NewTool({ kind }: { kind: ToolKind }) {
       <div className="footer-bar"><button className="btn primary wide" disabled={!valid || busy} onClick={create}>Créer</button></div>
     }>
       <div className="card form">
-        <LimitedInput placeholder={t.placeholder} value={title} max={kind === 'polls' ? 200 : 40} onChange={(e) => setTitle(e.target.value)} autoFocus />
+        <LimitedInput placeholder={t.placeholder} value={title} max={kind === 'polls' ? 200 : kind === 'santa' ? 60 : 40} onChange={(e) => setTitle(e.target.value)} autoFocus />
       </div>
       {kind === 'polls' && <>
         <div className="section-title">Réponses</div>
@@ -78,8 +83,16 @@ export default function NewTool({ kind }: { kind: ToolKind }) {
         </div>}
         <Toggle label="Plusieurs réponses possibles" checked={multiple} onChange={setMultiple} />
       </>}
-      <div className="section-title">Partagé avec</div>
-      <ShareChooser value={share} onChange={setShare} />
+      {kind === 'santa' && <>
+        <div className="card form">
+          <LimitedInput placeholder="Budget (ex. : 20 €), facultatif" value={budget} max={30} onChange={(e) => setBudget(e.target.value)} />
+        </div>
+        <div className="section-title">Échange des cadeaux {exchange ? `: ${dateLabel(exchange)}` : '(facultatif)'}</div>
+        <DatePicker value={exchange ? [exchange] : []} onChange={(d) => setExchange(d[0] ?? null)} max={1} single />
+      </>}
+      <div className="section-title">{kind === 'santa' ? 'Qui participe' : 'Partagé avec'}</div>
+      <ShareChooser value={share} onChange={setShare} noSolo={kind === 'santa'} />
+      {kind === 'santa' && share.mode === 'free' && share.ids.length < 2 && <p className="muted small share-hint">Choisis au moins 2 amis (3 participants avec toi).</p>}
     </Screen>
   )
 }

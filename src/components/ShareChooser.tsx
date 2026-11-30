@@ -9,7 +9,7 @@ import type { Share } from '../lib/tools'
 const MODES: { mode: Share['mode']; label: string }[] = [{ mode: 'me', label: 'Moi seul' }, { mode: 'conv', label: 'Une conv' }, { mode: 'free', label: 'Avec des amis' }]
 
 /** Avec qui partager un outil : moi seul, les membres d'une conv, ou des amis choisis (filtre par tags) */
-export function ShareChooser({ value, onChange }: { value: Share; onChange: (s: Share) => void }) {
+export function ShareChooser({ value, onChange, noSolo }: { value: Share; onChange: (s: Share) => void; noSolo?: boolean }) {
   const [convs, setConvs] = useState<ConvSummary[]>(cachedConversations)
   const sizes = useConvSizes()
   useEffect(() => {
@@ -18,7 +18,7 @@ export function ShareChooser({ value, onChange }: { value: Share; onChange: (s: 
 
   return <>
     <div className="segmented share-modes">
-      {MODES.map((m) => <button key={m.mode} className={value.mode === m.mode ? 'on' : ''} onClick={() => onChange({ ...value, mode: m.mode })}>{m.label}</button>)}
+      {MODES.filter((m) => !noSolo || m.mode !== 'me').map((m) => <button key={m.mode} className={value.mode === m.mode ? 'on' : ''} onClick={() => onChange({ ...value, mode: m.mode })}>{m.label}</button>)}
     </div>
     {value.mode === 'me' && <p className="muted small share-hint">Visible par toi seul.</p>}
     {value.mode === 'conv' && <div className="list-card fade-in">
