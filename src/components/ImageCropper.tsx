@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useBackClose } from '../lib/backClose'
 
 const VIEW = 260 // taille du cadre à l'écran
 const OUT = 320 // taille de l'image finale
@@ -6,6 +7,7 @@ const OUT = 320 // taille de l'image finale
 /** Recadrage carré : glisser pour déplacer, curseur (ou molette) pour zoomer */
 export function ImageCropper({ file, onCancel, onDone }: { file: File; onCancel: () => void; onDone: (b: Blob) => void }) {
   const [img, setImg] = useState<HTMLImageElement | null>(null)
+  useBackClose(true, onCancel)
   const [zoom, setZoom] = useState(1)
   const [pos, setPos] = useState({ x: 0, y: 0 })
   const drag = useRef<{ x: number; y: number } | null>(null)

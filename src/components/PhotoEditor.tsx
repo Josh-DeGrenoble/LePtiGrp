@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { fitSize, loadImage } from '../lib/media'
 import { IconClose, IconSend } from './Icons'
+import { useBackClose } from '../lib/backClose'
 
 type Pt = { x: number; y: number }
 type Stroke = { color: string; width: number; pts: Pt[] }
@@ -18,6 +19,7 @@ export function PhotoEditor({ file, onCancel, onSend }: {
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const [img, setImg] = useState<HTMLImageElement | null>(null)
+  useBackClose(true, onCancel)
   const [err, setErr] = useState('')
   const [strokes, setStrokes] = useState<Stroke[]>([])
   const [texts, setTexts] = useState<Txt[]>([])

@@ -4,12 +4,14 @@ import { ask, notify } from './Dialog'
 import { SGroup, SRow } from './SettingsRow'
 import { supabase, errMsg } from '../lib/supabase'
 import { useMe } from '../lib/auth'
+import { useBackClose } from '../lib/backClose'
 
 type Kind = 'bug' | 'idea'
 type Item = { id: number; kind: Kind; message: string; created_at: string; profiles: { display_name: string } | null }
 
 /** Pop-up centrée ; `angry` la fait trembler (et vibrer le téléphone) quelques secondes */
 function Popup({ children, onClose, angry }: { children: ReactNode; onClose: () => void; angry?: boolean }) {
+  useBackClose(true, onClose)
   useEffect(() => { if (angry) navigator.vibrate?.([120, 60, 120, 60, 120, 60, 300]) }, [angry])
   return (
     <div className="popup-backdrop" onClick={onClose}>

@@ -3,6 +3,7 @@ import { PollCard } from '../components/PollCard'
 import { BackButton } from '../components/BackButton'
 import { ask, notify } from '../components/Dialog'
 import { clearNotifs } from '../lib/push'
+import { useBackClose } from '../lib/backClose'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { supabase, errMsg, isPinned, type Member, type Message } from '../lib/supabase'
@@ -66,6 +67,7 @@ export default function Chat() {
   // appui court : réagir avec un smiley ou épingler
   const [quick, setQuick] = useState<Message | null>(null)
   const [reactions, setReactions] = useState<Reaction[]>([])
+  useBackClose(!!quick, () => setQuick(null))
   const bubbleTap = useRef<{ x: number; y: number; t: number } | null>(null)
   // rangée ouverte : un toucher ailleurs (hors bulles et rangée) la ferme
   useEffect(() => {
