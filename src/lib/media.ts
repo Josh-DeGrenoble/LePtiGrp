@@ -75,3 +75,34 @@ export function photoUrl(ref: PhotoRef): Promise<string | null> {
   }
   return p
 }
+
+/** Photo déchiffrée, en octets (pour l'enregistrer sur le téléphone) */
+export async function photoBytes(ref: PhotoRef): Promise<Uint8Array | null> {
+  const url = await photoUrl(ref)
+  if (!url) return null
+  return new Uint8Array(await (await fetch(url)).arrayBuffer())
+}
+
+/** Nom de fichier lisible : LePtiGrp-2026-11-30-14h32-ab12.jpg */
+export function photoName(ref: PhotoRef, at?: string) {
+  const d = at ? new Date(at) : null
+  const p = (n: number) => String(n).padStart(2, '0')
+  const when = d ? `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}h${p(d.getMinutes())}` : 'photo'
+  return `LePtiGrp-${when}-${ref.path.slice(-4)}.jpg`
+}
+
+/** Enregistre un fichier (Téléchargements du téléphone) */
+export function saveFile(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url; a.download = name
+  document.body.appendChild(a); a.click(); a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 30_000)
+}
+
+/** Télécharge une photo déchiffrée */
+export async function downloadPhoto(ref: PhotoRef, at?: string) {
+  const bytes = await photoBytes(ref)
+  if (!bytes) throw new Error('Photo indisponible.')
+  saveFile(new Blob([bytes as BlobPart], { type: 'image/jpeg' }), photoName(ref, at))
+}

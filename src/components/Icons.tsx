@@ -66,3 +66,4 @@ export const IconUsers = ({ size = 20 }: P) => svg(size, <><circle cx="9" cy="8"
 export const IconReply = ({ size = 20 }: P) => svg(size, <><path d="M9 14L4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></>)
 export const IconChat = ({ size = 24 }: P) => svg(size, <path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-3.8-.8L3 21l1.9-5.2A8.4 8.4 0 0 1 12 3.1a8.4 8.4 0 0 1 9 8.4z" />)
 export const IconArrowDown = ({ size = 22 }: P) => svg(size, <><path d="M12 5v14" /><path d="M6 13l6 6 6-6" /></>)
+export const IconDownload = ({ size = 22 }: P) => svg(size, <><path d="M12 3v12" /><path d="M7 10l5 5 5-5" /><path d="M4 19h16" /></>)

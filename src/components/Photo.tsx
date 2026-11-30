@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { cachedPhoto, photoUrl, type PhotoRef } from '../lib/media'
-import { IconBack, IconClose } from './Icons'
+import { cachedPhoto, photoUrl, downloadPhoto, type PhotoRef } from '../lib/media'
+import { IconBack, IconClose, IconDownload } from './Icons'
+import { notify } from './Dialog'
 
 /** Photo déchiffrée à la volée ; miniature floue en attendant */
 export function Photo({ photo, onOpen, square }: { photo: PhotoRef; onOpen?: () => void; square?: boolean }) {
@@ -39,7 +40,7 @@ const EASE = 'transform .32s cubic-bezier(.22,.8,.3,1)'
  * Plein écran. Avec `photos` : carrousel, la photo suit le doigt (voisines visibles), passe à la suivante
  * au-delà d'un tiers de l'écran ou d'un geste vif, sinon revient en place. Flèches du clavier aussi.
  */
-export function Lightbox({ photo, photos, onClose }: { photo: PhotoRef | null; photos?: PhotoRef[]; onClose: () => void }) {
+export function Lightbox({ photo, photos, onClose, dateOf }: { photo: PhotoRef | null; photos?: PhotoRef[]; onClose: () => void; dateOf?: (p: PhotoRef) => string | undefined }) {
   const list = photos?.length ? photos : photo ? [photo] : []
   const [idx, setIdx] = useState(0)
   const [dx, setDx] = useState(0)
@@ -117,6 +118,11 @@ export function Lightbox({ photo, photos, onClose }: { photo: PhotoRef | null; p
         {[idx - 1, idx, idx + 1].map((i) => <Slide key={list[i]?.path ?? `vide${i - idx}`} photo={list[i]} />)}
       </div>
       <button className="pe-btn lb-close" onClick={onClose} aria-label="Fermer"><IconClose size={22} /></button>
+      <button className="pe-btn lb-save" aria-label="Télécharger la photo" onClick={(e) => {
+        e.stopPropagation()
+        const p = list[idx]
+        if (p) downloadPhoto(p, dateOf?.(p)).catch((err: Error) => notify(err.message))
+      }}><IconDownload size={22} /></button>
       {list.length > 1 && <>
         {idx > 0 && <button className="pe-btn lb-nav prev" onClick={(e) => { e.stopPropagation(); slide(-1) }} aria-label="Photo précédente"><IconBack size={22} /></button>}
         {idx < list.length - 1 && <button className="pe-btn lb-nav next" onClick={(e) => { e.stopPropagation(); slide(1) }} aria-label="Photo suivante"><IconBack size={22} /></button>}
