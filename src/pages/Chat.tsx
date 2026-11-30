@@ -48,6 +48,9 @@ export default function Chat() {
   const { profile } = useAuth()
   const nav = useNavigate()
   const c = useConversation(id, me)
+  const [seenSheet, setSeenSheet] = useState<Member[] | null>(null)
+  const [reactsFor, setReactsFor] = useState<number | null>(null)
+  const [reactTab, setReactTab] = useState<string | null>(null)
   const [messages, setMessages] = useState<Message[]>(() => readCache<Message[]>(`msgs:${id}`, []))
   const pending = usePending(id)
   // Filtre multicritère ; `since` = moment où il a été activé (pour compter les nouveaux messages qu'il masque)
@@ -111,9 +114,25 @@ export default function Chat() {
   }, [])
   const toBottom = () => bottom.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
 
-  const markRead = useCallback(() => {
-    supabase.from('members').update({ last_read_at: new Date().toISOString() }).eq('conversation_id', id).eq('user_id', me).then()
+  // Lu jusqu'à la date (serveur) du dernier message affiché : sert au compteur de non-lus ET aux « vus » des autres.
+  // Seulement appli au premier plan, et jamais en arrière (autre appareil plus avancé).
+  const readUpTo = useRef(0)
+  const myReadRef = useRef<string | undefined>(undefined)
+  useEffect(() => { readUpTo.current = 0 }, [id])
+  const markRead = useCallback((at?: string) => {
+    if (document.visibilityState !== 'visible') return
+    const last = at ?? msgsRef.current[msgsRef.current.length - 1]?.created_at
+    if (!last) return
+    const t = Date.parse(last)
+    if (t <= readUpTo.current || t <= Date.parse(myReadRef.current ?? '')) return
+    readUpTo.current = t
+    supabase.from('members').update({ last_read_at: last }).eq('conversation_id', id).eq('user_id', me).then()
   }, [id, me])
+  useEffect(() => {
+    const on = () => markRead()
+    document.addEventListener('visibilitychange', on)
+    return () => document.removeEventListener('visibilitychange', on)
+  }, [markRead])
 
   // Chargement (et rechargement au retour du réseau, pour rattraper les messages manqués)
   const load = useCallback(async () => {
@@ -122,7 +141,7 @@ export default function Chat() {
     if (error) return
     const ms = (data as Message[]).reverse()
     setMessages(ms); writeCache(`msgs:${id}`, ms.slice(-100)); setLoaded(true)
-    markRead()
+    markRead(ms[ms.length - 1]?.created_at)
   }, [id, markRead])
   useOnResume(load)
   const loadReactions = useCallback(async () => {
@@ -153,7 +172,7 @@ export default function Chat() {
     load()
     const ch = supabase.channel(`msgs-${id}`)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `conversation_id=eq.${id}` },
-        (p) => { setMessages((ms) => ms.some((m) => m.id === p.new.id) ? ms : [...ms, p.new as Message]); markRead() })
+        (p) => { setMessages((ms) => ms.some((m) => m.id === p.new.id) ? ms : [...ms, p.new as Message]); markRead((p.new as Message).created_at) })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages', filter: `conversation_id=eq.${id}` },
         // Les grosses colonnes inchangées (message chiffré d'une photo) ne sont pas renvoyées lors d'une modif
         // (épinglage) : on garde celles qu'on a, sinon la photo disparaît jusqu'au rechargement
@@ -209,6 +228,22 @@ export default function Chat() {
   const visible = hiddenAt ? messages.filter((m) => m.created_at > hiddenAt) : messages
   const shown = filter.kinds.includes('activity') ? visible : visible.filter((m) => m.kind !== 'activity' || (!!m.tool && showTools.includes(m.tool)))
   const names = new Map(c.members.map((m) => [m.user_id, m.profiles?.display_name ?? '?']))
+  myReadRef.current = c.mine?.last_read_at
+  // Vus (comme Insta) : chaque membre est placé sous le dernier message qu'il a lu. Rien sous ses propres messages
+  // (il les a forcément vus) ; masqué quand un filtre est actif.
+  const seenBy = new Map<number, Member[]>()
+  if (!active) for (const r of c.members) {
+    if (r.user_id === me || !r.profiles || !r.last_read_at) continue
+    const t = Date.parse(r.last_read_at)
+    let target: Message | undefined
+    for (let i = shown.length - 1; i >= 0; i--) if (shown[i].author_id === r.user_id || Date.parse(shown[i].created_at) <= t) { target = shown[i]; break }
+    if (!target || target.author_id === r.user_id) continue
+    seenBy.set(target.id, [...(seenBy.get(target.id) ?? []), r])
+  }
+  const seenRow = (m: Message | undefined) => {
+    const who = m && seenBy.get(m.id)
+    return who && <SeenRow key={`seen-${m.id}`} who={who} onOpen={() => setSeenSheet(who)} />
+  }
   // Messages + envois en cours, puis regroupés : même auteur à moins de 5 min = une seule bulle.
   // Clé = client_id quand il existe : l'envoi en cours devient le message reçu sans rien redessiner.
   const items: Item[] = [
@@ -220,7 +255,8 @@ export default function Chat() {
     const prev = items[i - 1]
     // un sondage ou un message épinglé a sa propre bulle (jaune pour l'épinglé)
     const alone = (x: Item) => !!x.m && (!!x.m.poll_id || isPinned(x.m) || x.m.kind === 'activity')
-    if (prev && follows(prev, it) && !alone(prev) && !alone(it)) groups[groups.length - 1].push(it)
+    // un « vu » sous un message coupe la bulle à cet endroit
+    if (prev && follows(prev, it) && !alone(prev) && !alone(it) && !(prev.m && seenBy.has(prev.m.id))) groups[groups.length - 1].push(it)
     else groups.push([it])
   })
   const selPlain = selected && plainOf(selected)
@@ -308,6 +344,7 @@ export default function Chat() {
             <Fold hidden={!keep(first)}>
               <Activity m={first.m} who={first.author === me ? 'Toi' : name}
                 onOpen={() => first.m!.tool && first.m!.tool_id && nav(`/${TOOL_PATH[first.m!.tool]}/${first.m!.tool_id}`, { state: { from: `/c/${id}`, root: `/c/${id}` } })} />
+              {seenRow(first.m)}
             </Fold>
           </div>
           return <div key={first.key} className={`msg-block${arrive}`}>
@@ -329,7 +366,7 @@ export default function Chat() {
                     {it.m ? <Line m={it.m} plain={plainOf(it.m)} mine={mine} names={names} last={j === g.length - 1} onPhoto={setViewPhoto}
                         replyName={whoName} onJump={jump}
                         onMenu={() => setSelected(it.m!)} onTap={() => setQuick((q) => q?.id === it.m!.id ? null : it.m!)}
-                        reactions={reactsOf(it.m.id)} me={me} onReact={(e) => react(it.m!, e)} />
+                        reactions={reactsOf(it.m.id)} me={me} onReactions={(e) => { setReactsFor(it.m!.id); setReactTab(e) }} />
                       : <PendingLine p={it.p!} replyName={whoName} />}
                   </Fold>)}
                 </div>
@@ -339,6 +376,7 @@ export default function Chat() {
                 picked={reactions.find((r) => r.message_id === quick.id && r.user_id === me)?.emoji}
                 pinned={isPinned(quick)} canPin={c.can('pin')}
                 onReact={(e) => react(quick, e)} onPin={() => quickPin(quick)} onMore={() => { const m = quick; setQuick(null); setSelected(m) }} />}
+              {seenRow(g[g.length - 1].m)}
             </Fold>
           </div>
         })}
@@ -347,7 +385,7 @@ export default function Chat() {
 
       {/* Visionneuse : toutes les photos de la conv, de la plus ancienne à la plus récente (balayer pour passer de l'une à l'autre) */}
       <Lightbox photo={viewPhoto} photos={viewPhoto ? visible.map((m) => plainOf(m)?.photo).filter((p): p is PhotoRef => !!p) : undefined}
-        onClose={() => setViewPhoto(null)} />
+        onClose={() => setViewPhoto(null)} dateOf={(p) => visible.find((m) => plainOf(m)?.photo?.path === p.path)?.created_at} />
       <Sheet open={filterOpen} onClose={() => setFilterOpen(false)} title="Filtrer les messages">
         <div className="filter-sheet">
           <div className="filter-chips">
@@ -379,6 +417,40 @@ export default function Chat() {
             {active ? `Voir ${items.filter(keep).length} message${items.filter(keep).length > 1 ? 's' : ''}` : 'Fermer'}</button>
         </div>
       </Sheet>
+
+      <Sheet open={!!seenSheet} onClose={() => setSeenSheet(null)} title="Vu par">
+        {seenSheet && <div className="sgroup-card who-list">
+          {seenSheet.map((r) => <div key={r.user_id} className="srow">
+            <Avatar name={r.profiles!.display_name} url={r.profiles!.avatar_url} size={32} />
+            <span className="srow-text">{r.profiles!.display_name}<small>{seenLabel(r.last_read_at!)}</small></span>
+          </div>)}
+        </div>}
+      </Sheet>
+      {(() => {
+        const rs = reactsFor == null ? [] : reactsOf(reactsFor)
+        const emojis = [...new Set(rs.map((r) => r.emoji))]
+        const list = rs.filter((r) => !reactTab || r.emoji === reactTab)
+          .sort((a, b) => (a.user_id === me ? -1 : b.user_id === me ? 1 : whoName(a.user_id).localeCompare(whoName(b.user_id))))
+        const msg = messages.find((m) => m.id === reactsFor)
+        return <Sheet open={reactsFor != null && rs.length > 0} onClose={() => setReactsFor(null)} title="Réactions">
+          {emojis.length > 1 && <div className="react-tabs">
+            <button className={!reactTab ? 'on' : ''} onClick={() => setReactTab(null)}>Tous <small>{rs.length}</small></button>
+            {emojis.map((e) => <button key={e} className={reactTab === e ? 'on' : ''} onClick={() => setReactTab(e)}>{e} <small>{rs.filter((r) => r.emoji === e).length}</small></button>)}
+          </div>}
+          <div className="sgroup-card who-list">
+            {list.map((r) => {
+              const p = c.members.find((m) => m.user_id === r.user_id)?.profiles
+              const mineR = r.user_id === me
+              return <button key={r.user_id} className="srow" disabled={!mineR}
+                onClick={() => { if (mineR && msg) { setReactsFor(null); react(msg, r.emoji) } }}>
+                <Avatar name={p?.display_name ?? whoName(r.user_id)} url={p?.avatar_url} size={32} />
+                <span className="srow-text">{mineR ? 'Toi' : whoName(r.user_id)}{mineR && <small>Touche pour retirer</small>}</span>
+                <span className="who-emoji">{r.emoji}</span>
+              </button>
+            })}
+          </div>
+        </Sheet>
+      })()}
 
       <Sheet open={!!selected} onClose={() => { setSelected(null); setPinDate('') }} title="Message">
         {selected && <>
@@ -512,10 +584,28 @@ function QuickBar({ mine, indent, picked, pinned, canPin, onReact, onPin, onMore
   )
 }
 
+/** Petits avatars sous le dernier message lu par chacun (touche = qui et quand) */
+function SeenRow({ who, onOpen }: { who: Member[]; onOpen: () => void }) {
+  const MAX = 6
+  const names = who.map((r) => r.profiles!.display_name)
+  return (
+    <button className="seen-row pop-in" onClick={onOpen} aria-label={`Vu par ${names.join(', ')}`}>
+      {who.slice(0, MAX).map((r) => <span key={r.user_id} className="seen-av"><Avatar name={r.profiles!.display_name} url={r.profiles!.avatar_url} size={16} /></span>)}
+      {who.length > MAX && <small>+{who.length - MAX}</small>}
+    </button>
+  )
+}
+
+/** « Vu à 14h32 », « Vu hier à 9h05 », « Vu le 24 nov. à 18h00 » */
+function seenLabel(iso: string) {
+  const d = new Date(iso), day = dayLabel(iso)
+  return `Vu ${day === "Aujourd'hui" ? '' : day === 'Hier' ? 'hier ' : `le ${d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} `}à ${hhmm(d)}`
+}
+
 /** Une ligne d'une bulle = un message (appui long : épingler, supprimer…) ; petite coche quand il est arrivé */
-function Line({ m, plain, mine, names, onMenu, onPhoto, last, onTap, reactions, me, onReact, replyName, onJump }: {
+function Line({ m, plain, mine, names, onMenu, onPhoto, last, onTap, reactions, me, onReactions, replyName, onJump }: {
   m: Message; plain: Plain | undefined; mine: boolean; names: Map<string, string>; onMenu: () => void; onPhoto: (p: PhotoRef) => void; last: boolean
-  onTap: () => void; reactions: Reaction[]; me: string; onReact: (emoji: string) => void
+  onTap: () => void; reactions: Reaction[]; me: string; onReactions: (emoji: string | null) => void
   replyName: (uid: string | null) => string; onJump: (key: string) => void
 }) {
   // appui court = réagir / épingler (sauf sur une photo, un sondage, un lien ou un bouton) ; appui long = toutes les options
@@ -539,7 +629,7 @@ function Line({ m, plain, mine, names, onMenu, onPhoto, last, onTap, reactions, 
       {m.poll_id && <PollCard pollId={m.poll_id} compact />}
       {pinned && <div className="pin-until">{pinUntil(m.pinned_until)}</div>}
       {counts.size > 0 && <div className="react-chips">
-        {[...counts].map(([e, x]) => <button key={e} className={`react-chip${x.mine ? ' mine' : ''}`} onClick={() => onReact(e)}>{e}{x.n > 1 && <small>{x.n}</small>}</button>)}
+        {[...counts].map(([e, x]) => <button key={e} className={`react-chip${x.mine ? ' mine' : ''}`} onClick={() => onReactions(counts.size > 1 ? e : null)} aria-label={`Voir qui a réagi ${e}`}>{e}{x.n > 1 && <small>{x.n}</small>}</button>)}
       </div>}
     </div>
   )

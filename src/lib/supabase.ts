@@ -38,6 +38,8 @@ export type Member = {
   show_tools?: ToolKey[] | null; notify_tools?: ToolKey[] | null
   /** « Supprimer la conversation » : les messages d'avant ne sont plus montrés */
   hidden_at?: string | null
+  /** jusqu'où la personne a lu (date du dernier message vu) : accusés de lecture */
+  last_read_at?: string
   profiles?: Profile
 }
 
