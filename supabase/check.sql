@@ -1,0 +1,193 @@
+-- =====================================================================
+-- LePtiGrp - contrôle : quels fichiers SQL sont appliqués en base ?
+-- LECTURE SEULE : ne crée ni ne modifie rien. À coller dans le SQL Editor de Supabase.
+--
+-- Une ligne par fichier, dans l'ordre conseillé de lancement :
+--   ✅ OK        tous les éléments clés sont là
+--   ⚠️ PARTIEL   le fichier a été lancé mais une partie manque (ou un fichier plus ancien l'a écrasée)
+--   ❌ MANQUANT  aucun élément trouvé
+-- La colonne « manque » liste ce qui n'est pas en base.
+-- Non contrôlés (scripts ponctuels) : seed.sql, reset.sql, purge-accounts.sql.
+-- À mettre à jour quand un nouveau fichier SQL est ajouté.
+-- =====================================================================
+with c(ordre, fichier, type, a, b) as (values
+  -- type : table | col (table, colonne) | fn | src (fonction, texte attendu dans son code) | trg
+  --        con (contrainte, texte attendu) | bucket | cron | pub (realtime) | noexec / noupd (droit refermé)
+  --        upd (colonne modifiable) | svc (service_role lit la table) | pol (table, nom|texte attendu) | nofk
+  ( 1, 'schema.sql',        'table',  'profiles', null), ( 1, 'schema.sql', 'table', 'conversations', null),
+  ( 1, 'schema.sql',        'table',  'members', null),  ( 1, 'schema.sql', 'table', 'messages', null),
+  ( 1, 'schema.sql',        'table',  'friendships', null), ( 1, 'schema.sql', 'table', 'tags', null),
+  ( 1, 'schema.sql',        'table',  'friend_tags', null), ( 1, 'schema.sql', 'fn', 'create_group', null),
+  ( 1, 'schema.sql',        'fn',     'get_or_create_dm', null), ( 1, 'schema.sql', 'trg', 'on_auth_user_created', null),
+  ( 1, 'schema.sql',        'pub',    'messages', null),
+
+  ( 2, 'permissions.sql',   'col',    'conversations', 'permissions'), ( 2, 'permissions.sql', 'fn', 'can', null),
+  ( 2, 'permissions.sql',   'fn',     'default_permission', null), ( 2, 'permissions.sql', 'fn', 'update_group_settings', null),
+  ( 2, 'permissions.sql',   'fn',     'update_group_info', null),
+
+  ( 3, 'random-avatar.sql', 'fn',     'random_avatar', null), ( 3, 'random-avatar.sql', 'src', 'handle_new_user', 'random_avatar'),
+  ( 4, 'avatars.sql',       'bucket', 'avatars', null),
+
+  ( 5, 'e2ee.sql',          'table',  'user_keys', null), ( 5, 'e2ee.sql', 'table', 'conv_epochs', null),
+  ( 5, 'e2ee.sql',          'table',  'key_backups', null), ( 5, 'e2ee.sql', 'col', 'messages', 'ciphertext'),
+  ( 5, 'e2ee.sql',          'col',    'messages', 'epoch'), ( 5, 'e2ee.sql', 'trg', 'messages_require_e2ee', null),
+
+  ( 6, 'push.sql',          'table',  'push_subscriptions', null), ( 6, 'push.sql', 'col', 'messages', 'client_id'),
+  ( 6, 'push.sql',          'fn',     'notify_push', null), ( 6, 'push.sql', 'fn', 'save_push_subscription', null),
+  ( 6, 'push.sql',          'trg',    'on_message_push', null),
+
+  ( 7, 'extras.sql',        'table',  'feedback', null), ( 7, 'extras.sql', 'table', 'app_admins', null),
+  ( 7, 'extras.sql',        'fn',     'is_app_admin', null), ( 7, 'extras.sql', 'fn', 'conv_sizes', null),
+  ( 7, 'extras.sql',        'trg',    'on_group_avatar', null),
+
+  ( 8, 'account.sql',       'col',    'profiles', 'deleted_at'), ( 8, 'account.sql', 'fn', 'delete_my_account', null),
+  ( 8, 'account.sql',       'trg',    'on_friendship_deleted_check', null), ( 8, 'account.sql', 'nofk', 'profiles_id_fkey', null),
+
+  ( 9, 'tools.sql',         'table',  'lists', null), ( 9, 'tools.sql', 'table', 'list_items', null),
+  ( 9, 'tools.sql',         'table',  'list_claims', null), ( 9, 'tools.sql', 'table', 'ledgers', null),
+  ( 9, 'tools.sql',         'table',  'expenses', null), ( 9, 'tools.sql', 'table', 'polls', null),
+  ( 9, 'tools.sql',         'table',  'poll_votes', null), ( 9, 'tools.sql', 'table', 'reminders', null),
+  ( 9, 'tools.sql',         'col',    'lists', 'participants'), ( 9, 'tools.sql', 'col', 'messages', 'poll_id'),
+  ( 9, 'tools.sql',         'col',    'reminders', 'client_id'), ( 9, 'tools.sql', 'fn', 'tool_access', null),
+  ( 9, 'tools.sql',         'fn',     'send_due_reminders', null), ( 9, 'tools.sql', 'cron', 'send-reminders', null),
+
+  (10, 'tools2.sql',        'col',    'expenses', 'repeat'), (10, 'tools2.sql', 'col', 'polls', 'closes_at'),
+  (10, 'tools2.sql',        'col',    'polls', 'dates'), (10, 'tools2.sql', 'fn', 'edit_poll', null),
+  (10, 'tools2.sql',        'fn',     'close_poll', null), (10, 'tools2.sql', 'trg', 'on_vote_closed', null),
+
+  (11, 'media.sql',         'col',    'messages', 'has_media'), (11, 'media.sql', 'fn', 'media_conv', null),
+  (11, 'media.sql',         'trg',    'conv_epochs_guard', null), (11, 'media.sql', 'bucket', 'media', null),
+
+  (12, 'event.sql',         'col',    'conversations', 'event_date'), (12, 'event.sql', 'fn', 'set_group_event', null),
+
+  (13, 'cleanup.sql',       'fn',     'purge_media', null), (13, 'cleanup.sql', 'fn', 'purge_hidden_dm', null),
+  (13, 'cleanup.sql',       'src',    'delete_group', 'purge_media'), (13, 'cleanup.sql', 'trg', 'on_dm_hidden', null),
+  (13, 'cleanup.sql',       'trg',    'on_member_gone', null),
+
+  (14, 'activity.sql',      'col',    'messages', 'kind'), (14, 'activity.sql', 'col', 'messages', 'tool'),
+  (14, 'activity.sql',      'col',    'members', 'show_tools'), (14, 'activity.sql', 'col', 'members', 'notify_tools'),
+  (14, 'activity.sql',      'col',    'profiles', 'show_tools_default'), (14, 'activity.sql', 'col', 'lists', 'ledger_id'),
+  (14, 'activity.sql',      'fn',     'log_activity', null), (14, 'activity.sql', 'src', 'my_conversations', 'show_tools'),
+  (14, 'activity.sql',      'trg',    'on_expense_activity', null), (14, 'activity.sql', 'trg', 'on_list_item_activity', null),
+  (14, 'activity.sql',      'trg',    'on_vote_activity', null), (14, 'activity.sql', 'trg', 'on_list_ledger', null),
+  (14, 'activity.sql',      'con',    'messages_kind_check', '''member'''),
+
+  (15, 'calendar.sql',      'table',  'events', null), (15, 'calendar.sql', 'table', 'event_replies', null),
+  (15, 'calendar.sql',      'col',    'events', 'repeat'), (15, 'calendar.sql', 'fn', 'can_access_event', null),
+  (15, 'calendar.sql',      'trg',    'on_event_activity', null), (15, 'calendar.sql', 'trg', 'on_event_invite', null),
+
+  (16, 'reactions.sql',     'table',  'message_reactions', null), (16, 'reactions.sql', 'pub', 'message_reactions', null),
+
+  (17, 'tool_rights.sql',   'fn',     'tool_right', null), (17, 'tool_rights.sql', 'fn', 'guard_tool', null),
+  (17, 'tool_rights.sql',   'trg',    'guard_tool', null),
+
+  (18, 'beers.sql',         'table',  'beers', null), (18, 'beers.sql', 'fn', 'owe_beer', null),
+  (18, 'beers.sql',         'fn',     'beer_board', null),
+
+  (19, 'stats.sql',         'fn',     'app_stats', null), (19, 'stats.sql', 'fn', 'stat_count', null),
+
+  (20, 'usage.sql',         'table',  'usage_alerts', null), (20, 'usage.sql', 'fn', 'app_usage', null),
+  (20, 'usage.sql',         'fn',     'check_usage', null), (20, 'usage.sql', 'cron', 'check-usage', null),
+
+  (21, 'santa.sql',         'table',  'santas', null), (21, 'santa.sql', 'table', 'santa_players', null),
+  (21, 'santa.sql',         'table',  'santa_pairs', null), (21, 'santa.sql', 'fn', 'draw_santa', null),
+  (21, 'santa.sql',         'fn',     'reset_santa', null), (21, 'santa.sql', 'trg', 'santa_guard', null),
+  (21, 'santa.sql',         'trg',    'on_santa_draw', null), (21, 'santa.sql', 'trg', 'on_santa_seed', null),
+  (21, 'santa.sql',         'trg',    'on_santa_activity', null), (21, 'santa.sql', 'con', 'messages_tool_check', '''santa'''),
+
+  (22, 'deleted.sql',       'col',    'messages', 'deleted_at'), (22, 'deleted.sql', 'col', 'messages', 'deleted_by'),
+  (22, 'deleted.sql',       'con',    'messages_content_check', 'deleted_at'),
+  (22, 'deleted.sql',       'src',    'delete_message', 'deleted_at = now()'),
+
+  (23, 'share.sql',         'fn',     'share_tool', null),
+
+  (24, 'friends.sql',       'fn',     'is_admin_user', null), (24, 'friends.sql', 'fn', 'app_admin_ids', null),
+  (24, 'friends.sql',       'fn',     'befriend_admins', null), (24, 'friends.sql', 'fn', 'friend_suggestions', null),
+  (24, 'friends.sql',       'fn',     'add_suggested_friend', null), (24, 'friends.sql', 'trg', 'on_app_admin_befriend', null),
+  (24, 'friends.sql',       'trg',    'on_profile_befriend_admins', null), (24, 'friends.sql', 'src', 'remove_friend', 'app_admins'),
+
+  (25, 'circles.sql',       'table',  'friend_circles', null), (25, 'circles.sql', 'table', 'circle_members', null),
+  (25, 'circles.sql',       'fn',     'join_circle', null), (25, 'circles.sql', 'fn', 'circle_can', null),
+  (25, 'circles.sql',       'fn',     'rename_circle', null), (25, 'circles.sql', 'fn', 'circle_people', null),
+  (25, 'circles.sql',       'src',    'circle_add', 'is_friend'),
+
+  (26, 'orphans.sql',       'fn',     'admin_orphan_accounts', null), (26, 'orphans.sql', 'fn', 'admin_delete_orphans', null),
+  (26, 'orphans.sql',       'src',    'orphan_protected', 'app_admins'),
+
+  (27, 'members.sql',       'col',    'conversations', 'share_history'), (27, 'members.sql', 'table', 'conv_key_shares', null),
+  (27, 'members.sql',       'fn',     'set_share_history', null), (27, 'members.sql', 'fn', 'log_member', null),
+  (27, 'members.sql',       'trg',    'on_member_log', null),
+  (27, 'members.sql',       'src',    'messages_require_e2ee', '''member'''),
+
+  (28, 'rights-defaults.sql', 'src',  'default_permission', 'when ''pin'' then ''all'''),
+  (28, 'rights-defaults.sql', 'src',  'default_permission', 'when ''kick'' then ''admins'''),
+
+  (29, 'grants.sql',        'upd',    'members', 'last_read_at'), (29, 'grants.sql', 'svc', 'messages', null),
+  (29, 'grants.sql',        'svc',    'events', null), (29, 'grants.sql', 'svc', 'santas', null),
+
+  (30, 'security.sql',      'table',  'friend_code_attempts', null), (30, 'security.sql', 'fn', 'check_vote', null),
+  (30, 'security.sql',      'trg',    'on_vote_check', null), (30, 'security.sql', 'trg', 'on_member_hidden_at', null),
+  (30, 'security.sql',      'src',    'add_friend_by_code', 'friend_code_attempts'),
+  (30, 'security.sql',      'src',    'set_member_role', 'me_role is null'),
+  (30, 'security.sql',      'pol',    'messages', 'messages insert|polls'),
+  (30, 'security.sql',      'noupd',  'lists', null), (30, 'security.sql', 'noupd', 'events', null),
+  (30, 'security.sql',      'noupd',  'santas', null),
+  (30, 'security.sql',      'noexec', 'public.send_due_reminders()', null),
+  (30, 'security.sql',      'noexec', 'public.purge_media(uuid)', null),
+  (30, 'security.sql',      'noexec', 'public.stat_count(text, text)', null),
+  (30, 'security.sql',      'noexec', 'public.circle_enroll(uuid, uuid)', null)
+),
+r as (
+  select ordre, fichier, type, a, b, case type
+    when 'table' then to_regclass('public.' || a) is not null
+    when 'col' then exists (select 1 from information_schema.columns
+                            where table_schema = 'public' and table_name = a and column_name = b)
+    when 'fn' then exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+                           where n.nspname = 'public' and p.proname = a)
+    when 'src' then exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+                            where n.nspname = 'public' and p.proname = a and p.prosrc ilike '%' || b || '%')
+    when 'trg' then exists (select 1 from pg_trigger where tgname = a and not tgisinternal)
+    when 'con' then exists (select 1 from pg_constraint where conname = a
+                            and pg_get_constraintdef(oid) ilike '%' || b || '%')
+    when 'nofk' then not exists (select 1 from pg_constraint where conname = a)
+    when 'bucket' then exists (select 1 from storage.buckets where id = a)
+    when 'cron' then case when to_regclass('cron.job') is null then false
+                     else (xpath('/row/n/text()', query_to_xml(
+                            format('select count(*) n from cron.job where jobname = %L', a), false, true, '')))[1]::text::int > 0 end
+    when 'pub' then exists (select 1 from pg_publication_tables
+                            where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = a)
+    when 'pol' then exists (select 1 from pg_policies where schemaname = 'public' and tablename = a
+                            and policyname = split_part(b, '|', 1)
+                            and coalesce(with_check, '') ilike '%' || split_part(b, '|', 2) || '%')
+    when 'upd' then case when to_regclass('public.' || a) is null then false
+                    else has_column_privilege('authenticated', 'public.' || a, b, 'UPDATE') end
+    when 'svc' then case when to_regclass('public.' || a) is null then null  -- table absente : rien à vérifier
+                    else has_table_privilege('service_role', 'public.' || a, 'SELECT') end
+    when 'noupd' then case when to_regclass('public.' || a) is null then null
+                      else not has_table_privilege('authenticated', 'public.' || a, 'UPDATE') end
+    when 'noexec' then case when to_regprocedure(a) is null then null
+                       else not has_function_privilege('authenticated', a, 'EXECUTE') end
+  end as ok
+  from c
+)
+select ordre,
+       fichier,
+       case when bool_and(ok) is not false then '✅ OK'
+            when bool_or(ok) then '⚠️ PARTIEL'
+            else '❌ MANQUANT' end as etat,
+       string_agg(distinct case when ok is false then
+         case type
+           when 'col' then a || '.' || b
+           when 'src' then a || '() pas à jour'
+           when 'con' then a || ' pas à jour'
+           when 'nofk' then a || ' encore là'
+           when 'noupd' then a || ' modifiable en entier'
+           when 'noexec' then a || ' appelable'
+           when 'upd' then a || '.' || b || ' non modifiable'
+           when 'svc' then 'service_role sans accès à ' || a
+           when 'pol' then 'policy « ' || split_part(b, '|', 1) || ' » pas à jour'
+           else type || ' ' || a end
+         end, ', ') as manque
+from r
+group by ordre, fichier
+order by ordre;
