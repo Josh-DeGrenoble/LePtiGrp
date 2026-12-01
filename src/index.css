@@ -972,6 +972,7 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
 .swipe-row.dragging .swipe-body { transition: none; }
 .swipe-icon { position: absolute; left: 6px; top: 50%; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center;
   background: var(--bubble); color: var(--muted); box-shadow: 0 1px 3px #0002; opacity: 0; pointer-events: none; transition: background .15s, color .15s; }
+.swipe-icon.right { left: auto; right: 6px; }
 .swipe-icon.ready { background: var(--primary); color: var(--primary-text); }
 .swipe-row:not(.dragging) .swipe-icon { transition: opacity .2s, transform .2s; }
 

@@ -265,10 +265,15 @@ export default function Chat() {
   const unseen = atBottom ? 0 : shown.filter((m) => m.author_id !== me && m.kind !== 'activity' && !seen.current.has(m.id)).length
   const recent = (iso: string) => Date.parse(iso) > openedAt.current
   // Glisser vers la droite : on répond au message touché (ou au dernier de la bulle)
-  const startReply = (g: Item[], target: HTMLElement) => {
+  // message visé par un glisser : la ligne touchée, sinon le dernier message visible de la bulle
+  const swipedMsg = (g: Item[], target: HTMLElement) => {
     const mid = Number(target.closest<HTMLElement>('[data-mid]')?.dataset.mid)
     const m = g.find((it) => it.m?.id === mid)?.m ?? [...g].reverse().find((it) => it.m && keep(it))?.m
-    if (!m || m.deleted_at) return
+    return m && !m.deleted_at ? m : null
+  }
+  const startReply = (g: Item[], target: HTMLElement) => {
+    const m = swipedMsg(g, target)
+    if (!m) return
     const pl = plainOf(m)
     const x = pl?.text ? pl.text.slice(0, 140) : pl?.photo ? '📷 Photo' : m.poll_id ? '📊 Sondage' : '…'
     setReply({ c: m.client_id ?? `m${m.id}`, a: m.author_id, x })
@@ -352,7 +357,10 @@ export default function Chat() {
           return <div key={first.key} className={`msg-block${arrive}`}>
             {newDay && <div className="day-sep"><span>{day}</span></div>}
             <Fold hidden={!g.some(keep)}>
-              <SwipeRow disabled={!c.mine || !c.can('write') || active || g.every((it) => !it.m)} onSwipe={(t) => startReply(g, t)}>
+              <SwipeRow
+                onRight={!c.mine || !c.can('write') || active || g.every((it) => !it.m) ? undefined : (t) => startReply(g, t)}
+                onLeft={!c.mine || !c.can('pin') || active || g.every((it) => !it.m) ? undefined : (t) => { const m = swipedMsg(g, t); if (m) quickPin(m) }}
+                leftPinned={(t) => { const m = swipedMsg(g, t); return !!m && isPinned(m) }}>
               <div className={`msg-row${mine ? ' mine' : ''}`}>
                 {showWho && <span className="msg-avatar"><Avatar name={name} url={c.members.find((m) => m.user_id === first.author)?.profiles?.avatar_url} size={30} /></span>}
                 <div onPointerDown={(e) => { bubbleTap.current = (e.target as HTMLElement).closest('.fold.line, button, a') ? null : { x: e.clientX, y: e.clientY, t: Date.now() } }}
@@ -498,24 +506,32 @@ function Fold({ hidden, line, children, dataKey, mid, arrive }: { hidden: boolea
   return <div className={`fold${hidden ? ' out' : ''}${line ? ' line' : ''}${arrive ? ' arrive' : ''}`} aria-hidden={hidden} data-key={dataKey} data-mid={mid}><div className="fold-in">{children}</div></div>
 }
 
-/** Glisser une bulle vers la droite pour y répondre. Le défilement vertical, le toucher (smileys) et l'appui long (menu)
- *  restent gérés ailleurs : le glisser ne démarre qu'après 12 px nettement horizontaux. */
-function SwipeRow({ onSwipe, disabled, children }: { onSwipe: (target: HTMLElement) => void; disabled?: boolean; children: ReactNode }) {
+/** Glisser une bulle vers la droite pour y répondre, vers la gauche pour l'épingler (ou la désépingler).
+ *  Le défilement vertical, le toucher (smileys) et l'appui long (menu) restent gérés ailleurs :
+ *  le glisser ne démarre qu'après 12 px nettement horizontaux. Sans callback, le sens est désactivé. */
+function SwipeRow({ onRight, onLeft, leftPinned, children }: {
+  onRight?: (target: HTMLElement) => void; onLeft?: (target: HTMLElement) => void
+  leftPinned?: (target: HTMLElement) => boolean; children: ReactNode
+}) {
   const [dx, setDx] = useState(0)
+  const [pinnedNow, setPinnedNow] = useState(false)
   const st = useRef<{ x: number; y: number; on: boolean; t: HTMLElement; dx: number; id: number } | null>(null)
   const TRIGGER = 56
   const end = (ok: boolean) => {
     const s = st.current; st.current = null
     if (!s?.on) return
     swallowNextClick()  // pas de clic (photo, lien) au relâchement
-    if (ok && s.dx >= TRIGGER) onSwipe(s.t)
+    if (ok && s.dx >= TRIGGER) onRight?.(s.t)
+    else if (ok && s.dx <= -TRIGGER) onLeft?.(s.t)
     setDx(0)
   }
-  const p = Math.min(1, dx / TRIGGER)
+  const p = Math.min(1, Math.abs(dx) / TRIGGER)
+  // au-delà du seuil, la bulle résiste (comme un élastique)
+  const elastic = (d: number) => d < TRIGGER ? d : TRIGGER + (d - TRIGGER) * 0.25
   return (
     <div className={`swipe-row${dx ? ' dragging' : ''}`}
       onPointerDown={(e) => {
-        if (disabled || e.button > 0 || (e.target as HTMLElement).closest('input, .poll, .react-chips, .quick-bar')) return
+        if ((!onRight && !onLeft) || e.button > 0 || (e.target as HTMLElement).closest('input, .poll, .react-chips, .quick-bar')) return
         st.current = { x: e.clientX, y: e.clientY, on: false, t: e.target as HTMLElement, dx: 0, id: e.pointerId }
       }}
       onPointerMove={(e) => {
@@ -523,16 +539,21 @@ function SwipeRow({ onSwipe, disabled, children }: { onSwipe: (target: HTMLEleme
         if (!s || e.pointerId !== s.id) return
         const ddx = e.clientX - s.x, ddy = e.clientY - s.y
         if (!s.on) {
-          if (ddx > 12 && ddx > Math.abs(ddy) * 2) { s.on = true; try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* rien */ } }
-          else if (Math.abs(ddy) > 10 || ddx < -10) { st.current = null; return }
+          const horiz = Math.abs(ddx) > 12 && Math.abs(ddx) > Math.abs(ddy) * 2
+          if (horiz && (ddx > 0 ? onRight : onLeft)) {
+            s.on = true
+            if (ddx < 0) setPinnedNow(!!leftPinned?.(s.t))
+            try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* rien */ }
+          } else if (Math.abs(ddy) > 10 || horiz) { st.current = null; return }
           else return
         }
-        // au-delà du seuil, la bulle résiste (comme un élastique)
-        s.dx = Math.max(0, ddx < TRIGGER ? ddx : TRIGGER + (ddx - TRIGGER) * 0.25)
-        setDx(Math.min(s.dx, TRIGGER + 30))
+        // le sens est fixé au départ : on ne repasse pas de l'autre côté
+        s.dx = s.dx > 0 || (s.dx === 0 && ddx > 0) ? Math.max(0, elastic(ddx)) : Math.min(0, -elastic(-ddx))
+        setDx(Math.max(-(TRIGGER + 30), Math.min(s.dx, TRIGGER + 30)))
       }}
       onPointerUp={() => end(true)} onPointerCancel={() => end(false)}>
-      <span className={`swipe-icon${p >= 1 ? ' ready' : ''}`} style={{ opacity: p, transform: `translateY(-50%) scale(${0.5 + 0.5 * p})` }} aria-hidden><IconReply /></span>
+      {dx > 0 && <span className={`swipe-icon${p >= 1 ? ' ready' : ''}`} style={{ opacity: p, transform: `translateY(-50%) scale(${0.5 + 0.5 * p})` }} aria-hidden><IconReply /></span>}
+      {dx < 0 && <span className={`swipe-icon right${p >= 1 ? ' ready' : ''}`} style={{ opacity: p, transform: `translateY(-50%) scale(${0.5 + 0.5 * p})` }} aria-hidden><IconPin size={16} filled={!pinnedNow} /></span>}
       <div className="swipe-body" style={dx ? { transform: `translateX(${dx}px)` } : undefined}>{children}</div>
     </div>
   )
