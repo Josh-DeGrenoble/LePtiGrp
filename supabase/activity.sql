@@ -40,7 +40,7 @@ grant update (show_tools_default, notify_tools_default) on public.profiles to au
 -- ---------- Messages d'activité ---------------------------------------
 alter table public.messages add column if not exists kind text not null default 'msg';
 alter table public.messages drop constraint if exists messages_kind_check;
-alter table public.messages add constraint messages_kind_check check (kind in ('msg', 'activity'));
+alter table public.messages add constraint messages_kind_check check (kind in ('msg', 'activity', 'member'));  -- 'member' : members.sql
 alter table public.messages add column if not exists tool text check (tool in ('list', 'ledger', 'poll'));
 alter table public.messages add column if not exists tool_id uuid;
 alter table public.messages add column if not exists tool_name text;
@@ -49,7 +49,7 @@ alter table public.messages add column if not exists tool_name text;
 create or replace function public.messages_require_e2ee()
 returns trigger language plpgsql as $$
 begin
-  if new.kind = 'activity' then
+  if new.kind in ('activity', 'member') then  -- 'member' : arrivées / départs (members.sql)
     if coalesce(current_setting('leptigrp.activity', true), '') <> 'on' then
       raise exception 'Message d''activité réservé au serveur';
     end if;
@@ -191,7 +191,7 @@ language sql stable security definer set search_path = public as $$
     left join lateral (
       select * from messages x where x.conversation_id = c.id
          and (m.hidden_at is null or x.created_at > m.hidden_at)
-         and (x.kind = 'msg' or x.tool = any(sa.v))
+         and (x.kind in ('msg', 'member') or x.tool = any(sa.v))
        order by x.created_at desc limit 1) lm on true
     left join profiles la on la.id = lm.author_id
    where m.user_id = auth.uid()

@@ -20,6 +20,7 @@ import { NotifToggles, ActivityToggles, type NotifPrefs, type ActivityPrefs } fr
 import { cachedFriends, loadFriends } from '../lib/friends'
 import { useAdminIds } from '../lib/admin'
 import { LinkedTools } from '../components/LinkedTools'
+import { shareHistory } from '../lib/e2ee'
 import { PERMISSIONS, LEVEL_LABEL, levelOf, type Level } from '../lib/permissions'
 
 const ROLE_LABEL: Record<Role, string> = { super_admin: 'Super admin', admin: 'Admin', member: 'Membre' }
@@ -189,6 +190,8 @@ export default function GroupSettings() {
       {conv.is_group && (
         <SGroup title="Droits" note={`« Gérer » un outil : le créer, le modifier, le supprimer. Cocher, voter et répondre restent ouverts à tous.${!isSuper ? ' Seul un super admin peut modifier les droits.' : ''}`}>
           <Check label="Tout le monde admin" checked={conv.everyone_admin} disabled={!isSuper} onChange={(v) => updateSettings(v)} />
+          <Check label="Les nouveaux voient les anciens messages" checked={!!conv.share_history} disabled={!isSuper}
+            onChange={async (v) => { if (await call('set_share_history', { conv: id, on_: v }) && v) shareHistory(id) }} />
           {PERMISSIONS.map((p) => (
             <div key={p.action} className={`perm-row${isSuper ? '' : ' disabled'}`}>
               <span>{p.label}</span>
@@ -243,7 +246,7 @@ export default function GroupSettings() {
       <Sheet open={adding} onClose={() => { setAdding(false); setToAdd([]) }} title="Ajouter des membres">
         <FriendPicker selected={toAdd} onChange={setToAdd} exclude={c.members.map((m) => m.user_id)} />
         <button className="btn primary wide" disabled={!toAdd.length}
-          onClick={async () => { await call('add_members', { conv: id, member_ids: toAdd }); setAdding(false); setToAdd([]) }}>
+          onClick={async () => { if (await call('add_members', { conv: id, member_ids: toAdd }) && conv.share_history) shareHistory(id); setAdding(false); setToAdd([]) }}>
           Ajouter ({toAdd.length})
         </button>
       </Sheet>

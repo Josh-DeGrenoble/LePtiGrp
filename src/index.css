@@ -578,6 +578,8 @@ button.srow:active, label.srow:active { background: var(--surface2); }
 .chat-title-text small { font-size: 12px; font-weight: 500; color: var(--muted); }
 .day-sep { display: flex; justify-content: center; margin: 12px 0 8px; position: sticky; top: 0; z-index: 1; pointer-events: none; }
 .day-sep span { font-size: 12px; font-weight: 600; color: var(--muted); background: var(--bubble); padding: 4px 12px; border-radius: 99px; box-shadow: 0 1px 2px #0001; }
+.member-event { display: flex; justify-content: center; margin: 6px 16px; }
+.member-event span { font-size: 12.5px; color: var(--muted); text-align: center; background: color-mix(in srgb, var(--bubble) 70%, transparent); padding: 3px 12px; border-radius: 99px; }
 .msg-row { display: flex; align-items: flex-end; gap: 6px; }
 .msg-row.mine { justify-content: flex-end; }
 .msg-avatar { flex: none; margin-bottom: 2px; }

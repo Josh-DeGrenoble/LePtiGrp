@@ -20,7 +20,7 @@ import { useLongPress, swallowNextClick } from '../components/useLongPress'
 import { Photo, Lightbox } from '../components/Photo'
 import { PhotoEditor } from '../components/PhotoEditor'
 import { uploadPhoto, type PhotoRef } from '../lib/media'
-import { useDecrypted, type Plain, type ReplyRef } from '../lib/e2ee'
+import { useDecrypted, shareHistory, type Plain, type ReplyRef } from '../lib/e2ee'
 import { EmptyState } from '../components/EmptyState'
 
 const PIN_DURATIONS: { label: string; ms: number | null }[] = [
@@ -85,6 +85,9 @@ export default function Chat() {
   // réponse en cours (glisser un message vers la droite)
   const [reply, setReply] = useState<ReplyRef | null>(null)
   useEffect(() => setReply(null), [id])
+  // groupe avec historique partagé : je donne aux nouveaux les clés que j'ai (rien à faire sinon)
+  const shareOn = !!c.conv?.share_history
+  useEffect(() => { if (shareOn) shareHistory(id) }, [id, shareOn, c.members.length])
   // conv ouverte : ses notifs n'ont plus lieu d'être
   useEffect(() => {
     const clear = () => { if (document.visibilityState === 'visible') clearNotifs(`/c/${id}`) }
@@ -254,7 +257,7 @@ export default function Chat() {
   items.forEach((it, i) => {
     const prev = items[i - 1]
     // un sondage ou un message épinglé a sa propre bulle (jaune pour l'épinglé)
-    const alone = (x: Item) => !!x.m && (!!x.m.poll_id || isPinned(x.m) || x.m.kind === 'activity')
+    const alone = (x: Item) => !!x.m && (!!x.m.poll_id || isPinned(x.m) || x.m.kind === 'activity' || x.m.kind === 'member')
     // un « vu » sous un message coupe la bulle à cet endroit
     if (prev && follows(prev, it) && !alone(prev) && !alone(it) && !(prev.m && seenBy.has(prev.m.id))) groups[groups.length - 1].push(it)
     else groups.push([it])
@@ -262,7 +265,7 @@ export default function Chat() {
   const selPlain = selected && plainOf(selected)
   // nouveaux messages des autres arrivés depuis l'activation du filtre et masqués par lui
   const hiddenNew = active ? shown.filter((m) => m.author_id !== me && Date.parse(m.created_at) > since && !keepMsg(m)).length : 0
-  const unseen = atBottom ? 0 : shown.filter((m) => m.author_id !== me && m.kind !== 'activity' && !seen.current.has(m.id)).length
+  const unseen = atBottom ? 0 : shown.filter((m) => m.author_id !== me && m.kind !== 'activity' && m.kind !== 'member' && !seen.current.has(m.id)).length
   const recent = (iso: string) => Date.parse(iso) > openedAt.current
   // Glisser vers la droite : on répond au message touché (ou au dernier de la bulle)
   // message visé par un glisser : la ligne touchée, sinon le dernier message visible de la bulle
@@ -346,6 +349,14 @@ export default function Chat() {
           const day = dayLabel(first.created_at)
           const newDay = !active && (gi === 0 || dayLabel(groups[gi - 1][0].created_at) !== day)
           const arrive = !mine && recent(first.created_at) ? ' arrive' : ''
+          // arrivée / départ / exclusion : simple ligne centrée
+          if (first.m?.kind === 'member') return <div key={first.key} className={`msg-block${arrive}`}>
+            {newDay && <div className="day-sep"><span>{day}</span></div>}
+            <Fold hidden={!keep(first)}>
+              <div className="member-event"><span>{first.m.content}</span></div>
+              {seenRow(first.m)}
+            </Fold>
+          </div>
           if (first.m?.kind === 'activity') return <div key={first.key} className={`msg-block${arrive}`}>
             {newDay && <div className="day-sep"><span>{day}</span></div>}
             <Fold hidden={!keep(first)}>

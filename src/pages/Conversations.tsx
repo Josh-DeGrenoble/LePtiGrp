@@ -138,7 +138,7 @@ function ConvRow({ c, last, me, onMenu, crowd }: { c: ConvSummary; last: string 
   const name = c.name ?? 'Discussion'
   const unread = c.unread > 0
   // « Toi : » pour mes messages ; le prénom de l'auteur seulement dans les groupes
-  const who = c.last_author_id === me ? 'Toi' : c.is_group ? c.last_author?.split(' ')[0] : null
+  const who = c.last_kind === 'member' ? null : c.last_author_id === me ? 'Toi' : c.is_group ? c.last_author?.split(' ')[0] : null
   const draft = readCache<string>(`draft:${c.id}`, '')
   return (
     <div className={`conv-row${unread ? ' unread' : ''}`} {...press} role="button" tabIndex={0}>
