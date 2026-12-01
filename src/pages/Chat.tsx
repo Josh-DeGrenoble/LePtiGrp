@@ -31,7 +31,7 @@ const PIN_DURATIONS: { label: string; ms: number | null }[] = [
 ]
 
 /** Critères combinables : des types (épinglés, sondages, activité des outils) OU entre eux, ET des auteurs (OU entre eux) */
-type Kind = 'pinned' | 'polls' | 'activity'
+type Kind = 'pinned' | 'polls' | 'photos' | 'activity'
 type Filter = { kinds: Kind[]; authors: string[] }
 const NO_FILTER: Filter = { kinds: [], authors: [] }
 const flip = <T,>(xs: T[], x: T) => xs.includes(x) ? xs.filter((y) => y !== x) : [...xs, x]
@@ -186,7 +186,7 @@ export default function Chat() {
     return () => { supabase.removeChannel(ch); window.clearInterval(t); off() }
   }, [id, markRead, load])
 
-  const keepMsg = (m: Message) => (!filter.kinds.length || filter.kinds.some((k) => k === 'pinned' ? isPinned(m) : k === 'polls' ? !!m.poll_id : m.kind === 'activity'))
+  const keepMsg = (m: Message) => (!filter.kinds.length || filter.kinds.some((k) => k === 'pinned' ? isPinned(m) : k === 'polls' ? !!m.poll_id : k === 'photos' ? !!m.has_media : m.kind === 'activity'))
     && (!filter.authors.length || filter.authors.includes(m.author_id ?? ''))
   const keep = (it: Item) => !active || (!!it.m && keepMsg(it.m))
   const sentIds = new Set(messages.map((m) => m.client_id))
@@ -283,7 +283,7 @@ export default function Chat() {
   // messages supprimés : leur citation dans une réponse est masquée aussi
   const goneKeys = new Set(messages.filter((m) => m.deleted_at).map((m) => m.client_id ?? `m${m.id}`))
   const whoName = (uid: string | null) => uid === me ? 'Toi' : names.get(uid ?? '') ?? 'Ancien membre'
-  const kindLabel = { pinned: <><IconPin size={14} filled /> Épinglés</>, polls: <><IconPoll size={14} /> Sondages</>, activity: <><IconBell size={14} /> Activité</> }
+  const kindLabel = { pinned: <><IconPin size={14} filled /> Épinglés</>, polls: <><IconPoll size={14} /> Sondages</>, photos: <><IconImage size={14} /> Photos</>, activity: <><IconBell size={14} /> Activité</> }
 
   const act = async (fn: () => PromiseLike<{ error: unknown }>) => {
     const { error } = await fn()
@@ -388,12 +388,13 @@ export default function Chat() {
       {/* Visionneuse : toutes les photos de la conv, de la plus ancienne à la plus récente (balayer pour passer de l'une à l'autre) */}
       <Lightbox photo={viewPhoto} photos={viewPhoto ? visible.map((m) => plainOf(m)?.photo).filter((p): p is PhotoRef => !!p) : undefined}
         onClose={() => setViewPhoto(null)} dateOf={(p) => visible.find((m) => plainOf(m)?.photo?.path === p.path)?.created_at} />
-      <Sheet open={filterOpen} onClose={() => setFilterOpen(false)} title="Filtrer les messages">
+      <Sheet top open={filterOpen} onClose={() => setFilterOpen(false)} title="Filtrer les messages">
         <div className="filter-sheet">
           <div className="filter-chips">
             {([[null, 'Tous', null, visible.length],
               ['pinned', 'Épinglés', <IconPin size={15} />, visible.filter((m) => isPinned(m)).length],
               ['polls', 'Sondages', <IconPoll size={15} />, visible.filter((m) => m.poll_id).length],
+              ['photos', 'Photos', <IconImage size={15} />, visible.filter((m) => m.has_media).length],
               ['activity', 'Activité', <IconBell size={15} />, visible.filter((m) => m.kind === 'activity').length]] as [Kind | null, string, React.ReactNode, number][])
               .map(([k, label, icon, n]) => (
                 <button key={String(k)} className={`fchip${(k ? filter.kinds.includes(k) : !active) ? ' on' : ''}`}

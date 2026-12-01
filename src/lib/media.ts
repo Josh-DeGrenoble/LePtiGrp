@@ -26,6 +26,84 @@ export function fitSize(w: number, h: number, max = MAX) {
   return { w: Math.round(w * s), h: Math.round(h * s) }
 }
 
+/** Orientation EXIF d'un JPEG (1 = normale). Les photos prises téléphone tourné ont souvent 3 (à l'envers), 6 ou 8 (de côté). */
+export function exifOrientation(buf: ArrayBuffer): number {
+  const v = new DataView(buf)
+  if (v.byteLength < 4 || v.getUint16(0) !== 0xffd8) return 1
+  let off = 2
+  while (off + 4 < v.byteLength) {
+    const marker = v.getUint16(off)
+    const len = v.getUint16(off + 2)
+    if (marker === 0xffe1 && v.getUint32(off + 4) === 0x45786966) {  // « Exif »
+      const t = off + 10
+      const le = v.getUint16(t) === 0x4949
+      const ifd = t + v.getUint32(t + 4, le)
+      const n = v.getUint16(ifd, le)
+      for (let i = 0; i < n; i++) {
+        const e = ifd + 2 + i * 12
+        if (e + 10 > v.byteLength) break
+        if (v.getUint16(e, le) === 0x0112) { const o = v.getUint16(e + 8, le); return o >= 1 && o <= 8 ? o : 1 }
+      }
+      return 1
+    }
+    if ((marker & 0xff00) !== 0xff00 || marker === 0xffda) break
+    off += 2 + len
+  }
+  return 1
+}
+
+/** Ajoute un bloc EXIF « orientation = o » à un JPEG (sert au test du navigateur) */
+function withOrientation(jpeg: Uint8Array, o: number) {
+  // APP1 : Exif\0\0 + en-tête TIFF big-endian + 1 entrée (0x0112, SHORT, 1, o)
+  const app1 = new Uint8Array([0xff, 0xe1, 0x00, 0x22, 0x45, 0x78, 0x69, 0x66, 0, 0, 0x4d, 0x4d, 0, 0x2a, 0, 0, 0, 8,
+    0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, o, 0, 0, 0, 0, 0, 0])
+  const out = new Uint8Array(jpeg.length + app1.length)
+  out.set(jpeg.subarray(0, 2)); out.set(app1, 2); out.set(jpeg.subarray(2), 2 + app1.length)
+  return out
+}
+
+let exifAuto: Promise<boolean> | null = null
+/** Le navigateur redresse-t-il tout seul les photos (EXIF) ? Oui sur Chrome ≥ 81 / Safari ≥ 13.4, pas sur les vieux navigateurs */
+export function browserAppliesExif() {
+  return exifAuto ??= (async () => {
+    try {
+      const c = document.createElement('canvas'); c.width = 2; c.height = 1
+      const raw = new Uint8Array(await (await toBlob(c, 0.5)).arrayBuffer())
+      const img = await loadImage(new Blob([withOrientation(raw, 6) as BlobPart], { type: 'image/jpeg' }))
+      return img.naturalWidth === 1
+    } catch { return true }
+  })()
+}
+
+/** Dessine `src` (w × h) dans un canvas en appliquant l'orientation EXIF `o` */
+function drawOriented(src: CanvasImageSource, w: number, h: number, o: number) {
+  const c = document.createElement('canvas')
+  const side = o >= 5
+  c.width = side ? h : w; c.height = side ? w : h
+  const g = c.getContext('2d')!
+  const m: Record<number, [number, number, number, number, number, number]> = {
+    2: [-1, 0, 0, 1, w, 0], 3: [-1, 0, 0, -1, w, h], 4: [1, 0, 0, -1, 0, h],
+    5: [0, 1, 1, 0, 0, 0], 6: [0, 1, -1, 0, h, 0], 7: [0, -1, -1, 0, h, w], 8: [0, -1, 1, 0, 0, w],
+  }
+  if (m[o]) g.transform(...m[o])
+  g.drawImage(src, 0, 0, w, h)
+  return c
+}
+
+/**
+ * Photo prête à retoucher : redressée (EXIF, même sur un vieux navigateur), ramenée à 1600 px,
+ * puis tournée de `quarter` quarts de tour vers la droite (bouton « pivoter » de l'éditeur).
+ */
+export async function orientedPhoto(file: Blob, quarter = 0): Promise<HTMLCanvasElement> {
+  const img = await loadImage(file)
+  const o = (await browserAppliesExif()) ? 1 : exifOrientation(await file.slice(0, 128 * 1024).arrayBuffer())
+  // dimensions telles que décodées (capteur si le navigateur ignore l'EXIF), ramenées à 1600 px
+  const fit = fitSize(img.naturalWidth, img.naturalHeight)
+  const base = drawOriented(img, fit.w, fit.h, o)
+  const q = ((quarter % 4) + 4) % 4
+  return q ? drawOriented(base, base.width, base.height, [1, 6, 3, 8][q]) : base
+}
+
 /** Petite miniature floue (≈ 1 Ko), stockée chiffrée dans le message : s'affiche avant la photo */
 function thumbnail(src: CanvasImageSource, w: number, h: number) {
   const t = fitSize(w, h, 24)

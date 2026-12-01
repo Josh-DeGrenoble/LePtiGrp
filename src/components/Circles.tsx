@@ -87,7 +87,7 @@ export function CircleSheets({ open, setOpen, creating, setCreating, reload }: {
       <button className="btn primary wide" disabled={!name.trim()} onClick={create}>Créer le cercle</button>
     </Sheet>
 
-    <Sheet open={!!open} onClose={() => setOpen(null)} title={open?.name}>
+    <Sheet top open={!!open} onClose={() => setOpen(null)} title={open?.name}>
       {open && <div className="qr-sheet">
         {open.active ? <QrCode text={circleLink(open.token)} /> : <p className="muted small center">Lien désactivé : plus personne ne peut le rejoindre.</p>}
         <p className="muted small center">{open.members} personne{open.members > 1 ? 's' : ''} dans ce cercle</p>

@@ -104,26 +104,32 @@ export function NoteEditor({ list, items, act }: { list: List | null; items: Lis
 /**
  * Ajout d'un élément, avec sa quantité déjà là : on tape le nom, on touche « Qté » (le clavier reste ouvert),
  * Entrée ajoute et ramène sur le nom pour le suivant.
+ * Dès qu'on écrit, la ligne suivante apparaît : la toucher ajoute l'élément en cours et place le curseur dessus,
+ * sans que le focus quitte le champ (le clavier ne se ferme pas).
  */
 function AddItem({ cat, onAdd }: { cat: string | null; onAdd: (c: string, cat: string | null, q: string | null) => void }) {
   const [v, setV] = useState('')
   const [q, setQ] = useState('')
   const input = useRef<HTMLInputElement>(null)
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault()
+  const commit = () => {
     if (!v.trim()) return input.current?.focus()
     onAdd(v.trim(), cat, q.trim() || null); setV(''); setQ('')
     input.current?.focus()
   }
-  return (
+  const submit = (e: React.FormEvent) => { e.preventDefault(); commit() }
+  return <>
     <form className="edit-add" onSubmit={submit}>
       <IconPlus size={18} />
-      <LimitedInput ref={input} max={30} enterKeyHint="done" placeholder={cat ? `Ajouter dans ${cat}…` : 'Ajouter un élément…'} value={v} onChange={(e) => setV(e.target.value)} />
-      <input className="qty-input" maxLength={8} enterKeyHint="done" placeholder="Qté" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Quantité"
+      <LimitedInput ref={input} max={30} enterKeyHint="next" placeholder={cat ? `Ajouter dans ${cat}…` : 'Ajouter un élément…'} value={v} onChange={(e) => setV(e.target.value)} />
+      <input className="qty-input" maxLength={8} enterKeyHint="next" placeholder="Qté" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Quantité"
         onKeyDown={(e) => { if (e.key === 'Enter') submit(e) }} />
       <button type="submit" hidden />
     </form>
-  )
+    {v.trim() && <div className="edit-add next" role="button" aria-label="Élément suivant"
+      onPointerDown={(e) => { e.preventDefault(); commit() }} onClick={(e) => e.preventDefault()}>
+      <IconPlus size={18} /><span>Élément suivant…</span>
+    </div>}
+  </>
 }
 
 function NewCategory({ onAdd }: { onAdd: (name: string) => void }) {

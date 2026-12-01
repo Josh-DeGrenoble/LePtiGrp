@@ -8,9 +8,12 @@ const TYPABLE = 'input:not([type=date]):not([type=time]):not([type=datetime-loca
  * `form` : pop-up de saisie, accrochée en HAUT de l'écran : le clavier s'ouvre en bas sans rien faire bouger
  * (les champs restent à leur place, clavier ouvert ou fermé). `autoFocus` : clavier ouvert sur le 1er champ.
  */
-export function Sheet({ open, onClose, title, children, tall, form, autoFocus }: {
+export function Sheet({ open, onClose, title, children, tall, form, autoFocus, top }: {
   open: boolean; onClose: () => void; title?: string; children: ReactNode; tall?: boolean; form?: boolean; autoFocus?: boolean
+  /** se déplie depuis le HAUT (filtres, partages / QR) ; toujours le cas pour `form` */
+  top?: boolean
 }) {
+  const fromTop = !!(form || top)
   const [dy, setDy] = useState(0)
   useBackClose(open, onClose)
   const start = useRef<number | null>(null)
@@ -27,7 +30,7 @@ export function Sheet({ open, onClose, title, children, tall, form, autoFocus }:
   }, [open, autoFocus])
   if (!open) return null
   // en haut : on balaie vers le haut pour fermer
-  const dir = form ? -1 : 1
+  const dir = fromTop ? -1 : 1
 
   const onTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     // pas de balayage si le contenu est défilé ou si on manipule un élément qui gère son propre glisser
@@ -43,14 +46,14 @@ export function Sheet({ open, onClose, title, children, tall, form, autoFocus }:
   }
 
   return (
-    <div className={`sheet-backdrop${form ? ' top' : ''}`} onClick={onClose} style={ready ? undefined : { pointerEvents: 'none' }}>
-      <div ref={box} className={`sheet${tall ? ' tall' : ''}${form ? ' form' : ''}`} onClick={(e) => e.stopPropagation()} role="dialog"
+    <div className={`sheet-backdrop${fromTop ? ' top' : ''}`} onClick={onClose} style={ready ? undefined : { pointerEvents: 'none' }}>
+      <div ref={box} className={`sheet${tall ? ' tall' : ''}${form ? ' form' : ''}${fromTop ? ' from-top' : ''}`} onClick={(e) => e.stopPropagation()} role="dialog"
         onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={onTouchEnd}
         style={dy ? { transform: `translateY(${dir * dy}px)`, transition: 'none' } : undefined}>
-        {!form && <div className="sheet-handle" />}
+        {!fromTop && <div className="sheet-handle" />}
         {title && <div className="sheet-title">{title}</div>}
         {children}
-        {form && <div className="sheet-handle bottom" />}
+        {fromTop && <div className="sheet-handle bottom" />}
       </div>
     </div>
   )

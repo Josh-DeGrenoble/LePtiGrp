@@ -30,7 +30,7 @@ export function QrSheet({ open, onClose, url, title, caption, text, children }: 
     if ((await shareLink({ text, url })) === 'copied') { setCopied(true); setTimeout(() => setCopied(false), 2000) }
   }
   return <>
-    <Sheet open={open && !scan} onClose={onClose} title={title}>
+    <Sheet top open={open && !scan} onClose={onClose} title={title}>
       <div className="qr-sheet">
         <QrCode text={url} />
         {caption && <p className="muted small center">{caption}</p>}
@@ -109,7 +109,7 @@ export function QrScanner({ open, onClose }: { open: boolean; onClose: () => voi
   }, [open, nav])
 
   return (
-    <Sheet open={open} onClose={onClose} title="Scanner un QR code">
+    <Sheet top open={open} onClose={onClose} title="Scanner un QR code">
       <div className="qr-scan" data-no-swipe>
         {err ? <p className="info center">{err}</p> : <>
           <video ref={video} playsInline muted />

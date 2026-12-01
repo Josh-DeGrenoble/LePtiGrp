@@ -35,7 +35,7 @@ export const repeatLabel = (e: Pick<CalEvent, 'repeat' | 'repeat_until'>) => {
   const r = REPEATS.find(([k]) => k === e.repeat)![1]
   return e.repeat_until ? `${r} jusqu'au ${new Date(`${e.repeat_until}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })}` : r
 }
-const ymdOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+export const ymdOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 /** L'événement a-t-il lieu ce jour-là (AAAA-MM-JJ), récurrence comprise ? */
 export function occursOn(e: Pick<CalEvent, 'day' | 'repeat' | 'repeat_until'>, day: string) {
   if (day < e.day || (e.repeat_until && day > e.repeat_until)) return false
@@ -109,7 +109,8 @@ export const TOOLS: Record<ToolKind, {
 }
 
 /** Élément d'un outil, résumé pour les listes et le menu */
-export type ToolItem = Shared & { title: string; summary: string }
+/** `next` (calendrier) : prochaine date de l'événement (AAAA-MM-JJ), récurrence comprise ; null s'il est passé */
+export type ToolItem = Shared & { title: string; summary: string; next?: string | null }
 
 export const cachedTools = (k: ToolKind) => readCache<ToolItem[]>(`tools:${k}`, [])
 
@@ -121,6 +122,7 @@ export async function loadTools(k: ToolKind): Promise<ToolItem[]> {
   const items = (data as unknown as Row[]).map((r) => ({
     id: r.id, owner_id: r.owner_id, conversation_id: r.conversation_id, participants: r.participants, created_at: r.created_at,
     title: String(r[t.field]), summary: t.summary(r),
+    ...(k === 'calendar' ? { next: nextOccurrence(r as unknown as CalEvent, ymdOf(new Date())) } : {}),
   }))
   writeCache(`tools:${k}`, items)
   return items
