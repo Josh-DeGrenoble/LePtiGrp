@@ -115,6 +115,13 @@ export function epochSigOk(r: EpochRow) {
   try { return sodium.crypto_sign_verify_detached(unb64(r.sig), utf8(epochText(r)), unb64(r.signer_pk)) } catch { return false }
 }
 
+/** Historique pour un nouveau membre : clé d'une epoch scellée pour sa clé publique (et ouverture par lui) */
+export function sealKeyFor(key: Uint8Array, pk: string) { return b64(sodium.crypto_box_seal(key, unb64(pk))) }
+export function openSharedKey(me: Identity, s: { pk: string; k: string }): Uint8Array | null {
+  if (s.pk !== b64(me.boxPk)) return null
+  try { return sodium.crypto_box_seal_open(unb64(s.k), me.boxPk, me.boxSk) } catch { return null }
+}
+
 export function openEpoch(me: Identity, r: EpochRow): Uint8Array | null {
   const mine = r.keys[me.uid]
   if (!mine || mine.pk !== b64(me.boxPk)) return null

@@ -21,13 +21,15 @@ export type ConvSummary = {
   is_favorite: boolean; notify_all: boolean; notify_mentions: boolean; notify_pins: boolean
   last_message_at: string; last_content: string | null; last_author: string | null; unread: number
   last_ciphertext?: string | null; last_epoch?: number | null; last_author_id?: string | null; last_client_id?: string | null
-  show_tools?: ToolKey[] | null; notify_tools?: ToolKey[] | null; last_kind?: 'msg' | 'activity'
+  show_tools?: ToolKey[] | null; notify_tools?: ToolKey[] | null; last_kind?: 'msg' | 'activity' | 'member'
 }
 
 export type Conversation = {
   id: string; is_group: boolean; name: string | null; avatar_url: string | null
   /** Date de l'événement du groupe (AAAA-MM-JJ), facultative */
   event_date?: string | null
+  /** Les nouveaux membres reçoivent les clés des anciens messages (members.sql) */
+  share_history?: boolean
   everyone_admin: boolean; permissions: Partial<Record<string, 'all' | 'admins' | 'super'>>
 }
 
@@ -53,7 +55,8 @@ export type Message = {
   /** Message supprimé (deleted.sql) : vidé, affiché « Message supprimé » */
   deleted_at?: string | null; deleted_by?: string | null
   /** 'activity' : modif d'un outil rattaché à la conv, écrite par le serveur, en clair */
-  kind?: 'msg' | 'activity'; tool?: ToolKey | null; tool_id?: string | null; tool_name?: string | null
+  /** 'member' : arrivée / départ / exclusion (members.sql), en clair */
+  kind?: 'msg' | 'activity' | 'member'; tool?: ToolKey | null; tool_id?: string | null; tool_name?: string | null
 }
 
 export function isPinned(m: Message, now = Date.now()) {

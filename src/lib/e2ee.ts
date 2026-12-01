@@ -2,7 +2,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { supabase } from './supabase'
 import {
-  ready, b64, deriveIdentity, randomEntropy, passwordKeys, sealBackup, openBackup, makeEpoch, epochSigOk, openEpoch,
+  ready, b64, deriveIdentity, randomEntropy, passwordKeys, sealBackup, openBackup, makeEpoch, epochSigOk, openEpoch, sealKeyFor, openSharedKey,
   sealMessage, openMessage, sigOk, local, type Identity, type EpochRow, type Pins, type Backup, type PhotoRef, type ReplyRef,
 } from './crypto/core'
 
@@ -306,14 +306,54 @@ async function loadEpochs(convs: string[]) {
   const { data, error } = await supabase.from('conv_epochs').select('*').in('conversation_id', [...new Set(convs)]).order('epoch')
   if (error) throw error
   const rows = data as EpochRow[]
+  // epochs d'avant mon arrivée : clés partagées par un membre (réglage « historique » du groupe)
+  let shares: Map<string, { pk: string; k: string }> | null = null
   for (const r of rows) {
     if (epochs.has(ek(r.conversation_id, r.epoch)) || !epochSigOk(r)) continue
-    const key = openEpoch(me, r)
+    let key = openEpoch(me, r)
+    if (!key) {
+      if (!shares) {
+        const { data: sh } = await supabase.from('conv_key_shares').select('conversation_id, epoch, pk, k')
+          .in('conversation_id', [...new Set(convs)]).eq('user_id', me.uid)
+        shares = new Map(((sh ?? []) as { conversation_id: string; epoch: number; pk: string; k: string }[]).map((s) => [ek(s.conversation_id, s.epoch), s]))
+      }
+      const s = shares.get(ek(r.conversation_id, r.epoch))
+      key = s ? openSharedKey(me, s) : null
+    }
     if (!key) continue
     epochs.set(ek(r.conversation_id, r.epoch), { key, row: r })
     local.saveEpochKey(r.conversation_id, r.epoch, key)  // pour les notifications et le hors-ligne
   }
   return rows
+}
+
+/** Groupe avec « historique pour les nouveaux » : je scelle les clés que j'ai pour les membres qui ne les ont pas.
+ *  Appelé à l'ouverture du chat et après un ajout ; une seule fois à la fois par conv. */
+const sharing = new Set<string>()
+export async function shareHistory(conv: string) {
+  if (!me || sharing.has(conv) || !navigator.onLine) return
+  sharing.add(conv)
+  try {
+    const [{ data: mem }, rows, { data: done }] = await Promise.all([
+      supabase.from('members').select('user_id').eq('conversation_id', conv),
+      loadEpochs([conv]),
+      supabase.from('conv_key_shares').select('epoch, user_id').eq('conversation_id', conv),
+    ])
+    const uids = ((mem ?? []) as { user_id: string }[]).map((m) => m.user_id).filter((u) => u !== me!.uid)
+    const has = new Set(((done ?? []) as { epoch: number; user_id: string }[]).map((s) => `${s.epoch}:${s.user_id}`))
+    await fetchKeys(uids)
+    const out: { conversation_id: string; epoch: number; user_id: string; pk: string; k: string }[] = []
+    for (const r of rows) {
+      const key = epochs.get(ek(conv, r.epoch))?.key
+      if (!key) continue
+      for (const u of uids) {
+        const pk = latestKey(u)?.box_pk
+        if (!pk || r.keys[u] || has.has(`${r.epoch}:${u}`)) continue
+        out.push({ conversation_id: conv, epoch: r.epoch, user_id: u, pk, k: sealKeyFor(key, pk) })
+      }
+    }
+    if (out.length) await supabase.from('conv_key_shares').upsert(out, { onConflict: 'conversation_id,epoch,user_id', ignoreDuplicates: true })
+  } catch { /* on réessaiera à la prochaine ouverture */ } finally { sharing.delete(conv) }
 }
 
 export class KeyChangedError extends Error {

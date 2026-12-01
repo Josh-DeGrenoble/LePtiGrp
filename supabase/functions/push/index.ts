@@ -168,6 +168,8 @@ Deno.serve(async (req) => {
     if (m.user_id === actorId) return false
     if (event === 'pin') return m.notify_pins
     // activité des outils : « Notif » cochée pour cet outil (réglage de la conv, sinon celui par défaut du profil)
+    // arrivée / départ : comme un message normal, sans les mentions
+    if (msg.kind === 'member') return m.notify_all
     if (msg.kind === 'activity') return (m.notify_tools ?? (m.profiles as unknown as { notify_tools_default?: string[] } | null)?.notify_tools_default ?? ['list', 'poll', 'ledger', 'event', 'santa']).includes(msg.tool)
     const mentioned = msg.mention_all || (msg.mentions ?? []).includes(m.user_id)
     return m.notify_all || (m.notify_mentions && mentioned)
@@ -185,7 +187,9 @@ Deno.serve(async (req) => {
   const e2ee = msg.ciphertext && msg.ciphertext.length <= 2800
     ? { c: msg.conversation_id, e: msg.epoch, id: msg.client_id, ct: msg.ciphertext, a: msg.author_id, prefix }
     : undefined
-  const payload = msg.kind === 'activity'
+  const payload = msg.kind === 'member'
+    ? JSON.stringify({ title, body: short(msg.content ?? ''), url: `/c/${msg.conversation_id}`, tag: `${msg.conversation_id}-member` })
+    : msg.kind === 'activity'
     ? JSON.stringify({ title, body: `${who} · ${short(msg.tool_name ?? '', 40)} : ${short(msg.content ?? '', 100)}`, url: `/c/${msg.conversation_id}`, tag: `${msg.conversation_id}-activity` })
     : JSON.stringify({ title, body: text, url: `/c/${msg.conversation_id}`, tag: `${msg.conversation_id}-${event}`, e2ee })
 
