@@ -1,6 +1,6 @@
 -- =====================================================================
 -- LePtiGrp - admin : comptes créés il y a plus d'une semaine et sans aucun ami
--- (souvent des créations de compte ratées). Relançable sans risque.
+-- (souvent des créations de compte ratées). L'admin, ami de tous, ne compte pas. Relançable sans risque.
 -- Prérequis : extras.sql (is_app_admin), account.sql (delete_my_account).
 -- =====================================================================
 -- La suppression réutilise delete_my_account() (anonymisation, même logique que « Supprimer mon compte ») :
@@ -26,7 +26,7 @@ begin
     join auth.users u on u.id = p.id
    where p.deleted_at is null
      and p.created_at < now() - interval '7 days'
-     and not exists (select 1 from friendships f where f.user_id = p.id or f.friend_id = p.id)
+     and not exists (select 1 from friendships f where f.user_id = p.id and f.friend_id not in (select user_id from app_admins))
      and not public.orphan_protected(p.id)
    order by p.created_at;
 end $$;
@@ -48,7 +48,7 @@ begin
      where p.id = any(ids)
        and p.deleted_at is null
        and p.created_at < now() - interval '7 days'
-       and not exists (select 1 from friendships f where f.user_id = p.id or f.friend_id = p.id)
+       and not exists (select 1 from friendships f where f.user_id = p.id and f.friend_id not in (select user_id from app_admins))
        and not public.orphan_protected(p.id)
   loop
     -- auth.uid() renvoie maintenant le compte visé

@@ -38,10 +38,12 @@ export function CircleSheets({ open, setOpen, creating, setCreating, reload }: {
 
   const [busy, setBusy] = useState<string | null>(null)
   const [initIn, setInitIn] = useState(0)
+  const [hidden, setHidden] = useState(0) // membres qui ne sont pas mes amis : comptés, pas affichés
   // ordre figé au chargement (membres d'abord) : cocher / décocher ne fait pas sauter les lignes
   const loadPeople = (c: Circle) => supabase.rpc('circle_people', { circle: c.id }).then(({ data, error }) => {
     if (error) return notify(errMsg(error))
-    setInitIn((data as Person[]).filter((p) => p.in_circle).length)
+    const n = (data as Person[]).filter((p) => p.in_circle).length
+    setInitIn(n); setHidden(Math.max(0, c.members - n))
     setPeople([...(data as Person[])].sort((a, b) => Number(b.in_circle) - Number(a.in_circle) || a.display_name.localeCompare(b.display_name)))
   })
   const manage = (c: Circle) => { setOpen(null); setSearch(''); setPeople([]); setManaging(c); loadPeople(c) }
@@ -103,18 +105,18 @@ export function CircleSheets({ open, setOpen, creating, setCreating, reload }: {
       </div>}
     </Sheet>
 
-    <Sheet open={!!managing} onClose={() => { const c = managing!; setManaging(null); setOpen(people.length ? { ...c, members: people.filter((p) => p.in_circle).length } : c) }} title={managing ? `Membres · ${managing.name}` : ''} tall>
+    <Sheet open={!!managing} onClose={() => { const c = managing!; setManaging(null); setOpen(people.length ? { ...c, members: hidden + people.filter((p) => p.in_circle).length } : c) }} title={managing ? `Membres · ${managing.name}` : ''} tall>
       {managing && (() => {
         const q = norm(search.trim())
         const list = q ? people.filter((p) => norm(p.display_name).includes(q)) : people
-        const n = people.filter((p) => p.in_circle).length
+        const n = hidden + people.filter((p) => p.in_circle).length
         return <>
-          <p className="muted small circle-count">{n} personne{n > 1 ? 's' : ''} dans le cercle · touche pour ajouter ou retirer</p>
+          <p className="muted small circle-count">{n} personne{n > 1 ? 's' : ''} dans le cercle{hidden ? ` (dont ${hidden} hors de tes amis)` : ''} · touche pour ajouter ou retirer</p>
           {people.length > 6 && <label className="circle-search"><IconSearch />
             <input type="search" placeholder="Chercher un ami…" value={search} onChange={(e) => setSearch(e.target.value)} /></label>}
           <div className="circle-people">
             {list.map((p, i) => <Fragment key={p.id}>
-              {!q && i === initIn && i > 0 && <div className="circle-sep">Autres amis</div>}
+              {!q && i === initIn && i > 0 && <div className="circle-sep">Mes autres amis</div>}
               <button className={`circle-person${p.in_circle ? ' in' : ''}${busy === p.id ? ' busy' : ''}`} onClick={() => toggle(p)} aria-pressed={p.in_circle}>
                 <Avatar name={p.display_name} url={p.avatar_url} size={36} />
                 <span>{p.display_name}</span>

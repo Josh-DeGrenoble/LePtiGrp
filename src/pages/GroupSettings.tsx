@@ -18,6 +18,7 @@ import { ask, notify } from '../components/Dialog'
 import { AvatarChooser } from '../components/AvatarChooser'
 import { NotifToggles, ActivityToggles, type NotifPrefs, type ActivityPrefs } from '../components/NotifToggles'
 import { cachedFriends, loadFriends } from '../lib/friends'
+import { useAdminIds } from '../lib/admin'
 import { LinkedTools } from '../components/LinkedTools'
 import { PERMISSIONS, LEVEL_LABEL, levelOf, type Level } from '../lib/permissions'
 
@@ -84,7 +85,10 @@ export default function GroupSettings() {
   }
 
   const other = c.other
+  const adminIds = useAdminIds()
   const isFriend = !!other && friendIds.includes(other.id)
+  // l'admin de l'appli est ami avec tout le monde : on ne peut pas le retirer (ni lui retirer quelqu'un)
+  const canUnfriend = isFriend && !adminIds.includes(other!.id) && !adminIds.includes(me ?? '')
   const copyCode = async () => {
     if (!other) return
     await navigator.clipboard?.writeText(other.friend_code)
@@ -203,7 +207,7 @@ export default function GroupSettings() {
         {c.can('pin') && <SRow icon={<IconPin size={18} />} label="Désépingler tous les messages" chevron={false}
           onClick={async () => (await ask('Désépingler tous les messages ?')) && call('unpin_all', { conv: id })} />}
         {!conv.is_group && canBefriend(other) && <SRow icon={<IconUserPlus size={18} />} label="Ajouter en ami" chevron={false} onClick={() => befriend(other!)} />}
-        {isFriend && <SRow icon={<IconUserMinus size={18} />} label="Retirer des amis" danger chevron={false} onClick={unfriend} />}
+        {canUnfriend && <SRow icon={<IconUserMinus size={18} />} label="Retirer des amis" danger chevron={false} onClick={unfriend} />}
         <SRow icon={conv.is_group ? <IconLeave size={18} /> : <IconTrash size={18} />} danger chevron={false} onClick={leave}
           label={conv.is_group ? 'Quitter le groupe' : 'Supprimer la conversation'}
           sub={conv.is_group ? undefined : "Effacée pour de bon quand vous l'avez supprimée tous les deux"} />

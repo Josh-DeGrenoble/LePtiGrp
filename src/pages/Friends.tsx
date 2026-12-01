@@ -19,6 +19,8 @@ import { SGroup, SRow } from '../components/SettingsRow'
 import { ProfileEditor } from '../components/ProfileEditor'
 import { EmptyState } from '../components/EmptyState'
 
+type Suggestion = { id: string; display_name: string; avatar_url: string | null; common: number }
+
 export default function Friends() {
   const { profile } = useAuth()
   const nav = useNavigate()
@@ -37,6 +39,7 @@ export default function Friends() {
   const { circles, load: loadCircles } = useCircles()
   const [circle, setCircle] = useState<Circle | null>(null)
   const [creating, setCreating] = useState(false)
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([])
 
   const load = useCallback(async () => {
     let r
@@ -45,6 +48,19 @@ export default function Friends() {
     setEditing((e) => (e ? r.friends.find((f) => f.id === e.id) ?? null : null))
   }, [])
   useEffect(() => { load() }, [load])
+
+  // Suggestions (au moins 3 amis en commun), chargées à l'ouverture de « Nouvel ami »
+  useEffect(() => {
+    if (!adding) return
+    supabase.rpc('friend_suggestions').then(({ data, error }) => { if (!error) setSuggestions((data ?? []) as Suggestion[]) })
+  }, [adding])
+  const addSuggested = async (s: Suggestion) => {
+    const { error } = await supabase.rpc('add_suggested_friend', { who: s.id })
+    if (error) return notify(errMsg(error))
+    setSuggestions((xs) => xs.filter((x) => x.id !== s.id))
+    setMsg(`${s.display_name} ajouté(e) !`)
+    load()
+  }
 
   const add = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -124,6 +140,23 @@ export default function Friends() {
           : <button type="button" className="btn" onClick={() => { setAdding(true); setMsg('') }}>Nouvel ami</button>}
       </form>
       {msg && <p className="info center">{msg}</p>}
+      {adding && suggestions.length > 0 && (
+        <div className="suggestions">
+          <div className="section-title">Suggestions</div>
+          {suggestions.map((s) => (
+            <div key={s.id} className="friend-row">
+              <div className="friend-main">
+                <Avatar name={s.display_name} url={s.avatar_url} />
+                <div>
+                  <div className="friend-name">{s.display_name}</div>
+                  <div className="muted small">{s.common} amis en commun</div>
+                </div>
+              </div>
+              <button className="btn small" onClick={() => addSuggested(s)} aria-label={`Ajouter ${s.display_name}`}><IconUserPlus /> Ajouter</button>
+            </div>
+          ))}
+        </div>
+      )}
       {profile && <QrSheet open={qr} onClose={() => setQr(false)} url={friendLink(profile.friend_code)} title="Mon invitation"
         text={`Ajoute-moi sur LePtiGrp ! Code : ${profile.friend_code}`}
         caption={`Fais-le scanner pour t'ajouter en ami. Code : ${profile.friend_code}`}>

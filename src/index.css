@@ -1077,3 +1077,8 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
 @keyframes pw-peek { 0% { opacity: 0; } 8%, 75% { opacity: 1; } 100% { opacity: 0; } }
 .pw-rule.ko { color: var(--danger); }
 .forgot-link { align-self: center; padding: 4px 8px; font-size: 14px; }
+
+/* Suggestions d'amis (sous « Nouvel ami ») */
+.suggestions { margin-bottom: 8px; }
+.suggestions .friend-main { padding-left: 4px; }
+.suggestions .btn.small { padding: 7px 12px; font-size: 14px; min-height: 0; width: auto; display: inline-flex; align-items: center; gap: 6px; margin-right: 4px; }
