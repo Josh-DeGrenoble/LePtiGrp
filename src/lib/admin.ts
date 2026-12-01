@@ -16,3 +16,16 @@ export function useIsAdmin() {
   }, [me])
   return admin
 }
+
+/** Comptes admins de l'appli (amis de tous, non retirables) */
+export function useAdminIds() {
+  const [ids, setIds] = useState<string[]>(() => readCache<string[]>('admin-ids', []))
+  useEffect(() => {
+    supabase.rpc('app_admin_ids').then(({ data, error }) => {
+      if (error || !data) return
+      const v = data as string[]
+      setIds(v); writeCache('admin-ids', v)
+    })
+  }, [])
+  return ids
+}

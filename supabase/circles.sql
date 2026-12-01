@@ -116,14 +116,13 @@ end $$;
 create or replace function public.circle_people(circle uuid)
 returns table (id uuid, display_name text, avatar_url text, in_circle boolean)
 language plpgsql stable security definer set search_path = public as $$
-declare adm boolean := is_app_admin();
 begin
   if not circle_can(circle) then raise exception 'Cercle introuvable'; end if;
   return query select p.id, p.display_name, p.avatar_url,
     exists (select 1 from circle_members m where m.circle_id = circle and m.user_id = p.id)
     from profiles p where p.deleted_at is null
-      and (adm or p.id = auth.uid()
-           or exists (select 1 from circle_members m where m.circle_id = circle and m.user_id = p.id)
+      -- seulement moi et mes amis (les autres membres du cercle restent comptés, pas affichés)
+      and (p.id = auth.uid()
            or exists (select 1 from friendships f where f.user_id = auth.uid() and f.friend_id = p.id))
     order by p.display_name;
 end $$;
