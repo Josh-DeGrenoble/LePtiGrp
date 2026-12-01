@@ -4,7 +4,7 @@ import { IconBell, IconDown, IconPlus } from './Icons'
 import { ReminderSheet } from './ReminderSheet'
 import { ToolIcon } from './ToolIcon'
 import { useBackClose } from '../lib/backClose'
-import { TOOLS, cachedTools, loadTools, type ToolItem, type ToolKind } from '../lib/tools'
+import { TOOLS, cachedTools, loadTools, ymdOf, type ToolItem, type ToolKind } from '../lib/tools'
 
 const KINDS: ToolKind[] = ['notes', 'accounts', 'polls', 'calendar', 'santa']
 
@@ -25,10 +25,18 @@ export function HeaderMenu({ convId }: { convId?: string }) {
     setPos({ top: r.bottom + 6, right: Math.max(8, window.innerWidth - r.right - 8) })
     if (!convId) return
     for (const k of KINDS) {
-      const set = (all: ToolItem[]) => setLinked((l) => ({ ...l, [k]: all.filter((i) => i.conversation_id === convId) }))
+      const set = (all: ToolItem[]) => setLinked((l) => ({ ...l, [k]: inConv(k, all) }))
       set(cachedTools(k))
       loadTools(k).then(set).catch(() => {})
     }
+  }
+  // calendrier : seulement les événements de la conv qui arrivent dans les 2 semaines, du plus proche au plus lointain
+  const inConv = (k: ToolKind, all: ToolItem[]) => {
+    const mine = all.filter((i) => i.conversation_id === convId)
+    if (k !== 'calendar') return mine
+    const d = new Date(); d.setDate(d.getDate() + 14)
+    const limit = ymdOf(d)
+    return mine.filter((i) => i.next && i.next <= limit).sort((a, b) => a.next!.localeCompare(b.next!))
   }
   const close = () => setPos(null)
   useBackClose(!!pos, close)

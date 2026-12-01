@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { fitSize, loadImage } from '../lib/media'
+import { orientedPhoto } from '../lib/media'
 import { IconClose, IconSend } from './Icons'
 import { useBackClose } from '../lib/backClose'
 
@@ -18,7 +18,8 @@ export function PhotoEditor({ file, onCancel, onSend }: {
   file: Blob; onCancel: () => void; onSend: (canvas: HTMLCanvasElement, caption: string) => Promise<void>
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
-  const [img, setImg] = useState<HTMLImageElement | null>(null)
+  const [img, setImg] = useState<HTMLCanvasElement | null>(null)
+  const [quarter, setQuarter] = useState(0)
   useBackClose(true, onCancel)
   const [err, setErr] = useState('')
   const [strokes, setStrokes] = useState<Stroke[]>([])
@@ -32,9 +33,11 @@ export function PhotoEditor({ file, onCancel, onSend }: {
   const drag = useRef<{ id: number; dx: number; dy: number } | null>(null)
   const live = useRef<Stroke | null>(null)
 
-  useEffect(() => { loadImage(file).then(setImg, () => setErr('Impossible de lire cette image.')) }, [file])
+  // photo redressée (EXIF) puis pivotée à la demande : pivoter efface les retouches
+  useEffect(() => { orientedPhoto(file, quarter).then(setImg, () => setErr('Impossible de lire cette image.')) }, [file, quarter])
+  const rotate = () => { setStrokes([]); setTexts([]); setOps([]); setQuarter((q) => q + 1) }
 
-  const size = img ? fitSize(img.naturalWidth, img.naturalHeight) : { w: 1, h: 1 }
+  const size = img ? { w: img.width, h: img.height } : { w: 1, h: 1 }
   const fontPx = Math.round(size.w * 0.075)
 
   // Dessin complet (image + traits + textes)
@@ -116,6 +119,7 @@ export function PhotoEditor({ file, onCancel, onSend }: {
       <div className="pe-top">
         <button className="pe-btn" onClick={onCancel} aria-label="Annuler"><IconClose size={22} /></button>
         <span className="pe-spacer" />
+        <button className="pe-btn" onClick={rotate} disabled={!img} aria-label="Pivoter la photo">⟳</button>
         <button className="pe-btn" onClick={undo} disabled={!ops.length} aria-label="Annuler la dernière retouche">↶</button>
         <button className={`pe-btn${mode === 'draw' ? ' on' : ''}`} onClick={() => setMode(mode === 'draw' ? 'move' : 'draw')} aria-label="Dessiner">✏️</button>
         <button className="pe-btn" onClick={() => setTyping('')} aria-label="Ajouter du texte">Aa</button>

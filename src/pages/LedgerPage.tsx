@@ -198,7 +198,7 @@ export default function LedgerPage() {
       <ShareTool kind="accounts" item={ledger} people={people} me={me} onShared={(participants) => setLedger((l) => l && { ...l, participants })} />
       {ledger && <button className="settings-row danger note-delete" onClick={destroy}><IconTrash /><span>Supprimer les comptes</span></button>}
 
-      <Sheet open={filtering} onClose={() => setFiltering(false)} title="Filtrer les dépenses">
+      <Sheet top open={filtering} onClose={() => setFiltering(false)} title="Filtrer les dépenses">
         <div className="sheet-section">Quand</div>
         <div className="chip-row">{PERIODS.map(([k, l]) => <button key={k} className={`chip quick${filter.period === k ? ' on' : ''}`} onClick={() => setFilter({ ...filter, period: k })}>{l}</button>)}</div>
         <div className="sheet-section">Payé par</div>

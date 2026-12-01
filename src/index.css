@@ -431,6 +431,8 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--primary); 
 .edit-item > input.qty-input, .edit-add input.qty-input { flex: none; width: 92px; padding: 8px 6px; text-align: center; }
 .edit-add { display: flex; align-items: center; gap: 8px; padding: 4px 0 4px 8px; color: var(--muted); }
 .edit-add input { background: transparent; border-style: dashed; padding: 8px 10px; }
+.edit-add.next { cursor: text; animation: fade .15s; }
+.edit-add.next > span { flex: 1; min-width: 0; padding: 8px 10px; border: 1px dashed var(--border); border-radius: 12px; opacity: .7; }
 .edit-newcat { display: flex; gap: 8px; margin-top: 20px; }
 .level-value { font-size: 32px; font-weight: 800; text-align: center; color: var(--primary); }
 .sheet input[type=range] { width: 100%; accent-color: var(--primary); padding: 0; margin: 8px 0; }
@@ -904,9 +906,10 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
 
 /* Pop-up de saisie : accrochée en haut, le clavier (en bas) ne fait plus bouger les champs */
 .sheet-backdrop.top { align-items: flex-start; padding: calc(env(safe-area-inset-top) + 10px) 8px 10px; }
-.sheet.form { border-radius: 22px; max-height: 100%; padding: 14px 16px 6px; animation: down .22s ease-out; box-shadow: var(--shadow); }
+.sheet.from-top { border-radius: 22px; max-height: 100%; padding: 14px 16px 6px; animation: down .22s ease-out; box-shadow: var(--shadow); }
+.sheet.from-top.tall { height: auto; max-height: 100%; }
 .sheet.form.tall { height: auto; }
-.sheet.form > .sheet-title { margin-bottom: 12px; }
+.sheet.from-top > .sheet-title { margin-bottom: 12px; }
 .sheet-handle.bottom { margin: 12px auto 2px; }
 @keyframes down { from { transform: translateY(-40px); opacity: 0; } }
 
