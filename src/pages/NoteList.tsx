@@ -7,6 +7,7 @@ import { LimitedInput } from '../components/LimitedInput'
 import { NoteEditor, type EditorActions } from '../components/NoteEditor'
 import { ask, notify } from '../components/Dialog'
 import { IconBack, IconMoney, IconNext, IconPencil, IconTrash, IconCheck } from '../components/Icons'
+import { ShareTool } from '../components/ShareTool'
 import { Sheet, SheetButton } from '../components/Sheet'
 import { ExpenseSheet } from './LedgerPage'
 import { supabase, errMsg, type Ledger, type List, type ListItem } from '../lib/supabase'
@@ -265,6 +266,7 @@ export default function NoteList() {
             <div className={`fold${open ? '' : ' out'}`}><div className="fold-in note-items">{ordered.map(row)}</div></div>
           </div>
         })}
+        <ShareTool kind="notes" item={list} people={people} me={me} onShared={(participants) => setList((l) => l && { ...l, participants })} />
       </>}
     </Screen>
   )

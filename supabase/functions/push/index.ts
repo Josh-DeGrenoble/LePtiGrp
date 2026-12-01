@@ -101,6 +101,26 @@ async function sendInvite(id: string) {
   return Response.json({ sent: results.filter((r) => r.status === 'fulfilled').length })
 }
 
+// Outil (hors conv) partagé après coup avec de nouveaux amis → notif à eux seuls
+const SHARED: Record<string, { table: string; field: string; label: string; icon: string }> = {
+  notes: { table: 'lists', field: 'name', label: 'un pense-bête', icon: '📝' },
+  accounts: { table: 'ledgers', field: 'name', label: 'des comptes', icon: '💶' },
+  polls: { table: 'polls', field: 'question', label: 'un sondage', icon: '📊' },
+  calendar: { table: 'events', field: 'title', label: 'un événement', icon: '📅' },
+}
+async function sendShared(kind: string, id: string, actor: string, to: string[]) {
+  const t = SHARED[kind]
+  if (!t || !to.length) return new Response('nothing')
+  const { data: row } = await db.from(t.table).select(`id, participants, ${t.field}`).eq('id', id).single()
+  if (!row) return new Response('no tool')
+  const ids = to.filter((u) => (row.participants as string[]).includes(u) && u !== actor)
+  const { data: who } = await db.from('profiles').select('display_name').eq('id', actor).single()
+  const { data: subs } = await db.from('push_subscriptions').select('*').in('user_id', ids)
+  const payload = JSON.stringify({ title: `${t.icon} ${who?.display_name ?? "Quelqu'un"} partage ${t.label} avec toi`, body: short(String((row as Record<string, unknown>)[t.field] ?? ''), 80), url: `/${kind}/${id}`, tag: `shared-${id}` })
+  const results = await sendAll(subs ?? [], payload)
+  return Response.json({ sent: results.filter((r) => r.status === 'fulfilled').length })
+}
+
 // Père Noël secret « avec des amis » (hors conv) : tirage fait → notif aux participants (sans dire la cible)
 async function sendSanta(id: string, actor?: string) {
   const { data: s } = await db.from('santas').select('id, title').eq('id', id).single()
@@ -117,14 +137,15 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   if (!req.headers.get('x-push-secret')) return sendTest(req)
   if (req.headers.get('x-push-secret') !== Deno.env.get('PUSH_SECRET')) return new Response('forbidden', { status: 403 })
-  const body = await req.json() as { event: 'message' | 'pin' | 'reminders' | 'usage' | 'purge' | 'purge_file' | 'invite' | 'santa'; message_id: number; event_id?: string; santa_id?: string; actor?: string; kind?: 'db' | 'storage'; pct?: number; conv?: string; file?: string }
+  const body = await req.json() as { event: 'message' | 'pin' | 'reminders' | 'usage' | 'purge' | 'purge_file' | 'invite' | 'santa' | 'shared'; message_id: number; event_id?: string; santa_id?: string; actor?: string; kind?: string; tool_id?: string; to?: string[]; pct?: number; conv?: string; file?: string }
   const { event, message_id } = body
   if (event === 'reminders') return sendReminders()
-  if (event === 'usage') return sendUsage(body.kind!, body.pct!)
+  if (event === 'usage') return sendUsage(body.kind as 'db' | 'storage', body.pct!)
   if (event === 'purge') return purgeMedia(body.conv ?? '')
   if (event === 'purge_file') return purgeFile(body.conv ?? '', body.file ?? '')
   if (event === 'invite') return sendInvite(body.event_id ?? '')
   if (event === 'santa') return sendSanta(body.santa_id ?? '', body.actor)
+  if (event === 'shared') return sendShared(body.kind ?? '', body.tool_id ?? '', body.actor ?? '', body.to ?? [])
 
   const { data: msg } = await db.from('messages').select('*').eq('id', message_id).single()
   if (!msg) return new Response('no message')
