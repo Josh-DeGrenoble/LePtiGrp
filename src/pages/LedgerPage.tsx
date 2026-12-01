@@ -7,6 +7,7 @@ import { LimitedInput } from '../components/LimitedInput'
 import { Sheet } from '../components/Sheet'
 import { Avatar } from '../components/Avatar'
 import { ask, notify } from '../components/Dialog'
+import { ShareTool } from '../components/ShareTool'
 import { IconClose, IconTrash } from '../components/Icons'
 import { supabase, errMsg, type Expense, type Ledger } from '../lib/supabase'
 import { readCache, writeCache, useOnResume, useOnline } from '../lib/network'
@@ -194,6 +195,7 @@ export default function LedgerPage() {
           ))}
         </div>
       </>}
+      <ShareTool kind="accounts" item={ledger} people={people} me={me} onShared={(participants) => setLedger((l) => l && { ...l, participants })} />
       {ledger && <button className="settings-row danger note-delete" onClick={destroy}><IconTrash /><span>Supprimer les comptes</span></button>}
 
       <Sheet open={filtering} onClose={() => setFiltering(false)} title="Filtrer les dépenses">

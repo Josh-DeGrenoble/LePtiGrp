@@ -314,6 +314,12 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--primary); 
 .note-item.checked .note-text { color: var(--muted); text-decoration: line-through; }
 .note-item .icon-btn { color: var(--muted); }
 .note-delete { margin-top: 24px; border-bottom: 0; }
+.share-tool { margin-top: 24px; border-top: 1px solid var(--border); }
+.share-tool > svg { color: var(--primary); flex: none; }
+.share-tool > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.share-tool small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.share-tool + .note-delete { margin-top: 0; }
+.share-tool-go { margin-top: 12px; position: sticky; bottom: 0; }
 
 /* Pop-up Notification */
 .reminder-warn { background: var(--surface); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; font-size: 14px; }

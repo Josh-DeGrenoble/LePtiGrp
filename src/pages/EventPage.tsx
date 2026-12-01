@@ -7,6 +7,7 @@ import { Sheet } from '../components/Sheet'
 import { Avatar } from '../components/Avatar'
 import { EventForm, type EventFields } from '../components/EventForm'
 import { ask, notify } from '../components/Dialog'
+import { ShareTool } from '../components/ShareTool'
 import { IconCalendar, IconTrash } from '../components/Icons'
 import { supabase, errMsg, type CalEvent, type EventReply } from '../lib/supabase'
 import { readCache, writeCache, useOnResume, useOnline } from '../lib/network'
@@ -127,6 +128,7 @@ export default function EventPage() {
         </>}
 
         {ev.conversation_id && <button className="btn wide" onClick={() => nav(`/c/${ev.conversation_id}`)}>Voir dans la conversation</button>}
+        <ShareTool kind="calendar" item={ev} people={people} me={me} onShared={(participants) => setEv((e) => { const n = e && { ...e, participants }; if (n) writeCache(`event:${id}`, n); return n })} />
         <button className="settings-row danger note-delete" onClick={destroy}><IconTrash /><span>Supprimer l'événement</span></button>
       </>}
 
