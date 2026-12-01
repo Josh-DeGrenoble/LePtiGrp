@@ -27,8 +27,8 @@ alter table public.conversations drop column if exists admins_manage_members;
 create or replace function public.default_permission(action text)
 returns text language sql immutable as $$
   select case action
-    when 'write' then 'all' when 'mention_all' then 'all' when 'pin' then 'admins'
-    when 'delete_others' then 'admins' when 'invite' then 'admins' when 'kick' then 'super'
+    when 'write' then 'all' when 'mention_all' then 'all' when 'pin' then 'all'
+    when 'delete_others' then 'admins' when 'invite' then 'all' when 'kick' then 'admins'
     when 'edit_info' then 'admins' when 'manage_admins' then 'super' else 'super' end;
 $$;
 
