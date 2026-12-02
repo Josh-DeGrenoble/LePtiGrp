@@ -16,6 +16,10 @@ create table if not exists public.events (
 -- Récurrence : chaque jour / semaine / mois / année, jusqu'à une date (facultative)
 alter table public.events add column if not exists repeat text check (repeat in ('day', 'week', 'month', 'year'));
 alter table public.events add column if not exists repeat_until date;
+-- Événement sur plusieurs jours : dernier jour (null = un seul jour)
+alter table public.events add column if not exists end_day date;
+alter table public.events drop constraint if exists events_end_day_check;
+alter table public.events add constraint events_end_day_check check (end_day is null or end_day > day);
 create index if not exists events_conv_idx on public.events (conversation_id);
 create index if not exists events_day_idx on public.events (day);
 
@@ -44,7 +48,7 @@ drop policy if exists "events delete" on public.events;
 create policy "events delete" on public.events for delete to authenticated using (public.tool_access(conversation_id, participants));
 grant select, insert, delete on public.events to authenticated;
 revoke update on public.events from authenticated;
-grant update (title, day, at_time, place, repeat, repeat_until) on public.events to authenticated;
+grant update (title, day, end_day, at_time, place, repeat, repeat_until) on public.events to authenticated;
 
 alter table public.event_replies enable row level security;
 drop policy if exists "replies read" on public.event_replies;
@@ -79,6 +83,12 @@ returns text language sql immutable as $$
          || coalesce(' à ' || replace(to_char(t, 'FMHH24"h"MI'), 'h00', 'h'), '')
 $$;
 
+-- « sam. 05/12 à 20h → lun. 07/12 » (plusieurs jours)
+create or replace function public.fmt_days(d date, t time, e date)
+returns text language sql immutable as $$
+  select public.fmt_day(d, t) || coalesce(' → ' || public.fmt_day(e, null), '')
+$$;
+
 create or replace function public.fmt_repeat(r text, u date)
 returns text language sql immutable as $$
   select case r when 'day' then ' · 🔁 chaque jour' when 'week' then ' · 🔁 chaque semaine'
@@ -91,14 +101,14 @@ returns trigger language plpgsql security definer set search_path = public as $$
 begin
   if new.conversation_id is null then return null; end if;
   if tg_op = 'INSERT' then
-    perform log_activity(new.conversation_id, 'event', new.id, new.title, '📅 ' || fmt_day(new.day, new.at_time) || coalesce(' · ' || nullif(new.place, ''), '') || fmt_repeat(new.repeat, new.repeat_until));
-  elsif (new.day, new.at_time, new.title, new.place, new.repeat, new.repeat_until) is distinct from (old.day, old.at_time, old.title, old.place, old.repeat, old.repeat_until) then
-    perform log_activity(new.conversation_id, 'event', new.id, new.title, '✎ ' || fmt_day(new.day, new.at_time) || coalesce(' · ' || nullif(new.place, ''), '') || fmt_repeat(new.repeat, new.repeat_until));
+    perform log_activity(new.conversation_id, 'event', new.id, new.title, '📅 ' || fmt_days(new.day, new.at_time, new.end_day) || coalesce(' · ' || nullif(new.place, ''), '') || fmt_repeat(new.repeat, new.repeat_until));
+  elsif (new.day, new.end_day, new.at_time, new.title, new.place, new.repeat, new.repeat_until) is distinct from (old.day, old.end_day, old.at_time, old.title, old.place, old.repeat, old.repeat_until) then
+    perform log_activity(new.conversation_id, 'event', new.id, new.title, '✎ ' || fmt_days(new.day, new.at_time, new.end_day) || coalesce(' · ' || nullif(new.place, ''), '') || fmt_repeat(new.repeat, new.repeat_until));
   end if;
   return null;
 end $$;
 drop trigger if exists on_event_activity on public.events;
-create trigger on_event_activity after insert or update of title, day, at_time, place, repeat, repeat_until on public.events
+create trigger on_event_activity after insert or update of title, day, end_day, at_time, place, repeat, repeat_until on public.events
   for each row execute function public.activity_event();
 
 create or replace function public.activity_event_reply()

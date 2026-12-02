@@ -69,6 +69,9 @@ do $$ begin
   if to_regclass('public.events') is not null then  -- calendrier (calendar.sql)
     revoke update on public.events from authenticated;
     grant update (title, day, at_time, place, repeat, repeat_until) on public.events to authenticated;
+    if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'events' and column_name = 'end_day') then
+      grant update (end_day) on public.events to authenticated;  -- plusieurs jours (calendar.sql)
+    end if;
   end if;
   if to_regclass('public.santas') is not null then  -- Père Noël secret (santa.sql) : drawn_at seulement via draw_santa
     revoke update on public.santas, public.santa_players from authenticated;

@@ -73,7 +73,9 @@ with c(ordre, fichier, type, a, b) as (values
   (14, 'activity.sql',      'con',    'messages_kind_check', '''member'''),
 
   (15, 'calendar.sql',      'table',  'events', null), (15, 'calendar.sql', 'table', 'event_replies', null),
-  (15, 'calendar.sql',      'col',    'events', 'repeat'), (15, 'calendar.sql', 'fn', 'can_access_event', null),
+  (15, 'calendar.sql',      'col',    'events', 'repeat'), (15, 'calendar.sql', 'col', 'events', 'end_day'),
+  (15, 'calendar.sql',      'upd',    'events', 'end_day'), (15, 'calendar.sql', 'src', 'activity_event', 'end_day'),
+  (15, 'calendar.sql',      'fn',     'can_access_event', null),
   (15, 'calendar.sql',      'trg',    'on_event_activity', null), (15, 'calendar.sql', 'trg', 'on_event_invite', null),
 
   (16, 'reactions.sql',     'table',  'message_reactions', null), (16, 'reactions.sql', 'pub', 'message_reactions', null),
