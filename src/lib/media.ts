@@ -127,6 +127,26 @@ export async function uploadPhoto(conv: string, clientId: string, canvas: HTMLCa
   return ref
 }
 
+// Photos chiffrées gardées sur le téléphone (Cache API) : visibles hors ligne et sans retéléchargement.
+// Elles restent chiffrées sur le disque (la clé n'est que dans le message). Les plus anciennes partent au-delà de MEDIA_MAX.
+export const MEDIA_CACHE = 'media-v1'
+const MEDIA_MAX = 400
+const cacheKey = (path: string) => `/__media/${path}`
+async function sealedBytes(path: string): Promise<Uint8Array | null> {
+  const cache = await caches.open(MEDIA_CACHE).catch(() => null)
+  const hit = await cache?.match(cacheKey(path)).catch(() => undefined)
+  if (hit) return new Uint8Array(await hit.arrayBuffer())
+  const { data, error } = await supabase.storage.from(BUCKET).download(path)
+  if (error || !data) return null
+  const bytes = new Uint8Array(await data.arrayBuffer())
+  if (cache) {
+    cache.put(cacheKey(path), new Response(bytes as BlobPart))
+      .then(async () => { const keys = await cache.keys(); for (const k of keys.slice(0, Math.max(0, keys.length - MEDIA_MAX))) await cache.delete(k) })
+      .catch(() => { /* stockage plein */ })
+  }
+  return bytes
+}
+
 // Photos déjà déchiffrées pendant la session (adresse locale blob:)
 const urls = new Map<string, string>()
 const loading = new Map<string, Promise<string | null>>()
@@ -141,9 +161,9 @@ export function photoUrl(ref: PhotoRef): Promise<string | null> {
   if (!p) {
     p = (async () => {
       await ready()
-      const { data, error } = await supabase.storage.from(BUCKET).download(ref.path)
-      if (error || !data) return null
-      const plain = openFile(new Uint8Array(await data.arrayBuffer()), ref.k)
+      const sealed = await sealedBytes(ref.path)
+      if (!sealed) return null
+      const plain = openFile(sealed, ref.k)
       if (!plain) return null
       const url = URL.createObjectURL(new Blob([plain as BlobPart], { type: 'image/jpeg' }))
       urls.set(ref.path, url)

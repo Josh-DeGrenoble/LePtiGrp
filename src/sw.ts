@@ -13,6 +13,24 @@ cleanupOutdatedCaches()
 precacheAndRoute(self.__WB_MANIFEST)
 registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html')))
 
+// Photos de profil et de groupe (Supabase Storage, bucket public « avatars ») : gardées sur le téléphone pour
+// s'afficher hors ligne et sans attendre. Chaque envoi a une adresse unique : une image en cache ne change jamais.
+const AVATARS = 'avatars-v1'
+const AVATARS_MAX = 300
+async function trimAvatars(cache: Cache) {
+  const keys = await cache.keys()
+  for (const k of keys.slice(0, Math.max(0, keys.length - AVATARS_MAX))) await cache.delete(k)
+}
+registerRoute(({ url, request }) => request.method === 'GET' && url.pathname.includes('/storage/v1/object/public/avatars/'), async ({ request, event }) => {
+  const cache = await caches.open(AVATARS)
+  const hit = await cache.match(request.url)
+  if (hit) return hit
+  // En mode CORS (Supabase l'autorise) : réponse lisible, pas « opaque » (une réponse opaque pèse ~7 Mo dans le quota)
+  const res = await fetch(request.url, { mode: 'cors', credentials: 'omit' })
+  if (res.ok) (event as ExtendableEvent | undefined)?.waitUntil(cache.put(request.url, res.clone()).then(() => trimAvatars(cache)).catch(() => {}))
+  return res
+})
+
 type Payload = { title: string; body: string; url: string; tag: string
   /** conv et date (serveur) du message : pas de notif s'il a déjà été lu dans l'appli */
   conv?: string; at?: string

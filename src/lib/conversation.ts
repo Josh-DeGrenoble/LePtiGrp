@@ -16,7 +16,8 @@ export function useConversation(id: string, me: string) {
       supabase.from('conversations').select('*').eq('id', id).maybeSingle(),
       supabase.from('members').select('*, profiles(*)').eq('conversation_id', id).order('joined_at'),
     ])
-    if (c.error) { notify(`Erreur : ${c.error.message}`); return }
+    // Hors ligne : on garde la dernière version en cache, sans message d'erreur
+    if (c.error) { if (navigator.onLine) notify(`Erreur : ${c.error.message}`); return }
     if (!c.data) { setNotFound(true); return }
     setConv(c.data as Conversation)
     setMembers((m.data ?? []) as Member[])
