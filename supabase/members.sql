@@ -56,7 +56,7 @@ drop trigger if exists on_member_log on public.members;
 create trigger on_member_log after insert or delete on public.members
   for each row execute function public.log_member();
 
--- ---------- Historique pour les nouveaux membres (réglage du groupe, désactivé par défaut) ----------
+-- ---------- Historique pour les nouveaux membres (réglage du groupe, admins, désactivé par défaut) ----------
 -- Quand c'est activé, le téléphone d'un membre scelle les clés des anciennes epochs pour les nouveaux.
 -- Le serveur ne voit toujours que des clés scellées. Une clé fausse ne permet rien : chaque message
 -- est signé par son auteur, et un message qui ne s'ouvre pas avec la clé reste simplement verrouillé.
@@ -65,7 +65,7 @@ alter table public.conversations add column if not exists share_history boolean 
 create or replace function public.set_share_history(conv uuid, on_ boolean)
 returns void language plpgsql security definer set search_path = public as $$
 begin
-  if public.my_role(conv) is distinct from 'super_admin' then raise exception 'Réservé au super admin'; end if;
+  if coalesce(public.my_role(conv), 'member') not in ('admin', 'super_admin') then raise exception 'Réservé aux admins'; end if;
   update conversations set share_history = on_ where id = conv and is_group;
 end $$;
 revoke all on function public.set_share_history(uuid, boolean) from public, anon;

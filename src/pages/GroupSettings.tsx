@@ -188,9 +188,9 @@ export default function GroupSettings() {
       </SGroup>
 
       {conv.is_group && (
-        <SGroup title="Droits" note={`« Gérer » un outil : le créer, le modifier, le supprimer. Cocher, voter et répondre restent ouverts à tous.${!isSuper ? ' Seul un super admin peut modifier les droits.' : ''}`}>
+        <SGroup title="Droits" note={`« Gérer » un outil : le créer, le modifier, le supprimer. Cocher, voter et répondre restent ouverts à tous.${!isSuper ? c.role === 'admin' ? ' Seul un super admin peut modifier les droits, sauf l\'historique pour les nouveaux.' : ' Seul un super admin peut modifier les droits.' : ''}`}>
           <Check label="Tout le monde admin" checked={conv.everyone_admin} disabled={!isSuper} onChange={(v) => updateSettings(v)} />
-          <Check label="Les nouveaux voient les anciens messages" checked={!!conv.share_history} disabled={!isSuper}
+          <Check label="Les nouveaux voient les anciens messages" checked={!!conv.share_history} disabled={c.role !== 'admin' && !isSuper}
             onChange={async (v) => { if (await call('set_share_history', { conv: id, on_: v }) && v) shareHistory(id) }} />
           {PERMISSIONS.map((p) => (
             <div key={p.action} className={`perm-row${isSuper ? '' : ' disabled'}`}>
