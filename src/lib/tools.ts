@@ -23,10 +23,11 @@ export function itemStatus(quantity: string | null, claims: Claim[] = [], kind =
   return { want, got, done, left: want !== null ? Math.max(0, want - got) : null }
 }
 
-/** « Sam. 5 déc. à 20h » */
-export function eventWhen(day: string, at: string | null, opts: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short' }) {
+/** « Sam. 5 déc. à 20h », ou « Sam. 5 déc. à 20h → lun. 7 déc. » sur plusieurs jours */
+export function eventWhen(day: string, at: string | null, opts: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short' }, end?: string | null) {
   const s = new Date(`${day}T12:00:00`).toLocaleDateString('fr-FR', opts)
   return s.charAt(0).toUpperCase() + s.slice(1) + (at ? ` à ${at.slice(0, 5).replace(':', 'h').replace(/h00$/, 'h')}` : '')
+    + (end && end > day ? ` → ${new Date(`${end}T12:00:00`).toLocaleDateString('fr-FR', opts)}` : '')
 }
 
 export const REPEATS: [Repeat, string][] = [['day', 'Chaque jour'], ['week', 'Chaque semaine'], ['month', 'Chaque mois'], ['year', 'Chaque année']]
@@ -36,8 +37,13 @@ export const repeatLabel = (e: Pick<CalEvent, 'repeat' | 'repeat_until'>) => {
   return e.repeat_until ? `${r} jusqu'au ${new Date(`${e.repeat_until}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })}` : r
 }
 export const ymdOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-/** L'événement a-t-il lieu ce jour-là (AAAA-MM-JJ), récurrence comprise ? */
-export function occursOn(e: Pick<CalEvent, 'day' | 'repeat' | 'repeat_until'>, day: string) {
+type Occ = Pick<CalEvent, 'day' | 'end_day' | 'repeat' | 'repeat_until'>
+const addDays = (k: string, n: number) => { const d = new Date(`${k}T12:00:00`); d.setDate(d.getDate() + n); return ymdOf(d) }
+/** Nombre de jours en plus du 1er (0 = un seul jour) */
+export const spanOf = (e: Pick<CalEvent, 'day' | 'end_day'>) =>
+  e.end_day && e.end_day > e.day ? Math.round((+new Date(`${e.end_day}T12:00:00`) - +new Date(`${e.day}T12:00:00`)) / 864e5) : 0
+/** Une occurrence de l'événement commence-t-elle ce jour-là (AAAA-MM-JJ), récurrence comprise ? */
+function startsOn(e: Occ, day: string) {
   if (day < e.day || (e.repeat_until && day > e.repeat_until)) return false
   if (!e.repeat) return day === e.day
   const [a, b] = [new Date(`${e.day}T12:00:00`), new Date(`${day}T12:00:00`)]
@@ -48,17 +54,28 @@ export function occursOn(e: Pick<CalEvent, 'day' | 'repeat' | 'repeat_until'>, d
     case 'year': return a.getDate() === b.getDate() && a.getMonth() === b.getMonth()
   }
 }
-/** Prochaine date (à partir de `from`, AAAA-MM-JJ) où l'événement a lieu, ou null */
-export function nextOccurrence(e: Pick<CalEvent, 'day' | 'repeat' | 'repeat_until'>, from: string) {
-  if (!e.repeat) return e.day >= from ? e.day : null
-  const d = new Date(`${(e.day > from ? e.day : from)}T12:00:00`)
-  for (let i = 0; i < 370; i++, d.setDate(d.getDate() + 1)) {
+/** 1er jour de l'occurrence qui couvre ce jour-là (plusieurs jours compris), ou null */
+export function occurrenceStart(e: Occ, day: string) {
+  for (let k = 0; k <= spanOf(e); k++) { const s = addDays(day, -k); if (startsOn(e, s)) return s }
+  return null
+}
+/** L'événement a-t-il lieu ce jour-là (AAAA-MM-JJ), récurrence et plusieurs jours compris ? */
+export const occursOn = (e: Occ, day: string) => occurrenceStart(e, day) !== null
+/** 1er jour de la prochaine occurrence pas encore finie à `from` (AAAA-MM-JJ), ou null */
+export function nextOccurrence(e: Occ, from: string) {
+  const span = spanOf(e)
+  if (!e.repeat) return addDays(e.day, span) >= from ? e.day : null
+  const start = addDays(from, -span)
+  const d = new Date(`${(e.day > start ? e.day : start)}T12:00:00`)
+  for (let i = 0; i < 370 + span; i++, d.setDate(d.getDate() + 1)) {
     const k = ymdOf(d)
     if (e.repeat_until && k > e.repeat_until) return null
-    if (occursOn(e, k)) return k
+    if (startsOn(e, k)) return k
   }
   return null
 }
+/** Dernier jour d'une occurrence qui commence le `start` */
+export const occurrenceEnd = (e: Pick<CalEvent, 'day' | 'end_day'>, start: string) => addDays(start, spanOf(e))
 
 export const euro = (n: number) => n.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' })
 
@@ -87,7 +104,7 @@ export const TOOLS: Record<ToolKind, {
     select: '*, event_replies(going)',
     summary: (r) => {
       const yes = (r.event_replies as { going: boolean }[]).filter((x) => x.going).length
-      return eventWhen(String(r.day), r.at_time as string | null) + (yes ? ` · ${yes} ✓` : '')
+      return eventWhen(String(r.day), r.at_time as string | null, undefined, r.end_day as string | null) + (yes ? ` · ${yes} ✓` : '')
     },
   },
   santa: {

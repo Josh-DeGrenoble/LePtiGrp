@@ -14,12 +14,13 @@ import { readCache, useOnResume, useOnline, writeCache } from '../lib/network'
 import { flushWrites } from '../lib/offlineDb'
 import { useMe } from '../lib/auth'
 import { cachedConversations, fetchConversations } from '../lib/myConversations'
-import { createTool, nextOccurrence, occursOn, type Share } from '../lib/tools'
+import { createTool, nextOccurrence, occurrenceEnd, occurrenceStart, occursOn, spanOf, type Share } from '../lib/tools'
 import { EmptyState } from '../components/EmptyState'
 
 type Row = CalEvent & { event_replies: { user_id: string; going: boolean }[] }
 const DOW = ['L', 'M', 'M', 'J', 'V', 'S', 'D']
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+const untilLabel = (d: string) => `→ ${new Date(`${d}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })}`
 const hour = (t: string | null) => (t ? t.slice(0, 5).replace(':', 'h').replace(/h00$/, 'h') : '')
 
 /** Calendrier : tous mes événements (perso, de mes convs, proposés par des amis), d'où que je l'ouvre */
@@ -41,7 +42,7 @@ export default function CalendarPage() {
   const [share, setShare] = useState<Share>({ mode: 'me', conv: null, ids: [] })
   const [busy, setBusy] = useState(false)
   const startNew = (day: string | null, q = '', conv: string | null = null) => {
-    setForm({ title: q, day: day ? new Date(`${day}T00:00:00`) : null, time: '', place: '', repeat: null, until: null })
+    setForm({ title: q, day: day ? new Date(`${day}T00:00:00`) : null, end: null, time: '', place: '', repeat: null, until: null })
     setShare({ mode: conv ? 'conv' : 'me', conv, ids: [] })
   }
   useEffect(() => { if (isNew) startNew(params.get('day') ?? today, params.get('q') ?? '', params.get('conv')) }, [isNew]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -51,7 +52,7 @@ export default function CalendarPage() {
     setBusy(true)
     try {
       const item = await createTool('calendar', {
-        title: form.title.trim(), day: ymd(form.day), at_time: form.time || null, place: form.place.trim() || null,
+        title: form.title.trim(), day: ymd(form.day), ...(form.end && { end_day: ymd(form.end) }), at_time: form.time || null, place: form.place.trim() || null,
         repeat: form.repeat, repeat_until: form.repeat ? form.until : null,
       }, share, me)
       setForm(null)
@@ -97,11 +98,13 @@ export default function CalendarPage() {
 
   // chaque ligne = un événement à une date (la prochaine fois pour un événement récurrent)
   type Occ = { e: Row; on: string }
-  const inMonth = (on: boolean) => cells.filter((d): d is string => !!d && (on ? d < today : d >= today))
-    .flatMap((d) => (byDay.get(d) ?? []).map((e) => ({ e, on: d })))
-  const occs: Occ[] = picked ? events.filter((e) => occursOn(e, picked)).map((e) => ({ e, on: picked }))
+  // un événement sur plusieurs jours n'apparaît qu'une fois (à son 1er jour)
+  const uniq = (l: Occ[]) => l.filter((o, i) => l.findIndex((x) => x.e.id === o.e.id && x.on === o.on) === i)
+  const inMonth = (on: boolean) => uniq(cells.filter((d): d is string => !!d && (on ? d < today : d >= today))
+    .flatMap((d) => (byDay.get(d) ?? []).map((e) => ({ e, on: occurrenceStart(e, d)! }))))
+  const occs: Occ[] = picked ? events.filter((e) => occursOn(e, picked)).map((e) => ({ e, on: occurrenceStart(e, picked)! }))
     : monthOnly ? (past ? inMonth(true).reverse() : inMonth(false))
-    : past ? events.filter((e) => e.day < today && (!e.repeat || !nextOccurrence(e, today)))
+    : past ? events.filter((e) => !nextOccurrence(e, today))
         .map((e) => ({ e, on: e.repeat ? e.repeat_until ?? e.day : e.day })).sort((a, b) => b.on.localeCompare(a.on))
     : events.map((e) => ({ e, on: nextOccurrence(e, today) })).filter((o): o is Occ => !!o.on)
         .sort((a, b) => a.on.localeCompare(b.on) || (a.e.at_time ?? '').localeCompare(b.e.at_time ?? ''))
@@ -165,7 +168,7 @@ export default function CalendarPage() {
                   <span className="event-date"><b>{d.getDate()}</b><small>{d.toLocaleDateString('fr-FR', { weekday: 'short' })}</small></span>
                   <span className="event-main">
                     <span className="note-name">{e.title}</span>
-                    <small className="muted"><Scope e={e} />{[e.repeat ? '🔁' : '', hour(e.at_time), e.place].filter(Boolean).join(' · ')}{yes ? ` · ${yes} ✓` : ''}</small>
+                    <small className="muted"><Scope e={e} />{[e.repeat ? '🔁' : '', spanOf(e) ? untilLabel(occurrenceEnd(e, on)) : '', hour(e.at_time), e.place].filter(Boolean).join(' · ')}{yes ? ` · ${yes} ✓` : ''}</small>
                   </span>
                   {e.participants.length > 1 || e.conversation_id
                     ? <span className={`event-me ${mine ? (mine.going ? 'yes' : 'no') : 'wait'}`}>{mine ? (mine.going ? '✓' : '✗') : '?'}</span>

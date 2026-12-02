@@ -31,7 +31,7 @@ export default function EventPage() {
   const [missing, setMissing] = useState(false)
   const online = useOnline()
   const [editing, setEditing] = useState(false)
-  const [form, setForm] = useState<EventFields>({ title: '', day: null, time: '', place: '', repeat: null, until: null })
+  const [form, setForm] = useState<EventFields>({ title: '', day: null, end: null, time: '', place: '', repeat: null, until: null })
   const people = usePeople(ev)
 
   const load = async () => {
@@ -70,11 +70,11 @@ export default function EventPage() {
 
   const startEdit = () => {
     if (!ev) return
-    setForm({ title: ev.title, day: new Date(`${ev.day}T00:00:00`), time: ev.at_time?.slice(0, 5) ?? '', place: ev.place ?? '', repeat: ev.repeat ?? null, until: ev.repeat_until ?? null })
+    setForm({ title: ev.title, day: new Date(`${ev.day}T00:00:00`), end: ev.end_day ? new Date(`${ev.end_day}T00:00:00`) : null, time: ev.at_time?.slice(0, 5) ?? '', place: ev.place ?? '', repeat: ev.repeat ?? null, until: ev.repeat_until ?? null })
     setEditing(true)
   }
   const save = async () => {
-    const patch = { title: form.title.trim(), day: ymd(form.day!), at_time: form.time || null, place: form.place.trim() || null, repeat: form.repeat, repeat_until: form.repeat ? form.until : null }
+    const patch = { title: form.title.trim(), day: ymd(form.day!), ...((form.end || ev?.end_day) && { end_day: form.end ? ymd(form.end) : null }), at_time: form.time || null, place: form.place.trim() || null, repeat: form.repeat, repeat_until: form.repeat ? form.until : null }
     const { error } = await dbWrite({ table: 'events', op: 'update', values: patch, match: { id } })
     if (error) return notify(errMsg(error))
     setEv((e) => { const n = e && { ...e, ...patch }; writeCache(`event:${id}`, n); return n }); setEditing(false)
@@ -100,7 +100,7 @@ export default function EventPage() {
           <span className="event-head-icon"><IconCalendar size={22} /></span>
           <span>
             <b>{ev.title}</b>
-            <span className="muted">{eventWhen(ev.day, ev.at_time, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span>
+            <span className="muted">{eventWhen(ev.day, ev.at_time, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }, ev.end_day)}</span>
             {ev.repeat && <span className="muted">🔁 {repeatLabel(ev)}</span>}
             {ev.place && <span className="muted">📍 {ev.place}</span>}
           </span>
