@@ -126,6 +126,8 @@ export default function Chat() {
     if (document.visibilityState !== 'visible') return
     const last = at ?? msgsRef.current[msgsRef.current.length - 1]?.created_at
     if (!last) return
+    // notifs de la conv effacées, et celles de ces messages arrivées en retard (veille) ne s'afficheront pas
+    clearNotifs(`/c/${id}`, last)
     const t = Date.parse(last)
     if (t <= readUpTo.current || t <= Date.parse(myReadRef.current ?? '')) return
     readUpTo.current = t

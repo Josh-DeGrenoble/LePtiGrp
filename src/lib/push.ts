@@ -88,15 +88,26 @@ export async function testPush(retry = true): Promise<string> {
   return `Notification envoyée à ${r.sent} appareil${r.sent > 1 ? 's' : ''}. Si rien n'arrive, vérifie que Chrome a le droit d'afficher les notifications (réglages Android).`
 }
 
-/** Efface les notifs déjà affichées pour cette page (sinon la pile de messages de la conv continue de grossir) */
-export function clearNotifs(url: string) {
+/** Efface les notifs déjà affichées pour cette page (sinon la pile de messages de la conv continue de grossir).
+ *  `at` = date (serveur) du dernier message lu : une notif de ce message arrivée en retard ne s'affichera pas. */
+export function clearNotifs(url: string, at?: string) {
   if (!('serviceWorker' in navigator)) return
   const conv = url.startsWith('/c/') ? url.slice(3) : null
   const mine = (n: Notification) => (n.data as { url?: string } | null)?.url === url || (!!conv && n.tag.startsWith(conv))
   // les deux : depuis la page, et en demandant au service worker (getNotifications() côté page peut rendre une liste vide sur Android)
   navigator.serviceWorker.getRegistration().then(async (r) => {
-    ;(navigator.serviceWorker.controller ?? r?.active)?.postMessage({ type: 'clear-notifs', url })
+    ;(navigator.serviceWorker.controller ?? r?.active)?.postMessage({ type: 'clear-notifs', url, at })
     const list = await r?.getNotifications()
     list?.forEach((n) => { if (mine(n)) n.close() })
+  }).catch(() => {})
+}
+
+/** Convs sans message non lu (lues ici ou sur un autre appareil) : leurs notifs de messages n'ont plus lieu d'être */
+export function clearReadConvs(convs: string[]) {
+  if (!convs.length || !('serviceWorker' in navigator) || document.visibilityState !== 'visible') return
+  navigator.serviceWorker.getRegistration().then(async (r) => {
+    ;(navigator.serviceWorker.controller ?? r?.active)?.postMessage({ type: 'clear-convs', convs })
+    const set = new Set(convs.map((c) => `${c}-message`))
+    ;(await r?.getNotifications())?.forEach((n) => { if (set.has(n.tag)) n.close() })
   }).catch(() => {})
 }
