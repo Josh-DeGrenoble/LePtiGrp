@@ -7,7 +7,7 @@
 --   ⚠️ PARTIEL   le fichier a été lancé mais une partie manque (ou un fichier plus ancien l'a écrasée)
 --   ❌ MANQUANT  aucun élément trouvé
 -- La colonne « manque » liste ce qui n'est pas en base.
--- Non contrôlés (scripts ponctuels) : seed.sql, reset.sql, purge-accounts.sql.
+-- Non contrôlés (scripts ponctuels) : seed.sql, reset.sql, purge-accounts.sql, diag-notifs.sql.
 -- À mettre à jour quand un nouveau fichier SQL est ajouté.
 -- =====================================================================
 with c(ordre, fichier, type, a, b) as (values

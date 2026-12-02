@@ -14,6 +14,8 @@ precacheAndRoute(self.__WB_MANIFEST)
 registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html')))
 
 type Payload = { title: string; body: string; url: string; tag: string
+  /** conv et date (serveur) du message : pas de notif s'il a déjà été lu dans l'appli */
+  conv?: string; at?: string
   e2ee?: { c: string; e: number; id: string; ct: string; a: string; prefix: string } }
 
 /** Déchiffre le message reçu avec les clés gardées sur le téléphone ; sinon texte neutre du serveur */
@@ -33,6 +35,22 @@ async function decryptBody(d: Payload) {
   } catch { return d.body }
 }
 
+// Lu jusqu'à quand, par conv (envoyé par l'appli quand elle affiche les messages) : gardé dans le cache du
+// service worker, qui peut être arrêté et relancé entre deux notifs
+const READ = 'notif-read-v1'
+const readKey = (conv: string) => `/__read/${conv}`
+async function readUpTo(conv: string) {
+  try { const r = await (await caches.open(READ)).match(readKey(conv)); return r ? Date.parse(await r.text()) || 0 : 0 } catch { return 0 }
+}
+async function setRead(conv: string, at: string) {
+  try {
+    if (Date.parse(at) <= await readUpTo(conv)) return
+    await (await caches.open(READ)).put(readKey(conv), new Response(at))
+  } catch { /* cache indisponible */ }
+}
+const closeWhere = async (keep: (n: Notification) => boolean) =>
+  (await self.registration.getNotifications()).forEach((n) => { if (!keep(n)) n.close() })
+
 self.addEventListener('push', (event) => {
   const data = event.data?.json() as Payload | undefined
   if (!data) return
@@ -40,6 +58,8 @@ self.addEventListener('push', (event) => {
     // Pas de notif si la conversation est déjà ouverte à l'écran
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
     if (wins.some((w) => w.visibilityState === 'visible' && new URL(w.url).pathname === data.url)) return
+    // Notif arrivée en retard (téléphone en veille) pour un message déjà lu dans l'appli : on ne l'affiche pas
+    if (data.conv && data.at && Date.parse(data.at) <= await readUpTo(data.conv)) return
     // Même conversation = même tag : la nouvelle notif remplace l'ancienne. Sans renotify, Android la remplace
     // en silence (ni son ni vibration) : on croyait ne recevoir que la 1re. On empile aussi les derniers messages.
     const body = await decryptBody(data)
@@ -54,14 +74,29 @@ self.addEventListener('push', (event) => {
   })())
 })
 
-// L'appli ouvre une conv : on efface ses notifs ici (plus fiable que getNotifications() côté page sur Android)
+// Messages de l'appli : conv ouverte / lue (on efface ses notifs et on retient jusqu'où elle est lue),
+// ou liste des convs sans non-lus (lues ailleurs, sur un autre appareil : leurs notifs de messages partent)
 self.addEventListener('message', (event) => {
-  const d = event.data as { type?: string; url?: string } | undefined
-  if (d?.type !== 'clear-notifs' || !d.url) return
-  const conv = d.url.startsWith('/c/') ? d.url.slice(3) : null
-  event.waitUntil(self.registration.getNotifications().then((list) => list.forEach((n) => {
-    if ((n.data as { url?: string } | null)?.url === d.url || (conv && n.tag.startsWith(conv))) n.close()
-  })))
+  const d = event.data as { type?: string; url?: string; conv?: string; at?: string; convs?: string[] } | undefined
+  if (d?.type === 'clear-notifs' && d.url) {
+    const url = d.url
+    const conv = url.startsWith('/c/') ? url.slice(3) : null
+    event.waitUntil(Promise.all([
+      conv && d.at ? setRead(conv, d.at) : null,
+      closeWhere((n) => !((n.data as { url?: string } | null)?.url === url || (!!conv && n.tag.startsWith(conv)))),
+    ]))
+  } else if (d?.type === 'clear-convs' && d.convs?.length) {
+    const tags = new Set(d.convs.map((c) => `${c}-message`))
+    event.waitUntil(closeWhere((n) => !tags.has(n.tag)))
+  }
+})
+
+// Abonnement renouvelé par le navigateur : on se réabonne tout de suite (l'appli l'enregistre pour le compte à son ouverture)
+self.addEventListener('pushsubscriptionchange', (event) => {
+  const e = event as Event & { oldSubscription?: PushSubscription | null; waitUntil: (p: Promise<unknown>) => void }
+  const key = e.oldSubscription?.options.applicationServerKey
+  if (!key) return
+  e.waitUntil(self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }).catch(() => {}))
 })
 
 self.addEventListener('notificationclick', (event) => {

@@ -14,9 +14,10 @@ webpush.setVapidDetails(
 const short = (s: string, n = 120) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
 
 type Sub = { endpoint: string; p256dh: string; auth: string }
-// Envoie une notification à chaque appareil ; supprime les abonnements expirés (appli désinstallée, notifs coupées)
+// Envoie une notification à chaque appareil. urgency 'high' : sinon Android garde la notif tant que le téléphone
+// est en veille (Doze) et la livre en retard, parfois après que le message a déjà été lu dans l'appli ; supprime les abonnements expirés (appli désinstallée, notifs coupées)
 const sendAll = (subs: Sub[], payload: string) => Promise.allSettled(subs.map((s) =>
-  webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 86400 })
+  webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 86400, urgency: 'high' })
     .catch(async (e: { statusCode?: number }) => {
       if (e.statusCode === 404 || e.statusCode === 410) await db.from('push_subscriptions').delete().eq('endpoint', s.endpoint)
       throw e
@@ -89,12 +90,14 @@ async function sendTest(req: Request) {
 
 // Calendrier : événement proposé « avec des amis » (hors conv) → notif aux invités
 async function sendInvite(id: string) {
-  const { data: ev } = await db.from('events').select('id, owner_id, participants, title, day, at_time').eq('id', id).single()
+  const { data: ev } = await db.from('events').select('*').eq('id', id).single()
   if (!ev) return new Response('no event')
   const { data: owner } = await db.from('profiles').select('display_name').eq('id', ev.owner_id).single()
   const invited = (ev.participants as string[]).filter((u) => u !== ev.owner_id)
   const { data: subs } = await db.from('push_subscriptions').select('*').in('user_id', invited)
-  const day = new Date(`${ev.day}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })
+  const fmt = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })
+  // événement sur plusieurs jours : « sam. 6 déc. → lun. 8 déc. »
+  const day = ev.end_day ? `${fmt(ev.day)} → ${fmt(ev.end_day)}` : fmt(ev.day)
   const at = ev.at_time ? ` à ${String(ev.at_time).slice(0, 5).replace(':', 'h').replace(/h00$/, 'h')}` : ''
   const payload = JSON.stringify({ title: `📅 ${owner?.display_name ?? "Quelqu'un"} te propose`, body: `${short(ev.title, 60)} · ${day}${at}`, url: `/calendar/${ev.id}`, tag: `event-${ev.id}` })
   const results = await sendAll(subs ?? [], payload)
@@ -132,6 +135,8 @@ async function sendSanta(id: string, actor?: string) {
   const results = await sendAll(subs ?? [], payload)
   return Response.json({ sent: results.filter((r) => r.status === 'fulfilled').length })
 }
+
+const TOOL_PATH: Record<string, string> = { list: 'notes', ledger: 'accounts', poll: 'polls', event: 'calendar', santa: 'santa' }
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
@@ -187,11 +192,16 @@ Deno.serve(async (req) => {
   const e2ee = msg.ciphertext && msg.ciphertext.length <= 2800
     ? { c: msg.conversation_id, e: msg.epoch, id: msg.client_id, ct: msg.ciphertext, a: msg.author_id, prefix }
     : undefined
+  // conv + date du message : le téléphone n'affiche pas une notif arrivée après que le message a été lu
+  const seen = { conv: msg.conversation_id, at: msg.created_at }
+  // Activité d'un outil : souvent masquée dans le chat (réglage par défaut) → la notif ouvre l'outil lui-même,
+  // sinon on arrive dans un chat où rien n'est visible
+  const toolPage = msg.tool_id && TOOL_PATH[msg.tool as string] ? `/${TOOL_PATH[msg.tool as string]}/${msg.tool_id}` : `/c/${msg.conversation_id}`
   const payload = msg.kind === 'member'
-    ? JSON.stringify({ title, body: short(msg.content ?? ''), url: `/c/${msg.conversation_id}`, tag: `${msg.conversation_id}-member` })
+    ? JSON.stringify({ title, body: short(msg.content ?? ''), url: `/c/${msg.conversation_id}`, tag: `${msg.conversation_id}-member`, ...seen })
     : msg.kind === 'activity'
-    ? JSON.stringify({ title, body: `${who} · ${short(msg.tool_name ?? '', 40)} : ${short(msg.content ?? '', 100)}`, url: `/c/${msg.conversation_id}`, tag: `${msg.conversation_id}-activity` })
-    : JSON.stringify({ title, body: text, url: `/c/${msg.conversation_id}`, tag: `${msg.conversation_id}-${event}`, e2ee })
+    ? JSON.stringify({ title, body: `${who} · ${short(msg.tool_name ?? '', 40)} : ${short(msg.content ?? '', 100)}`, url: toolPage, tag: `${msg.conversation_id}-activity` })
+    : JSON.stringify({ title, body: text, url: `/c/${msg.conversation_id}`, tag: `${msg.conversation_id}-${event}`, e2ee, ...(event === 'message' ? seen : {}) })
 
   const results = await sendAll(subs ?? [], payload)
   return Response.json({ sent: results.filter((r) => r.status === 'fulfilled').length, total: results.length })
