@@ -43,7 +43,7 @@ export default function Friends() {
 
   const load = useCallback(async () => {
     let r
-    try { r = await loadFriends() } catch (e) { setMsg(`Erreur : ${errMsg(e)}`); return }
+    try { r = await loadFriends() } catch (e) { if (navigator.onLine) setMsg(`Erreur : ${errMsg(e)}`); return }
     setFriends(r.friends); setTags(r.tags)
     setEditing((e) => (e ? r.friends.find((f) => f.id === e.id) ?? null : null))
   }, [])

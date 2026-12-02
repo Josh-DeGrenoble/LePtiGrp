@@ -10,14 +10,21 @@ export function Photo({ photo, onOpen, square }: { photo: PhotoRef; onOpen?: () 
   const [failed, setFailed] = useState(false)
   useEffect(() => {
     let alive = true
-    if (!url) photoUrl(photo).then((u) => { if (!alive) return; if (u) setUrl(u); else setFailed(true) })
+    if (!url && !failed) photoUrl(photo).then((u) => { if (!alive) return; if (u) setUrl(u); else setFailed(true) }).catch(() => alive && setFailed(true))
     return () => { alive = false }
-  }, [photo, url])
+  }, [photo, url, failed])
+  // Retour du réseau : on retente
+  useEffect(() => {
+    if (!failed) return
+    const retry = () => setFailed(false)
+    window.addEventListener('online', retry)
+    return () => window.removeEventListener('online', retry)
+  }, [failed])
   return (
     <button type="button" className={`photo${square ? ' square' : ''}`} onClick={(e) => { e.stopPropagation(); onOpen?.() }}
       style={square ? undefined : { aspectRatio: `${photo.w} / ${photo.h}` }} aria-label="Voir la photo">
       <img src={url ?? photo.th} className={url ? '' : 'blur'} alt="" draggable={false} />
-      {failed && <span className="photo-failed">🔒 Photo indisponible</span>}
+      {failed && <span className="photo-failed">{navigator.onLine ? '🔒 Photo indisponible' : 'Hors ligne : photo pas encore téléchargée'}</span>}
     </button>
   )
 }

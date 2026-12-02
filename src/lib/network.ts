@@ -102,5 +102,7 @@ export function startOutbox() {
 export function clearCache() {
   try { Object.keys(localStorage).filter((k) => k.startsWith('cache:')).forEach((k) => localStorage.removeItem(k)) } catch { /* rien */ }
   outbox = []
+  // Photos gardées hors ligne (profils, groupes, photos chiffrées des convs)
+  try { ['avatars-v1', 'media-v1'].forEach((c) => caches.delete(c).catch(() => {})) } catch { /* Cache API absente */ }
   forgetDevice()
 }
