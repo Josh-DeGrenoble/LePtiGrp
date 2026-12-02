@@ -67,23 +67,24 @@ export function NoteEditor({ list, items, act }: { list: List | null; items: Lis
 
   return (
     <div className="note-editor" onPointerMove={move} onPointerUp={end} onPointerCancel={end}>
-      {rows.map((r, idx) => {
+      {/* Liste à plat : la ligne d'ajout garde la même clé (add:<catégorie>) et le même parent, elle n'est jamais
+          démontée quand un élément s'ajoute au-dessus → son champ garde le focus et le clavier reste ouvert */}
+      {rows.flatMap((r, idx) => {
+        const add = (idx + 1 >= rows.length || !rows[idx + 1].item) && <AddItem key={`add:${r.cat ?? ''}`} cat={r.cat} onAdd={act.add} />
         const ref = (el: HTMLElement | null) => { if (el) els.current.set(r.key, el); else els.current.delete(r.key) }
         if (!r.item) {
-          const lastOfCat = idx + 1 >= rows.length || !rows[idx + 1].item
-          return <div key={r.key}><div ref={ref} className={`edit-cat${r.cat === null ? ' none' : ''}`}>
+          return [<div key={r.key} ref={ref} className={`edit-cat${r.cat === null ? ' none' : ''}`}>
             {r.cat === null ? <span>Sans catégorie</span> : <>
               <LimitedInput max={30} defaultValue={r.cat} key={r.cat} aria-label="Nom de la catégorie"
                 onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== r.cat) act.renameCategory(r.cat!, v) }}
                 onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
               <button className="icon-btn" onClick={() => act.removeCategory(r.cat!)} aria-label="Supprimer la catégorie"><IconTrash size={18} /></button>
             </>}
-          </div>{lastOfCat && <AddItem cat={r.cat} onAdd={act.add} />}</div>
+          </div>, add]
         }
         const i = r.item
-        const isLast = idx + 1 >= rows.length || !rows[idx + 1].item
-        return <div key={r.key}>
-          <div ref={ref} className={`edit-item${drag?.id === i.id ? ' dragging' : ''}`}>
+        return [
+          <div key={r.key} ref={ref} className={`edit-item${drag?.id === i.id ? ' dragging' : ''}`}>
             <span className="drag-handle" onPointerDown={(e) => start(e, i)} aria-label="Déplacer">⠿</span>
             <LimitedInput max={30} defaultValue={i.content} key={i.content} aria-label="Élément"
               onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== i.content) act.update(i, { content: v }) }}
@@ -92,9 +93,9 @@ export function NoteEditor({ list, items, act }: { list: List | null; items: Lis
               onBlur={(e) => { const v = e.target.value.trim() || null; if (v !== i.quantity || i.qty_kind === 'left') act.update(i, { quantity: v, qty_kind: 'take', level: null }) }}
               onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
             <button className="icon-btn" onClick={() => act.remove(i)} aria-label="Supprimer"><IconClose /></button>
-          </div>
-          {isLast && <AddItem cat={r.cat} onAdd={act.add} />}
-        </div>
+          </div>,
+          add,
+        ]
       })}
       {!drag && <NewCategory onAdd={act.addCategory} />}
     </div>
@@ -117,7 +118,7 @@ function AddItem({ cat, onAdd }: { cat: string | null; onAdd: (c: string, cat: s
     input.current?.focus()
   }
   const submit = (e: React.FormEvent) => { e.preventDefault(); commit() }
-  return <>
+  return <div>
     <form className="edit-add" onSubmit={submit}>
       <IconPlus size={18} />
       <LimitedInput ref={input} max={30} enterKeyHint="next" placeholder={cat ? `Ajouter dans ${cat}…` : 'Ajouter un élément…'} value={v} onChange={(e) => setV(e.target.value)} />
@@ -126,10 +127,11 @@ function AddItem({ cat, onAdd }: { cat: string | null; onAdd: (c: string, cat: s
       <button type="submit" hidden />
     </form>
     {v.trim() && <div className="edit-add next" role="button" aria-label="Élément suivant"
-      onPointerDown={(e) => { e.preventDefault(); commit() }} onClick={(e) => e.preventDefault()}>
+      onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()}
+      onClick={(e) => { e.preventDefault(); commit() }}>
       <IconPlus size={18} /><span>Élément suivant…</span>
     </div>}
-  </>
+  </div>
 }
 
 function NewCategory({ onAdd }: { onAdd: (name: string) => void }) {

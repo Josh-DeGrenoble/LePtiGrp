@@ -6,6 +6,8 @@ import { usePeople } from '../lib/tools'
 import { notify } from './Dialog'
 import { IconCheck, IconPencil } from './Icons'
 
+const MAX = 5
+
 /** Sondage votable (page Sondage et message dans le chat), résultats en direct */
 export function PollCard({ pollId, compact, version = 0 }: { pollId: string; compact?: boolean; version?: number }) {
   const me = useMe()
@@ -18,6 +20,8 @@ export function PollCard({ pollId, compact, version = 0 }: { pollId: string; com
   // Dans le chat, un vote déjà fait est verrouillé (pas de changement en touchant sans le vouloir en faisant défiler) :
   // bouton « Modifier » pour le changer, « Terminer » pour reverrouiller. Page Sondage : toujours ouvert.
   const [unlocked, setUnlocked] = useState(false)
+  // Dans le chat, seuls les 5 premiers choix s'affichent ; « +N autres » ou « Modifier » déplient le reste
+  const [open, setOpen] = useState(false)
   useEffect(() => {
     const load = async () => {
       const [{ data: p }, { data: v }] = await Promise.all([
@@ -62,9 +66,9 @@ export function PollCard({ pollId, compact, version = 0 }: { pollId: string; com
       {!compact && <div className="poll-question">{poll.question}</div>}
       <div className="poll-meta">{poll.multiple ? 'Plusieurs réponses possibles' : 'Une seule réponse'} · {voters} votant{voters > 1 ? 's' : ''}
         {closed ? <b className="poll-closed"> · 🔒 Clôturé</b> : closesLabel && <span> · clôture {closesLabel}</span>}
-        {compact && !closed && (mine.length > 0 || unlocked) && <button className="poll-edit" onClick={() => setUnlocked(!unlocked)}>
+        {compact && !closed && (mine.length > 0 || unlocked) && <button className="poll-edit" onClick={() => { setOpen(!unlocked); setUnlocked(!unlocked) }}>
           {unlocked ? <><IconCheck size={13} /> Terminer</> : <><IconPencil size={13} /> Modifier</>}</button>}</div>
-      {poll.options.map((o, i) => {
+      {(compact && !open ? poll.options.slice(0, MAX) : poll.options).map((o, i) => {
         const who = votes.filter((v) => v.option === i).map((v) => v.user_id)
         const pct = voters ? Math.round((who.length / voters) * 100) : 0
         return (
@@ -76,6 +80,8 @@ export function PollCard({ pollId, compact, version = 0 }: { pollId: string; com
           </button>
         )
       })}
+      {compact && !open && poll.options.length > MAX && <button className="poll-more" onClick={() => setOpen(true)}>
+        +{poll.options.length - MAX} autre{poll.options.length - MAX > 1 ? 's' : ''} choix</button>}
     </div>
   )
 }

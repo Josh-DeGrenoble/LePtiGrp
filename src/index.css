@@ -839,6 +839,7 @@ h1, .chat-title-text > span, .conv-name, .me-name, .sheet-title, .sgroup-title, 
 .chat-screen .bubble, .chat-screen .bubble.has-poll { --bw: min(calc(82% + (var(--ts, 1) - 1) * 7%), calc(480px * var(--ts, 1))); max-width: var(--bw); }
 .chat-screen .bubble.has-poll { width: var(--bw); }
 .chat-screen .bubble { padding-inline: calc(12px - (var(--ts, 1) - 1) * 2px); }
+.poll-more { display: block; width: 100%; padding: 8px 12px; border-radius: 12px; border: 1.5px dashed currentColor; background: transparent; color: inherit; font-size: 13px; font-weight: 700; opacity: .75; }
 .poll-edit { float: right; display: inline-flex; align-items: center; gap: 4px; margin: -2px 0 0 8px; padding: 3px 10px; border-radius: 99px; border: 1.5px solid currentColor; background: transparent; color: inherit; font-size: 12px; font-weight: 700; }
 .composer textarea { font-size: calc(16px * var(--ts, 1)); }
 .conv-name { font-size: calc(16px * var(--ts, 1)); }
@@ -920,7 +921,7 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
 @keyframes down { from { transform: translateY(-40px); opacity: 0; } }
 
 /* Couleur de l'appli (Paramètres) */
-.accent-chips { display: flex; flex-wrap: wrap; gap: 12px; padding: 14px; }
+.accent-chips { display: grid; grid-template-columns: repeat(7, 38px); justify-content: space-between; row-gap: 12px; padding: 14px; }
 .accent-dot { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; color: #fff; transition: transform .15s; }
 .accent-dot.on { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--text); }
 .accent-dot:active { transform: scale(.9); }
