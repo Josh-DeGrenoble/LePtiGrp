@@ -65,7 +65,7 @@ end $$;
 
 -- ---------- Activité dans le chat (outil 'event') ---------------------
 alter table public.messages drop constraint if exists messages_tool_check;
-alter table public.messages add constraint messages_tool_check check (tool in ('list', 'ledger', 'poll', 'event', 'santa'))  -- 'santa' : santa.sql;
+alter table public.messages add constraint messages_tool_check check (tool in ('list', 'ledger', 'poll', 'event', 'santa'));  -- 'santa' : santa.sql
 
 -- Les notifs d'activité du calendrier sont activées par défaut (une seule fois : ne réactive pas un choix de l'utilisateur)
 do $$ begin
