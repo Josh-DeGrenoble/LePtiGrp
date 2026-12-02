@@ -117,6 +117,9 @@ do $$ begin
   if to_regprocedure('public.log_activity(uuid, text, uuid, text, text)') is not null then
     revoke execute on function public.log_activity(uuid, text, uuid, text, text) from public, anon, authenticated;
   end if;
+  if to_regprocedure('public.log_activity_kv(uuid, text, uuid, text, text, text, text, text)') is not null then
+    revoke execute on function public.log_activity_kv(uuid, text, uuid, text, text, text, text, text) from public, anon, authenticated;
+  end if;
   -- cleanup.sql : sinon n'importe qui pouvait effacer les photos d'une conv dont il connaît l'id
   if to_regprocedure('public.purge_media(uuid)') is not null then
     revoke execute on function public.purge_media(uuid) from public, anon, authenticated;

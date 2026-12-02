@@ -152,8 +152,15 @@ Deno.serve(async (req) => {
   if (event === 'santa') return sendSanta(body.santa_id ?? '', body.actor)
   if (event === 'shared') return sendShared(body.kind ?? '', body.tool_id ?? '', body.actor ?? '', body.to ?? [])
 
-  const { data: msg } = await db.from('messages').select('*').eq('id', message_id).single()
+  let { data: msg } = await db.from('messages').select('*').eq('id', message_id).single()
   if (!msg) return new Response('no message')
+  // activité des outils : on laisse finir les clics rapides (cocher / décocher, vient / vient pas…) pour
+  // notifier l'état final ; un aller-retour efface le message (activity-merge.sql) : pas de notif du tout
+  if (event === 'message' && msg.kind === 'activity') {
+    await new Promise((r) => setTimeout(r, 5000))
+    msg = (await db.from('messages').select('*').eq('id', message_id).maybeSingle()).data
+    if (!msg) return new Response('activity cancelled')
+  }
   const actorId = event === 'pin' ? msg.pinned_by : msg.author_id
 
   const [{ data: conv }, membersRes, { data: actor }] = await Promise.all([

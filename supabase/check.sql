@@ -83,6 +83,10 @@ with c(ordre, fichier, type, a, b) as (values
   (17, 'tool_rights.sql',   'fn',     'tool_right', null), (17, 'tool_rights.sql', 'fn', 'guard_tool', null),
   (17, 'tool_rights.sql',   'trg',    'guard_tool', null),
 
+  (17, 'activity-merge.sql', 'col',  'messages', 'activity_keys'), (17, 'activity-merge.sql', 'fn', 'log_activity_kv', null),
+  (17, 'activity-merge.sql', 'src',  'activity_list_item', 'log_activity_kv'), (17, 'activity-merge.sql', 'src', 'activity_claim', 'log_activity_kv'),
+  (17, 'activity-merge.sql', 'src',  'activity_event_reply', 'log_activity_kv'),
+
   (18, 'beers.sql',         'table',  'beers', null), (18, 'beers.sql', 'fn', 'owe_beer', null),
   (18, 'beers.sql',         'fn',     'beer_board', null),
 
@@ -137,7 +141,8 @@ with c(ordre, fichier, type, a, b) as (values
   (30, 'security.sql',      'noexec', 'public.send_due_reminders()', null),
   (30, 'security.sql',      'noexec', 'public.purge_media(uuid)', null),
   (30, 'security.sql',      'noexec', 'public.stat_count(text, text)', null),
-  (30, 'security.sql',      'noexec', 'public.circle_enroll(uuid, uuid)', null)
+  (30, 'security.sql',      'noexec', 'public.circle_enroll(uuid, uuid)', null),
+  (30, 'security.sql',      'noexec', 'public.log_activity_kv(uuid, text, uuid, text, text, text, text, text)', null)
 ),
 r as (
   select ordre, fichier, type, a, b, case type
