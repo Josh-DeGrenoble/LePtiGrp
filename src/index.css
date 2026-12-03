@@ -24,6 +24,9 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 button:disabled { cursor: default; }
 a { color: var(--primary); text-decoration: none; }
 input, textarea { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; width: 100%; outline: none; }
+/* Android Chrome : date/heure natives gardent une largeur fixe (ignorent width/min-width) et débordent : apparence retirée */
+input[type=time], input[type=date], input[type=datetime-local] { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; min-height: 44px; display: block; }
+input[type=time]::-webkit-date-and-time-value, input[type=date]::-webkit-date-and-time-value, input[type=datetime-local]::-webkit-date-and-time-value { text-align: left; }
 input:focus, textarea:focus { border-color: var(--primary); }
 input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--primary); flex: none; }
 
@@ -871,7 +874,7 @@ h1, .chat-title-text > span, .conv-name, .me-name, .sheet-title, .sgroup-title, 
 .poll-option.closed { cursor: default; }
 .add-option { display: inline-flex; align-items: center; gap: 4px; padding: 6px 0; }
 .sheet .inline-form input[type=datetime-local] { flex: 1; min-width: 0; }
-.repeat-select { max-width: 40%; }
+.repeat-select { max-width: 55%; }
 
 /* Appli toujours verticale : l'appli installée est bloquée en portrait (manifest) ;
    dans le navigateur, un téléphone à l'horizontale affiche une invitation à le redresser */
