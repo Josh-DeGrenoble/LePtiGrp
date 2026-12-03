@@ -44,6 +44,10 @@ begin
       grant update (end_day) on public.events to authenticated;  -- plusieurs jours (calendar.sql)
     end if;
   end if;
+  if to_regclass('public.event_files') is not null then  -- pièces jointes (event_files.sql) : seulement la case « visible »
+    revoke update on public.event_files from authenticated;
+    grant update (shared, k, kpk) on public.event_files to authenticated;
+  end if;
   if to_regclass('public.santas') is not null then  -- Père Noël secret (santa.sql) : drawn_at seulement via draw_santa
     revoke update on public.santas, public.santa_players from authenticated;
     revoke insert, update, delete on public.santa_pairs from authenticated;

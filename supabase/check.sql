@@ -78,6 +78,10 @@ with c(ordre, fichier, type, a, b) as (values
   (15, 'calendar.sql',      'fn',     'can_access_event', null),
   (15, 'calendar.sql',      'trg',    'on_event_activity', null), (15, 'calendar.sql', 'trg', 'on_event_invite', null),
 
+  (15, 'event_files.sql',   'table',  'event_files', null), (15, 'event_files.sql', 'bucket', 'event-files', null),
+  (15, 'event_files.sql',   'fn',     'event_file_ok', null), (15, 'event_files.sql', 'trg', 'on_event_file_deleted', null),
+  (15, 'event_files.sql',   'trg',    'event_files_limit', null), (15, 'event_files.sql', 'upd', 'event_files', 'shared'),
+
   (16, 'reactions.sql',     'table',  'message_reactions', null), (16, 'reactions.sql', 'pub', 'message_reactions', null),
 
   (17, 'tool_rights.sql',   'fn',     'tool_right', null), (17, 'tool_rights.sql', 'fn', 'guard_tool', null),
@@ -138,6 +142,7 @@ with c(ordre, fichier, type, a, b) as (values
   (30, 'security.sql',      'pol',    'messages', 'messages insert|polls'),
   (30, 'security.sql',      'noupd',  'lists', null), (30, 'security.sql', 'noupd', 'events', null),
   (30, 'security.sql',      'noupd',  'santas', null),
+  (30, 'security.sql',      'noupd',  'event_files', null), (29, 'grants.sql', 'svc', 'event_files', null),
   (30, 'security.sql',      'noexec', 'public.send_due_reminders()', null),
   (30, 'security.sql',      'noexec', 'public.purge_media(uuid)', null),
   (30, 'security.sql',      'noexec', 'public.stat_count(text, text)', null),
