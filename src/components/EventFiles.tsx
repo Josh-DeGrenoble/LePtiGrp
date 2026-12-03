@@ -113,8 +113,9 @@ export function EventFiles({ eventId, me, people, shared, offline }: { eventId: 
     {!offline && <>
       <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => choose(e.target.files?.[0])} />
       <input ref={gallery} type="file" accept="image/*" hidden onChange={(e) => choose(e.target.files?.[0])} />
-      {/* pas d'attribut accept : Android ouvre le sélecteur complet (Fichiers, Téléchargements, Drive). Le type est vérifié après le choix (detectType). */}
-      <input ref={docs} type="file" hidden onChange={(e) => choose(e.target.files?.[0])} />
+      {/* aucun type image dans accept : sinon Chrome Android affiche d'abord un menu (appareil photo, galerie…) au lieu
+          d'ouvrir directement « Fichiers ». Les images passent par Galerie. Le type est revérifié après le choix (detectType). */}
+      <input ref={docs} type="file" accept="application/pdf,.pdf,application/vnd.apple.pkpass,.pkpass,text/plain,.txt" hidden onChange={(e) => choose(e.target.files?.[0])} />
       <button className="btn wide add-file" disabled={!online} onClick={() => setSource(true)}><IconPlus size={18} /> Ajouter un fichier (billet, PDF…)</button>
     </>}
 
