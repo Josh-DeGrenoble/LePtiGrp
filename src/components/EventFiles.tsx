@@ -126,7 +126,7 @@ export function EventFiles({ eventId, me, people, shared, offline }: { eventId: 
     </Sheet>
 
     <Sheet open={!!pick} onClose={() => !busy && setPick(null)} title="Ajouter un fichier">
-      {pick && <p className="event-file-pick">{iconOf(pick.type)} <b>{cleanName(pick.name)}</b> <span className="muted">· {fileSize(pick.size)}</span></p>}
+      {pick && <p className="event-file-pick"><span>{iconOf(pick.type)}</span><b>{cleanName(pick.name)}</b><span className="muted">· {fileSize(pick.size)}</span></p>}
       {shared && <Toggle label="Visible par les autres" checked={visible} onChange={setVisible} />}
       <p className="muted small">🔒 Chiffré sur ton téléphone avant l'envoi.{shared && !visible ? ' Toi seul pourras l\'ouvrir.' : ''}</p>
       <button className="btn primary wide" disabled={busy} onClick={add}>{busy ? 'Envoi…' : 'Ajouter'}</button>
