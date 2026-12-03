@@ -17,8 +17,8 @@ export function PollCard({ pollId, compact, version = 0 }: { pollId: string; com
   const nameOf = (uid: string) => (uid === me ? 'moi' : people.find((p) => p.id === uid)?.display_name ?? '?')
 
   const [reload, setReload] = useState(0)
-  // Dans le chat, un vote déjà fait est verrouillé (pas de changement en touchant sans le vouloir en faisant défiler) :
-  // bouton « Modifier » pour le changer, « Terminer » pour reverrouiller. Page Sondage : toujours ouvert.
+  // Dans le chat, le sondage est verrouillé, même avant le 1er vote (pas de vote en touchant sans le vouloir en faisant défiler) :
+  // bouton « Voter » / « Modifier » pour l'ouvrir, « Terminer » pour reverrouiller. Page Sondage : toujours ouvert.
   const [unlocked, setUnlocked] = useState(false)
   // Dans le chat, seuls les 5 premiers choix s'affichent ; « +N autres » ou « Modifier » déplient le reste
   const [open, setOpen] = useState(false)
@@ -45,7 +45,7 @@ export function PollCard({ pollId, compact, version = 0 }: { pollId: string; com
   const closesLabel = poll.closes_at && new Date(poll.closes_at).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
   const mine = votes.filter((v) => v.user_id === me).map((v) => v.option)
   const voters = new Set(votes.map((v) => v.user_id)).size
-  const locked = !!compact && !closed && mine.length > 0 && !unlocked
+  const locked = !!compact && !closed && !unlocked
   const vote = async (option: number) => {
     if (closed) return notify('Ce sondage est clôturé.')
     if (locked) return
@@ -66,8 +66,8 @@ export function PollCard({ pollId, compact, version = 0 }: { pollId: string; com
       {!compact && <div className="poll-question">{poll.question}</div>}
       <div className="poll-meta">{poll.multiple ? 'Plusieurs réponses possibles' : 'Une seule réponse'} · {voters} votant{voters > 1 ? 's' : ''}
         {closed ? <b className="poll-closed"> · 🔒 Clôturé</b> : closesLabel && <span> · clôture {closesLabel}</span>}
-        {compact && !closed && (mine.length > 0 || unlocked) && <button className="poll-edit" onClick={() => { setOpen(!unlocked); setUnlocked(!unlocked) }}>
-          {unlocked ? <><IconCheck size={13} /> Terminer</> : <><IconPencil size={13} /> Modifier</>}</button>}</div>
+        {compact && !closed && <button className="poll-edit" onClick={() => { setOpen(!unlocked); setUnlocked(!unlocked) }}>
+          {unlocked ? <><IconCheck size={13} /> Terminer</> : <><IconPencil size={13} /> {mine.length ? 'Modifier' : 'Voter'}</>}</button>}</div>
       {(compact && !open ? poll.options.slice(0, MAX) : poll.options).map((o, i) => {
         const who = votes.filter((v) => v.option === i).map((v) => v.user_id)
         const pct = voters ? Math.round((who.length / voters) * 100) : 0
