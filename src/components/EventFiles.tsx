@@ -6,7 +6,7 @@ import { useBackClose } from '../lib/backClose'
 import { supabase, errMsg, type Profile } from '../lib/supabase'
 import { readCache, writeCache, useOnline } from '../lib/network'
 import {
-  ACCEPT, MAX_SIZE, VIEWABLE, type EventFile, cleanName, deleteEventFile, fileBlob, fileSize, isKept,
+  MAX_SIZE, VIEWABLE, type EventFile, cleanName, deleteEventFile, fileBlob, fileSize, isKept,
   saveEventFile, setFileShared, uploadEventFile,
 } from '../lib/eventFiles'
 
@@ -106,7 +106,8 @@ export function EventFiles({ eventId, me, people, shared, offline }: { eventId: 
       ))}
     </div>}
     {!offline && <>
-      <input ref={input} type="file" accept={ACCEPT} hidden onChange={(e) => choose(e.target.files?.[0])} />
+      {/* pas d'attribut accept : avec une liste d'images, Android ouvre la galerie au lieu de « Fichiers ». Le type est vérifié après le choix (detectType). */}
+      <input ref={input} type="file" hidden onChange={(e) => choose(e.target.files?.[0])} />
       <button className="btn wide add-file" disabled={!online} onClick={() => input.current?.click()}><IconPlus size={18} /> Ajouter un fichier (billet, PDF…)</button>
     </>}
 
