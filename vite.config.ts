@@ -28,7 +28,8 @@ export default defineConfig({
         ],
       },
       injectManifest: {
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        globPatterns: ['**/*.{js,mjs,css,html,svg,png,woff2}'],  // mjs : moteur pdf.js (PDF joints lisibles hors ligne)
+        maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         // Le service worker est un script classique : `import.meta` (utilisé par libsodium) y est interdit
         // et empêcherait toute mise à jour de l'appli. On le remplace par l'adresse du service worker.
         buildPlugins: {
