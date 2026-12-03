@@ -29,8 +29,6 @@ const TYPES: Record<string, { ext: string; exts: string[] }> = {
   'application/vnd.apple.pkpass': { ext: 'pkpass', exts: ['pkpass'] },
   'text/plain': { ext: 'txt', exts: ['txt'] },
 }
-/** Pour le sélecteur de fichiers */
-export const ACCEPT = [...Object.keys(TYPES), ...Object.values(TYPES).flatMap((t) => t.exts.map((e) => `.${e}`))].join(',')
 /** Affichés dans l'appli (les autres types sont seulement téléchargés) ; jamais de SVG ni de HTML */
 export const VIEWABLE = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
 
