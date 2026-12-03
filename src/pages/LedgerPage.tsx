@@ -13,7 +13,7 @@ import { supabase, errMsg, type Expense, type Ledger } from '../lib/supabase'
 import { readCache, writeCache, useOnResume, useOnline } from '../lib/network'
 import { dbWrite, flushWrites, tempId } from '../lib/offlineDb'
 import { useMe } from '../lib/auth'
-import { OfflineLocked } from '../components/OfflineLocked'
+import { OfflineBanner, OfflineLocked, offlineRefused } from '../components/OfflineLocked'
 import { isShared } from '../lib/tools'
 import { cachedTools, euro, useGhosts, usePeople, forgetTool } from '../lib/tools'
 
@@ -85,6 +85,8 @@ export default function LedgerPage() {
   const nav = useNavigate()
   const from = (useLocation().state as { from?: string } | null)?.from
   const [ledger, setLedger] = useState<Ledger | null>(() => {
+    const full = readCache<Ledger | null>(`ledger:${id}`, null)
+    if (full) return full
     const c = cachedTools('accounts').find((l) => l.id === id)
     return c ? { ...c, name: c.title } : null
   })
@@ -108,7 +110,7 @@ export default function LedgerPage() {
       supabase.from('expenses').select('*').eq('ledger_id', id).order('spent_at', { ascending: false }),
     ])
     if (!l) { if (navigator.onLine) setMissing(true); return }
-    setLedger(l); setExpenses(ex ?? []); writeCache(`expenses:${id}`, ex ?? [])
+    setLedger(l); writeCache(`ledger:${id}`, l); setExpenses(ex ?? []); writeCache(`expenses:${id}`, ex ?? [])
   }
   useOnResume(load)
   useEffect(() => { writeCache(`expenses:${id}`, expenses) }, [id, expenses])
@@ -134,7 +136,9 @@ export default function LedgerPage() {
     goBack(nav, backTo)
   }
 
-  if (!online && ledger && isShared(ledger)) return <Screen header={<><BackButton to={backTo} /><h1>Comptes</h1><span className="icon-btn" /></>}><OfflineLocked /></Screen>
+  if (!online && !ledger) return <Screen header={<><BackButton to={backTo} /><h1>Comptes</h1><span className="icon-btn" /></>}><OfflineLocked /></Screen>
+  // partagé et sans réseau : lecture seule (soldes et dépenses tels que gardés sur le téléphone)
+  const ro = !online && !!ledger && isShared(ledger)
   if (missing) return <Screen header={<><BackButton to={backTo} /><h1>Introuvable</h1><span className="icon-btn" /></>}>
     <p className="empty">Ces comptes n'existent plus ou tu n'y as plus accès.</p>
   </Screen>
@@ -152,7 +156,8 @@ export default function LedgerPage() {
 
   return (
     <Screen header={<><BackButton to={backTo} /><h1>{ledger?.name ?? '…'}</h1><HeaderMenu convId={ledger?.conversation_id ?? undefined} /></>}
-      footer={<div className="footer-bar"><button className="btn primary wide" onClick={() => setEditing('new')} disabled={!people.length}>Ajouter une dépense</button></div>}>
+      footer={<div className="footer-bar"><button className={`btn primary wide${ro ? ' ro-dim' : ''}`} onClick={() => ro ? offlineRefused() : setEditing('new')} disabled={!people.length}>Ajouter une dépense</button></div>}>
+      {ro && <OfflineBanner />}
       <div className="card ledger-summary">
         <div className="ledger-total"><small>Total</small><b>{euro(total)}</b></div>
         {everyone.map((p) => {
@@ -184,19 +189,19 @@ export default function LedgerPage() {
         <div className="list-card">
           {shown.map(({ e }) => (
             <div key={e.id} className="settings-row expense">
-              <div className="expense-main" onClick={() => setEditing(e)}>
+              <div className="expense-main" onClick={() => !ro && setEditing(e)}>
                 <div className="expense-label">{e.label}</div>
                 <small>{nameOf(e.paid_by)} a payé · {e.split.length === people.length && people.every((p) => e.split.includes(p.id)) ? 'pour tous' : `pour ${e.split.map(nameOf).join(', ')}`} · {when(e.spent_at ?? e.created_at)}
                   {e.repeat && ` · 🔁 ${REPEAT_LABEL[e.repeat]}${e.repeat_until ? ' (arrêtée)' : ''} · ${occurrences(e).length} fois`}</small>
               </div>
               <b>{euro(Number(e.amount))}</b>
-              <button className="icon-btn" onClick={() => remove(e)} aria-label="Supprimer"><IconClose /></button>
+              {!ro && <button className="icon-btn" onClick={() => remove(e)} aria-label="Supprimer"><IconClose /></button>}
             </div>
           ))}
         </div>
       </>}
-      <ShareTool kind="accounts" item={ledger} people={people} me={me} onShared={(participants) => setLedger((l) => l && { ...l, participants })} />
-      {ledger && <button className="settings-row danger note-delete" onClick={destroy}><IconTrash /><span>Supprimer les comptes</span></button>}
+      {!ro && <ShareTool kind="accounts" item={ledger} people={people} me={me} onShared={(participants) => setLedger((l) => l && { ...l, participants })} />}
+      {ledger && !ro && <button className="settings-row danger note-delete" onClick={destroy}><IconTrash /><span>Supprimer les comptes</span></button>}
 
       <Sheet top open={filtering} onClose={() => setFiltering(false)} title="Filtrer les dépenses">
         <div className="sheet-section">Quand</div>

@@ -13,9 +13,8 @@ import { supabase, errMsg, type CalEvent, type EventReply } from '../lib/supabas
 import { readCache, writeCache, useOnResume, useOnline } from '../lib/network'
 import { dbWrite, flushWrites } from '../lib/offlineDb'
 import { useMe } from '../lib/auth'
-import { OfflineLocked } from '../components/OfflineLocked'
+import { OfflineBanner, OfflineLocked } from '../components/OfflineLocked'
 import { EventFiles } from '../components/EventFiles'
-import { isShared } from '../lib/tools'
 import { eventWhen, repeatLabel, usePeople, forgetTool } from '../lib/tools'
 
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -26,9 +25,18 @@ export default function EventPage() {
   const me = useMe()
   const nav = useNavigate()
   const from = (useLocation().state as { from?: string } | null)?.from
-  const [ev, setEv] = useState<CalEvent | null>(() => readCache<CalEvent | null>(`event:${id}`, null))
+  // pas encore ouvert : la ligne gardée par la liste du calendrier suffit pour l'afficher hors ligne
+  const listed = () => readCache<(CalEvent & { event_replies?: Omit<EventReply, 'event_id'>[] })[]>('calendar', []).find((e) => e.id === id)
+  const [ev, setEv] = useState<CalEvent | null>(() => {
+    const c = readCache<CalEvent | null>(`event:${id}`, null)
+    if (c) return c
+    const l = listed(); if (!l) return null
+    const { event_replies: _r, event_files: _f, ...e } = l as CalEvent & { event_replies?: unknown; event_files?: unknown }
+    return e
+  })
   const backTo = toolBack(from, ev?.conversation_id)
-  const [replies, setReplies] = useState<EventReply[]>(() => readCache<EventReply[]>(`event-replies:${id}`, []))
+  const [replies, setReplies] = useState<EventReply[]>(() => readCache<EventReply[] | null>(`event-replies:${id}`, null)
+    ?? (listed()?.event_replies ?? []).filter((r) => r.user_id).map((r) => ({ ...r, event_id: id })))
   const [missing, setMissing] = useState(false)
   const online = useOnline()
   const [editing, setEditing] = useState(false)
@@ -54,18 +62,25 @@ export default function EventPage() {
   }, [id]) // eslint-disable-line react-hooks/exhaustive-deps
   useOnResume(load)
 
+  // gardé sur le téléphone (réponse hors ligne comprise), aussi dans la liste du calendrier
+  useEffect(() => {
+    writeCache(`event-replies:${id}`, replies)
+    const cal = readCache<{ id: string }[]>('calendar', [])
+    if (cal.some((e) => e.id === id)) writeCache('calendar', cal.map((e) => (e.id === id ? { ...e, event_replies: replies } : e)))
+  }, [id, replies])
   const mine = replies.find((r) => r.user_id === me)
   const answer = async (going: boolean) => {
     const prev = replies
     // retoucher sa réponse l'annule
     if (mine?.going === going) {
       setReplies(replies.filter((r) => r.user_id !== me))
-      const { error } = await supabase.from('event_replies').delete().eq('event_id', id).eq('user_id', me)
+      // ma réponse = ma ligne à moi : sans réseau, elle part au retour du réseau
+      const { error } = await dbWrite({ table: 'event_replies', op: 'delete', match: { event_id: id, user_id: me } })
       if (error) { setReplies(prev); notify(errMsg(error)) }
       return
     }
     setReplies([...replies.filter((r) => r.user_id !== me), { event_id: id, user_id: me, going }])
-    const { error } = await supabase.from('event_replies').upsert({ event_id: id, user_id: me, going })
+    const { error } = await dbWrite({ table: 'event_replies', op: 'upsert', values: { event_id: id, user_id: me, going }, onConflict: 'event_id,user_id' })
     if (error) { setReplies(prev); notify(errMsg(error)) }
   }
 
@@ -89,6 +104,8 @@ export default function EventPage() {
   }
 
   const shared = !!ev && (!!ev.conversation_id || ev.participants.length > 1)
+  // partagé et sans réseau : lecture seule (les autres peuvent le modifier en même temps)
+  const ro = !online && shared
   const status = (uid: string) => replies.find((r) => r.user_id === uid)
   const yes = people.filter((p) => status(p.id)?.going)
   const no = people.filter((p) => status(p.id)?.going === false)
@@ -96,12 +113,9 @@ export default function EventPage() {
 
   return (
     <Screen header={<><BackButton to={backTo} /><h1>Événement</h1><HeaderMenu convId={ev?.conversation_id ?? undefined} /></>}>
-      {missing ? <p className="empty">Cet événement n'existe plus ou tu n'y as plus accès.</p> : !online && ev && isShared(ev) ? <>
-        <OfflineLocked />
-        {/* billet déjà ouvert sur ce téléphone : il reste accessible sans réseau */}
-        <EventFiles eventId={id} me={me} people={people} shared offline />
-      </> : ev && <>
-        <button className="card event-head" onClick={startEdit}>
+      {missing ? <p className="empty">Cet événement n'existe plus ou tu n'y as plus accès.</p> : !online && !ev ? <OfflineLocked /> : ev && <>
+        {ro && <OfflineBanner />}
+        <button className="card event-head" onClick={ro ? undefined : startEdit}>
           <span className="event-head-icon"><IconCalendar size={22} /></span>
           <span>
             <b>{ev.title}</b>
@@ -132,11 +146,14 @@ export default function EventPage() {
           ))}
         </>}
 
-        <EventFiles eventId={id} me={me} people={people} shared={shared} />
+        {/* hors ligne : seulement les fichiers déjà ouverts sur ce téléphone (gardés en cache) */}
+        <EventFiles eventId={id} me={me} people={people} shared={shared} offline={ro} />
 
         {ev.conversation_id && <button className="btn wide" onClick={() => nav(`/c/${ev.conversation_id}`)}>Voir dans la conversation</button>}
-        <ShareTool kind="calendar" item={ev} people={people} me={me} onShared={(participants) => setEv((e) => { const n = e && { ...e, participants }; if (n) writeCache(`event:${id}`, n); return n })} />
-        <button className="settings-row danger note-delete" onClick={destroy}><IconTrash /><span>Supprimer l'événement</span></button>
+        {!ro && <>
+          <ShareTool kind="calendar" item={ev} people={people} me={me} onShared={(participants) => setEv((e) => { const n = e && { ...e, participants }; if (n) writeCache(`event:${id}`, n); return n })} />
+          <button className="settings-row danger note-delete" onClick={destroy}><IconTrash /><span>Supprimer l'événement</span></button>
+        </>}
       </>}
 
       <Sheet open={editing} onClose={() => setEditing(false)} title="Modifier l'événement" form>

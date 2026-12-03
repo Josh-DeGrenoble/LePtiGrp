@@ -84,7 +84,7 @@ export const TOOLS: Record<ToolKind, {
 }> = {
   notes: {
     table: 'lists', label: 'Pense-bête', newTitle: 'Nouveau pense-bête', placeholder: 'Nom du pense-bête', field: 'name',
-    select: '*, list_items(quantity, qty_kind, list_claims(qty))',
+    select: '*, list_items(*, list_claims(*))',
     summary: (r) => {
       const items = r.list_items as { quantity: string | null; qty_kind?: string; list_claims: Claim[] }[]
       const left = items.filter((i) => !itemStatus(i.quantity, i.list_claims, i.qty_kind).done).length
@@ -93,7 +93,7 @@ export const TOOLS: Record<ToolKind, {
   },
   accounts: {
     table: 'ledgers', label: 'Comptes', newTitle: 'Nouveaux comptes', placeholder: 'Nom (ex. : Week-end à Annecy)', field: 'name',
-    select: '*, expenses(amount)',
+    select: '*, expenses(*)',
     summary: (r) => {
       const total = (r.expenses as { amount: number }[]).reduce((s, e) => s + Number(e.amount), 0)
       return total ? `${euro(total)} au total` : 'Aucune dépense'
@@ -101,7 +101,7 @@ export const TOOLS: Record<ToolKind, {
   },
   calendar: {
     table: 'events', label: 'Calendrier', newTitle: 'Nouvel événement', placeholder: "Nom (ex. : Resto d'anniv)", field: 'title',
-    select: '*, event_replies(going)',
+    select: '*, event_replies(user_id, going)',
     summary: (r) => {
       const yes = (r.event_replies as { going: boolean }[]).filter((x) => x.going).length
       return eventWhen(String(r.day), r.at_time as string | null, undefined, r.end_day as string | null) + (yes ? ` · ${yes} ✓` : '')
@@ -109,7 +109,7 @@ export const TOOLS: Record<ToolKind, {
   },
   santa: {
     table: 'santas', label: 'Père Noël secret', newTitle: 'Nouveau Père Noël secret', placeholder: 'Nom (ex. : Noël en famille)', field: 'title',
-    select: '*, santa_players(user_id)',
+    select: '*, santa_players(santa_id, user_id, wish, at)',
     summary: (r) => {
       const n = (r.santa_players as unknown[]).length
       return r.drawn_at ? 'Tirage fait 🎁' : `${n} participant${n > 1 ? 's' : ''}`
@@ -117,7 +117,7 @@ export const TOOLS: Record<ToolKind, {
   },
   polls: {
     table: 'polls', label: 'Sondage', newTitle: 'Nouveau sondage', placeholder: 'Ta question', field: 'question',
-    select: '*, poll_votes(user_id)',
+    select: '*, poll_votes(*)',
     summary: (r) => {
       const n = new Set((r.poll_votes as { user_id: string }[]).map((v) => v.user_id)).size
       return n ? `${n} votant${n > 1 ? 's' : ''}` : 'Aucun vote'
@@ -142,7 +142,38 @@ export async function loadTools(k: ToolKind): Promise<ToolItem[]> {
     ...(k === 'calendar' ? { next: nextOccurrence(r as unknown as CalEvent, ymdOf(new Date())) } : {}),
   }))
   writeCache(`tools:${k}`, items)
+  keepOffline(k, data as unknown as Row[])
   return items
+}
+
+/**
+ * Garde le contenu de chaque élément sur le téléphone (même jamais ouvert) :
+ * hors ligne, il s'ouvre en lecture seule avec ces données (mêmes clés de cache que les pages).
+ */
+function keepOffline(k: ToolKind, rows: Row[]) {
+  try {
+    for (const r of rows) {
+      const { id } = r
+      if (k === 'notes') { const { list_items, ...l } = r; writeCache(`list:${id}`, l); writeCache(`items:${id}`, list_items ?? []) }
+      if (k === 'accounts') {
+        const { expenses, ...l } = r
+        const at = (e: { spent_at?: string | null; created_at: string }) => e.spent_at ?? e.created_at
+        writeCache(`ledger:${id}`, l)
+        writeCache(`expenses:${id}`, [...((expenses ?? []) as { spent_at?: string | null; created_at: string }[])].sort((a, b) => at(b).localeCompare(at(a))))
+      }
+      if (k === 'calendar') {
+        const { event_replies, event_files: _f, ...e } = r
+        writeCache(`event:${id}`, e)
+        writeCache(`event-replies:${id}`, ((event_replies ?? []) as object[]).map((x) => ({ ...x, event_id: id })))
+      }
+      if (k === 'santa') {
+        const { santa_players, ...e } = r
+        writeCache(`santa:${id}`, e)
+        writeCache(`santa-players:${id}`, [...((santa_players ?? []) as { at?: string }[])].sort((a, b) => (a.at ?? '').localeCompare(b.at ?? '')).map(({ at: _a, ...p }) => p))
+      }
+      if (k === 'polls') { const { poll_votes, ...p } = r; writeCache(`poll:${id}`, p); writeCache(`votes:${id}`, poll_votes ?? []) }
+    }
+  } catch { /* stockage plein : tant pis pour le hors ligne */ }
 }
 
 /** Choix du partage à la création */

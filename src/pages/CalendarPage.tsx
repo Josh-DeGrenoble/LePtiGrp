@@ -10,7 +10,7 @@ import { EventForm, type EventFields } from '../components/EventForm'
 import { notify } from '../components/Dialog'
 import { errMsg } from '../lib/supabase'
 import { supabase, type CalEvent, type ConvSummary } from '../lib/supabase'
-import { readCache, useOnResume, useOnline, writeCache } from '../lib/network'
+import { readCache, useOnResume, writeCache } from '../lib/network'
 import { flushWrites } from '../lib/offlineDb'
 import { useMe } from '../lib/auth'
 import { cachedConversations, fetchConversations } from '../lib/myConversations'
@@ -116,8 +116,8 @@ export default function CalendarPage() {
     const k = new Date(`${o.on}T12:00:00`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })
     groups.set(k, [...(groups.get(k) ?? []), o])
   }
-  const online = useOnline()
-  const open = (e: Row) => !online && scope(e) !== 'solo' ? notify('Pas de réseau : il faut être connecté pour ouvrir un événement partagé.') : nav(`/calendar/${e.id}`, { state: { from: '/calendar', root: st?.root } })
+  // hors ligne, un événement partagé s'ouvre en lecture seule
+  const open = (e: Row) => nav(`/calendar/${e.id}`, { state: { from: '/calendar', root: st?.root } })
 
   return (
     <Screen header={<><BackButton to={st?.from ?? '/'} /><h1>Calendrier</h1><HeaderMenu /></>}>
@@ -166,7 +166,7 @@ export default function CalendarPage() {
               const yes = e.event_replies.filter((r) => r.going).length
               const d = new Date(`${on}T12:00:00`)
               return (
-                <button key={e.id + on} className={`settings-row event-row${!online && scope(e) !== 'solo' ? ' offline-dim' : ''}`} onClick={() => open(e)}>
+                <button key={e.id + on} className="settings-row event-row" onClick={() => open(e)}>
                   <span className="event-date"><b>{d.getDate()}</b><small>{d.toLocaleDateString('fr-FR', { weekday: 'short' })}</small></span>
                   <span className="event-main">
                     <span className="note-name">{e.title}</span>

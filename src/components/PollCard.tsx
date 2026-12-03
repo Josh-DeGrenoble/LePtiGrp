@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase, errMsg, type Poll, type Vote } from '../lib/supabase'
 import { readCache, writeCache } from '../lib/network'
+import { dbWrite, flushWrites } from '../lib/offlineDb'
 import { useMe } from '../lib/auth'
 import { usePeople } from '../lib/tools'
 import { notify } from './Dialog'
@@ -24,6 +25,7 @@ export function PollCard({ pollId, compact, version = 0 }: { pollId: string; com
   const [open, setOpen] = useState(false)
   useEffect(() => {
     const load = async () => {
+      await flushWrites()  // mes votes hors ligne d'abord, sinon ils disparaîtraient à l'affichage
       const [{ data: p }, { data: v }] = await Promise.all([
         supabase.from('polls').select('*').eq('id', pollId).maybeSingle(),
         supabase.from('poll_votes').select('*').eq('poll_id', pollId),
@@ -54,11 +56,16 @@ export function PollCard({ pollId, compact, version = 0 }: { pollId: string; com
     const had = mine.includes(option)
     // choix unique : voter ailleurs remplace mon vote
     const drop = had ? [option] : poll.multiple ? [] : mine
-    setVotes((vs) => [...vs.filter((v) => !(v.user_id === me && drop.includes(v.option))), ...(had ? [] : [{ poll_id: pollId, user_id: me, option }])])
-    const r1 = drop.length ? await supabase.from('poll_votes').delete().eq('poll_id', pollId).eq('user_id', me).in('option', drop) : { error: null }
-    const r2 = had ? { error: null } : await supabase.from('poll_votes').insert({ poll_id: pollId, option })
+    setVotes((vs) => {
+      const n = [...vs.filter((v) => !(v.user_id === me && drop.includes(v.option))), ...(had ? [] : [{ poll_id: pollId, user_id: me, option }])]
+      writeCache(`votes:${pollId}`, n); return n
+    })
+    // mes votes = mes lignes à moi : sans réseau, ils partent au retour du réseau (dans l'ordre)
+    let error: { message: string } | null = null
+    for (const o of drop) error ??= (await dbWrite({ table: 'poll_votes', op: 'delete', match: { poll_id: pollId, user_id: me, option: o } })).error
+    if (!had) error ??= (await dbWrite({ table: 'poll_votes', op: 'insert', values: { poll_id: pollId, option } })).error
     // refus (sondage clôturé entre-temps…) : on remet les vrais votes
-    if (r1.error || r2.error) { notify(errMsg(r1.error ?? r2.error)); setReload((n) => n + 1) }
+    if (error) { notify(errMsg(error)); setReload((n) => n + 1) }
   }
 
   return (
