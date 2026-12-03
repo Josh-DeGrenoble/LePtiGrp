@@ -1,8 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Sheet, SheetButton, Toggle } from './Sheet'
 import { notify, ask } from './Dialog'
 import { IconCamera, IconClose, IconDownload, IconImage, IconInbox, IconLock, IconMore, IconPlus } from './Icons'
 import { useBackClose } from '../lib/backClose'
+
+// pdf.js (~1 Mo) chargé seulement à l'ouverture d'un PDF
+const PdfViewer = lazy(() => import('./PdfViewer'))
 import { supabase, errMsg, type Profile } from '../lib/supabase'
 import { readCache, writeCache, useOnline } from '../lib/network'
 import {
@@ -26,6 +29,7 @@ export function EventFiles({ eventId, me, people, shared, offline }: { eventId: 
   const [busy, setBusy] = useState(false)
   const [menu, setMenu] = useState<EventFile | null>(null)
   const [view, setView] = useState<{ f: EventFile; url: string } | null>(null)
+  const [pdf, setPdf] = useState<{ f: EventFile; blob: Blob } | null>(null)
   const [source, setSource] = useState(false)
   // 3 sélecteurs : appareil photo, galerie, documents du téléphone (sans accept : Android ouvre « Fichiers »)
   const camera = useRef<HTMLInputElement>(null)
@@ -68,6 +72,7 @@ export function EventFiles({ eventId, me, people, shared, offline }: { eventId: 
   const open = async (f: EventFile) => {
     try {
       if (VIEWABLE.has(f.mime)) setView({ f, url: URL.createObjectURL(await fileBlob(f)) })
+      else if (f.mime === 'application/pdf') setPdf({ f, blob: await fileBlob(f) })
       else await saveEventFile(f)
     } catch (e) { notify(errMsg(e)) }
   }
@@ -138,6 +143,7 @@ export function EventFiles({ eventId, me, people, shared, offline }: { eventId: 
       {menu && <SheetButton danger onClick={() => remove(menu)}>Supprimer le fichier</SheetButton>}
     </Sheet>
 
+    {pdf && <Suspense fallback={null}><PdfViewer name={pdf.f.name} blob={pdf.blob} onSave={() => saveEventFile(pdf.f).catch((e) => notify(errMsg(e)))} onClose={() => setPdf(null)} /></Suspense>}
     {view && <FileViewer name={view.f.name} url={view.url} onSave={() => saveEventFile(view.f).catch((e) => notify(errMsg(e)))} onClose={() => setView(null)} />}
   </>
 }
