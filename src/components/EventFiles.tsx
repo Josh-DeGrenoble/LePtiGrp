@@ -1,0 +1,143 @@
+import { useEffect, useRef, useState } from 'react'
+import { Sheet, SheetButton, Toggle } from './Sheet'
+import { notify, ask } from './Dialog'
+import { IconClose, IconDownload, IconLock, IconMore, IconPlus } from './Icons'
+import { useBackClose } from '../lib/backClose'
+import { supabase, errMsg, type Profile } from '../lib/supabase'
+import { readCache, writeCache, useOnline } from '../lib/network'
+import {
+  ACCEPT, MAX_SIZE, VIEWABLE, type EventFile, cleanName, deleteEventFile, fileBlob, fileSize, isKept,
+  saveEventFile, setFileShared, uploadEventFile,
+} from '../lib/eventFiles'
+
+const iconOf = (mime: string) => (mime === 'application/pdf' ? '📄' : mime.startsWith('image/') ? '🖼️' : mime.includes('pkpass') ? '🎫' : '📝')
+
+/**
+ * Pièces jointes d'un événement (billet, PDF, photo…).
+ * `shared` : l'événement est partagé (sinon pas de case « Visible par les autres »).
+ * `offline` : page verrouillée hors ligne ; on n'affiche que les fichiers déjà gardés sur le téléphone.
+ */
+export function EventFiles({ eventId, me, people, shared, offline }: { eventId: string; me: string; people: Profile[]; shared: boolean; offline?: boolean }) {
+  const online = useOnline()
+  const [files, setFiles] = useState<EventFile[]>(() => readCache<EventFile[]>(`event-files:${eventId}`, []))
+  const [kept, setKept] = useState<Set<string>>(new Set())
+  const [pick, setPick] = useState<File | null>(null)
+  const [visible, setVisible] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [menu, setMenu] = useState<EventFile | null>(null)
+  const [view, setView] = useState<{ f: EventFile; url: string } | null>(null)
+  const input = useRef<HTMLInputElement>(null)
+
+  const load = () => supabase.from('event_files').select('*').eq('event_id', eventId).order('created_at').then(({ data, error }) => {
+    if (error || !data) return
+    setFiles(data); writeCache(`event-files:${eventId}`, data)
+  })
+  useEffect(() => {
+    if (offline) return
+    load()
+    const ch = supabase.channel(`event-files-${eventId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'event_files', filter: `event_id=eq.${eventId}` }, load)
+      .subscribe()
+    return () => { supabase.removeChannel(ch) }
+  }, [eventId, offline]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    Promise.all(files.map(async (f) => ((await isKept(f)) ? f.id : null))).then((ids) => setKept(new Set(ids.filter(Boolean) as string[])))
+  }, [files])
+  useEffect(() => () => { if (view) URL.revokeObjectURL(view.url) }, [view])
+
+  const choose = (file: File | undefined) => {
+    if (input.current) input.current.value = ''
+    if (!file) return
+    if (file.size > MAX_SIZE) return notify('Fichier trop gros : 10 Mo maximum.')
+    setVisible(false); setPick(file)
+  }
+  const add = async () => {
+    if (!pick || busy) return
+    setBusy(true)
+    try {
+      const f = await uploadEventFile(eventId, pick, shared && visible)
+      setFiles((l) => { const n = [...l.filter((x) => x.id !== f.id), f]; writeCache(`event-files:${eventId}`, n); return n })
+      setPick(null)
+    } catch (e) { notify(errMsg(e)) } finally { setBusy(false) }
+  }
+  const open = async (f: EventFile) => {
+    try {
+      if (VIEWABLE.has(f.mime)) setView({ f, url: URL.createObjectURL(await fileBlob(f)) })
+      else await saveEventFile(f)
+    } catch (e) { notify(errMsg(e)) }
+  }
+  const toggleShared = async (f: EventFile, v: boolean) => {
+    try {
+      const n = await setFileShared(f, v)
+      setFiles((l) => l.map((x) => (x.id === f.id ? n : x))); setMenu(n)
+    } catch (e) { notify(errMsg(e)) }
+  }
+  const remove = async (f: EventFile) => {
+    setMenu(null)
+    if (!(await ask(`Supprimer « ${f.name} » ?`))) return
+    try {
+      await deleteEventFile(f)
+      setFiles((l) => { const n = l.filter((x) => x.id !== f.id); writeCache(`event-files:${eventId}`, n); return n })
+    } catch (e) { notify(errMsg(e)) }
+  }
+
+  const list = offline ? files.filter((f) => kept.has(f.id)) : files
+  if (offline && !list.length) return null
+  const who = (id: string) => (id === me ? 'Moi' : people.find((p) => p.id === id)?.display_name ?? 'Quelqu\'un')
+
+  return <>
+    <div className="section-title">{offline ? 'Fichiers disponibles hors ligne' : `Pièces jointes${list.length ? ` (${list.length})` : ''}`}</div>
+    {list.length > 0 && <div className="list-card">
+      {list.map((f) => (
+        <div key={f.id} className="settings-row event-file">
+          <button className="event-file-open" onClick={() => open(f)}>
+            <span className="event-file-icon" aria-hidden>{iconOf(f.mime)}</span>
+            <span className="event-file-text">
+              <b>{f.name}</b>
+              <span className="muted">
+                {shared && <>{who(f.owner_id)} · </>}{fileSize(f.size)}
+                {shared && !f.shared && <> · <IconLock size={12} /> Privé</>}
+                {kept.has(f.id) && ' · hors ligne ✓'}
+              </span>
+            </span>
+          </button>
+          {f.owner_id === me && !offline && <button className="icon-btn" aria-label="Options du fichier" onClick={() => setMenu(f)}><IconMore /></button>}
+        </div>
+      ))}
+    </div>}
+    {!offline && <>
+      <input ref={input} type="file" accept={ACCEPT} hidden onChange={(e) => choose(e.target.files?.[0])} />
+      <button className="btn wide add-file" disabled={!online} onClick={() => input.current?.click()}><IconPlus size={18} /> Ajouter un fichier (billet, PDF…)</button>
+    </>}
+
+    <Sheet open={!!pick} onClose={() => !busy && setPick(null)} title="Ajouter un fichier">
+      {pick && <p className="event-file-pick">{iconOf(pick.type)} <b>{cleanName(pick.name)}</b> <span className="muted">· {fileSize(pick.size)}</span></p>}
+      {shared && <Toggle label="Visible par les autres" checked={visible} onChange={setVisible} />}
+      <p className="muted small">🔒 Chiffré sur ton téléphone avant l'envoi.{shared && !visible ? ' Toi seul pourras l\'ouvrir.' : ''}</p>
+      <button className="btn primary wide" disabled={busy} onClick={add}>{busy ? 'Envoi…' : 'Ajouter'}</button>
+    </Sheet>
+
+    <Sheet open={!!menu} onClose={() => setMenu(null)} title={menu?.name}>
+      {menu && shared && <Toggle label="Visible par les autres" checked={menu.shared} onChange={(v) => toggleShared(menu, v)} />}
+      {menu && <SheetButton icon={<IconDownload />} onClick={() => { const f = menu; setMenu(null); saveEventFile(f).catch((e) => notify(errMsg(e))) }}>Télécharger</SheetButton>}
+      {menu && <SheetButton danger onClick={() => remove(menu)}>Supprimer le fichier</SheetButton>}
+    </Sheet>
+
+    {view && <FileViewer name={view.f.name} url={view.url} onSave={() => saveEventFile(view.f).catch((e) => notify(errMsg(e)))} onClose={() => setView(null)} />}
+  </>
+}
+
+/** Image plein écran, sur fond blanc (un QR code de billet reste lisible par le scanner) */
+function FileViewer({ name, url, onSave, onClose }: { name: string; url: string; onSave: () => void; onClose: () => void }) {
+  useBackClose(true, onClose)
+  return (
+    <div className="file-viewer" role="dialog" aria-label={name}>
+      <div className="file-viewer-bar">
+        <button className="icon-btn" onClick={onClose} aria-label="Fermer"><IconClose size={22} /></button>
+        <span>{name}</span>
+        <button className="icon-btn" onClick={onSave} aria-label="Télécharger"><IconDownload size={22} /></button>
+      </div>
+      <div className="file-viewer-body"><img src={url} alt={name} /></div>
+    </div>
+  )
+}

@@ -14,6 +14,7 @@ import { readCache, writeCache, useOnResume, useOnline } from '../lib/network'
 import { dbWrite, flushWrites } from '../lib/offlineDb'
 import { useMe } from '../lib/auth'
 import { OfflineLocked } from '../components/OfflineLocked'
+import { EventFiles } from '../components/EventFiles'
 import { isShared } from '../lib/tools'
 import { eventWhen, repeatLabel, usePeople, forgetTool } from '../lib/tools'
 
@@ -95,7 +96,11 @@ export default function EventPage() {
 
   return (
     <Screen header={<><BackButton to={backTo} /><h1>Événement</h1><HeaderMenu convId={ev?.conversation_id ?? undefined} /></>}>
-      {missing ? <p className="empty">Cet événement n'existe plus ou tu n'y as plus accès.</p> : !online && ev && isShared(ev) ? <OfflineLocked /> : ev && <>
+      {missing ? <p className="empty">Cet événement n'existe plus ou tu n'y as plus accès.</p> : !online && ev && isShared(ev) ? <>
+        <OfflineLocked />
+        {/* billet déjà ouvert sur ce téléphone : il reste accessible sans réseau */}
+        <EventFiles eventId={id} me={me} people={people} shared offline />
+      </> : ev && <>
         <button className="card event-head" onClick={startEdit}>
           <span className="event-head-icon"><IconCalendar size={22} /></span>
           <span>
@@ -126,6 +131,8 @@ export default function EventPage() {
             </div>
           ))}
         </>}
+
+        <EventFiles eventId={id} me={me} people={people} shared={shared} />
 
         {ev.conversation_id && <button className="btn wide" onClick={() => nav(`/c/${ev.conversation_id}`)}>Voir dans la conversation</button>}
         <ShareTool kind="calendar" item={ev} people={people} me={me} onShared={(participants) => setEv((e) => { const n = e && { ...e, participants }; if (n) writeCache(`event:${id}`, n); return n })} />

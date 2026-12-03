@@ -67,6 +67,14 @@ async function purgeFile(conv: string, file: string) {
   return Response.json({ purged: error ? 0 : 1 })
 }
 
+// Pièce jointe d'événement supprimée (ou son événement / sa conversation) : efface event-files/<event>/<fichier>
+async function purgeEventFile(ev: string, file: string) {
+  const uuid = /^[0-9a-f-]{36}$/
+  if (!uuid.test(ev) || !uuid.test(file)) return new Response('bad file', { status: 400 })
+  const { error } = await db.storage.from('event-files').remove([`${ev}/${file}`])
+  return Response.json({ purged: error ? 0 : 1 })
+}
+
 // Bouton « Tester » des réglages : appelé par l'appli avec la session de l'utilisateur, envoie une notif à ses appareils
 // et renvoie le détail (nombre d'abonnements, codes d'erreur du service push) pour diagnostiquer
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info' }
@@ -142,12 +150,13 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   if (!req.headers.get('x-push-secret')) return sendTest(req)
   if (req.headers.get('x-push-secret') !== Deno.env.get('PUSH_SECRET')) return new Response('forbidden', { status: 403 })
-  const body = await req.json() as { event: 'message' | 'pin' | 'reminders' | 'usage' | 'purge' | 'purge_file' | 'invite' | 'santa' | 'shared'; message_id: number; event_id?: string; santa_id?: string; actor?: string; kind?: string; tool_id?: string; to?: string[]; pct?: number; conv?: string; file?: string }
+  const body = await req.json() as { event: 'message' | 'pin' | 'reminders' | 'usage' | 'purge' | 'purge_file' | 'purge_event_file' | 'invite' | 'santa' | 'shared'; message_id: number; event_id?: string; santa_id?: string; actor?: string; kind?: string; tool_id?: string; to?: string[]; pct?: number; conv?: string; file?: string }
   const { event, message_id } = body
   if (event === 'reminders') return sendReminders()
   if (event === 'usage') return sendUsage(body.kind as 'db' | 'storage', body.pct!)
   if (event === 'purge') return purgeMedia(body.conv ?? '')
   if (event === 'purge_file') return purgeFile(body.conv ?? '', body.file ?? '')
+  if (event === 'purge_event_file') return purgeEventFile(body.event_id ?? '', body.file ?? '')
   if (event === 'invite') return sendInvite(body.event_id ?? '')
   if (event === 'santa') return sendSanta(body.santa_id ?? '', body.actor)
   if (event === 'shared') return sendShared(body.kind ?? '', body.tool_id ?? '', body.actor ?? '', body.to ?? [])
