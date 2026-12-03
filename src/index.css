@@ -900,6 +900,12 @@ html.landscape-lock body::after {
 .offline-locked { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 48px 24px; color: var(--muted); }
 .offline-locked p { margin: 0; }
 .offline-locked b { color: var(--text); }
+.offline-banner { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 10px 12px; border-radius: 14px;
+  background: var(--surface); color: var(--muted); }
+.offline-banner > span { display: flex; flex-direction: column; min-width: 0; }
+.offline-banner b { color: var(--text); font-size: .95em; }
+.offline-banner small { font-size: .8em; }
+.ro-dim { opacity: .5; }
 
 /* pop-up d'événement : hauteur fixe, pour que le haut ne bouge pas quand le clavier s'ouvre ou se ferme */
 .sheet.tall { height: 85dvh; }

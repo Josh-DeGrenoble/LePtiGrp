@@ -15,7 +15,7 @@ import { readCache, writeCache, useOnResume, useOnline } from '../lib/network'
 import { cachedTools, itemStatus, useGhosts, usePeople, forgetTool } from '../lib/tools'
 import { between, sections } from '../lib/notes'
 import { dbWrite, flushWrites, tempId } from '../lib/offlineDb'
-import { OfflineLocked } from '../components/OfflineLocked'
+import { OfflineBanner, OfflineLocked, offlineRefused } from '../components/OfflineLocked'
 import { isShared } from '../lib/tools'
 import { useMe } from '../lib/auth'
 
@@ -36,6 +36,8 @@ export default function NoteList() {
   const navState = useLocation().state as { from?: string; root?: string } | null
   const from = navState?.from
   const [list, setList] = useState<List | null>(() => {
+    const full = readCache<List | null>(`list:${id}`, null)
+    if (full) return full
     const c = cachedTools('notes').find((l) => l.id === id)
     return c ? { ...c, name: c.title } : null
   })
@@ -60,7 +62,7 @@ export default function NoteList() {
       supabase.from('list_items').select('*, list_claims(*)').eq('list_id', id),
     ])
     if (!l) { if (navigator.onLine) setMissing(true); return }
-    setList(l)
+    setList(l); writeCache(`list:${id}`, l)
     if (error) return notify(errMsg(error))
     setItems(normalize(its)); writeCache(`items:${id}`, its ?? [])
     if (!its?.length) setEditing(true)  // liste vide : on commence par la remplir
@@ -180,7 +182,7 @@ export default function NoteList() {
     setList((l) => (l ? { ...l, ledger_id: lid } : l))
   }
 
-  if (!online && list && isShared(list)) return <Screen header={<><BackButton to={backTo} /><h1>Pense-bête</h1><span className="icon-btn" /></>}><OfflineLocked /></Screen>
+  if (!online && !list) return <Screen header={<><BackButton to={backTo} /><h1>Pense-bête</h1><span className="icon-btn" /></>}><OfflineLocked /></Screen>
   if (missing) return <Screen header={<><BackButton to={backTo} /><h1>Introuvable</h1><span className="icon-btn" /></>}>
     <p className="empty">Ce pense-bête n'existe plus ou tu n'y as plus accès.</p>
   </Screen>
@@ -215,6 +217,8 @@ export default function NoteList() {
       </div>
     )
   }
+  // partagé et sans réseau : lecture seule, sauf cocher / dire combien je prends (mes lignes à moi, envoyées au retour du réseau)
+  const ro = !online && !!list && isShared(list)
   const secs = sections(list, items).filter((s) => s.items.length)
   const hasCats = secs.some((s) => s.cat !== null)
 
@@ -222,13 +226,13 @@ export default function NoteList() {
     <Screen header={<>
       <BackButton to={backTo} />
       <div className="chat-title">
-        {editing
+        {editing && !ro
           ? <LimitedInput max={40} className="title-input" defaultValue={list?.name} key={list?.name} aria-label="Nom du pense-bête"
               onBlur={(e) => rename(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
           : <span className="title-edit"><span>{list?.name ?? '…'}</span></span>}
       </div>
-      <button className={`edit-toggle${editing ? ' on' : ''}`} onClick={() => setEditing(!editing)}>
-        {editing ? 'OK' : <><IconPencil size={14} /> Modifier</>}
+      <button className={`edit-toggle${editing ? ' on' : ''}${ro ? ' ro-dim' : ''}`} onClick={() => ro ? offlineRefused() : setEditing(!editing)}>
+        {editing && !ro ? 'OK' : <><IconPencil size={14} /> Modifier</>}
       </button>
       <HeaderMenu convId={list?.conversation_id ?? undefined} />
     </>}>
@@ -239,7 +243,7 @@ export default function NoteList() {
             </button>
             {editing
               ? <button className="btn small" onClick={() => setLinking(true)}>Changer</button>
-              : <button className="btn primary small" disabled={!ledgerPeople.length} onClick={() => setPaying(true)}>Ajouter une dépense</button>}
+              : <button className="btn primary small" disabled={!ledgerPeople.length || ro} onClick={() => setPaying(true)}>Ajouter une dépense</button>}
           </div>
         : editing && <button className="ledger-link add" onClick={() => setLinking(true)}>
             <IconMoney size={18} /> Lier à un compte <small>pour noter ce que tu as payé</small>
@@ -248,7 +252,8 @@ export default function NoteList() {
       {paying && ledger && <ExpenseSheet expense={null} ledgerId={ledger.id} me={me} defaultLabel={list?.name ?? ''}
         people={ledgerPeople.map((p) => ({ id: p.id, name: p.id === me ? 'Moi' : p.display_name }))}
         onClose={() => setPaying(false)} onSaved={(e) => notify(`${e.label} ajouté au compte « ${ledger.name} »`)} />}
-      {editing ? <>
+      {ro && <OfflineBanner />}
+      {editing && !ro ? <>
         <NoteEditor list={list} items={items} act={act} />
         {list && <button className="settings-row danger note-delete" onClick={destroy}><IconTrash /><span>Supprimer le pense-bête</span></button>}
       </> : <>
@@ -266,7 +271,7 @@ export default function NoteList() {
             <div className={`fold${open ? '' : ' out'}`}><div className="fold-in note-items">{ordered.map(row)}</div></div>
           </div>
         })}
-        <ShareTool kind="notes" item={list} people={people} me={me} onShared={(participants) => setList((l) => l && { ...l, participants })} />
+        {!ro && <ShareTool kind="notes" item={list} people={people} me={me} onShared={(participants) => setList((l) => l && { ...l, participants })} />}
       </>}
     </Screen>
   )

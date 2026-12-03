@@ -12,9 +12,9 @@ import { ShareTool } from '../components/ShareTool'
 import { useMe } from '../lib/auth'
 import { IconCalendar, IconClose, IconLock, IconPencil, IconPlus, IconTrash } from '../components/Icons'
 import { supabase, errMsg, type Poll, type Vote } from '../lib/supabase'
-import { OfflineLocked } from '../components/OfflineLocked'
+import { OfflineBanner, OfflineLocked } from '../components/OfflineLocked'
 import { forgetTool, isShared, usePeople } from '../lib/tools'
-import { readCache, useOnline } from '../lib/network'
+import { readCache, writeCache, useOnline } from '../lib/network'
 
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const MONTHS = ['janv', 'févr', 'mars', 'avr', 'mai', 'juin', 'juil', 'août', 'sept', 'oct', 'nov', 'déc']
@@ -52,7 +52,7 @@ export default function PollPage() {
 
   const load = () => {
     supabase.from('polls').select('*').eq('id', id).maybeSingle().then(({ data }) => {
-      if (data) setPoll(data)
+      if (data) { setPoll(data); writeCache(`poll:${id}`, data) }
       else if (navigator.onLine) setMissing(true)
     })
     supabase.from('poll_votes').select('*').eq('poll_id', id).then(({ data }) => setVotes(data ?? []))
@@ -102,13 +102,16 @@ export default function PollPage() {
     if (poll!.conversation_id) q.set('conv', poll!.conversation_id)
     nav(`/calendar/new?${q}`, { state: { from: `/polls/${id}` } })
   }
+  // partagé et sans réseau : lecture seule (voter reste possible : le vote part au retour du réseau)
+  const ro = !online && !!poll && isShared(poll)
   const ranked = poll ? poll.options.map((o, i) => ({ o, i, n: count(i) })).sort((a, b) => b.n - a.n) : []
 
   return (
     <Screen header={<><BackButton to={backTo} /><h1>Sondage</h1><HeaderMenu convId={poll?.conversation_id ?? undefined} /></>}>
-      {missing ? <p className="empty">Ce sondage n'existe plus ou tu n'y as plus accès.</p> : !online && poll && isShared(poll) ? <OfflineLocked /> : <>
+      {missing ? <p className="empty">Ce sondage n'existe plus ou tu n'y as plus accès.</p> : !online && !poll ? <OfflineLocked /> : <>
+        {ro && <OfflineBanner />}
         <div className="card"><PollCard pollId={id} version={version} /></div>
-        {poll && <div className="list-card">
+        {poll && !ro && <div className="list-card">
           {closed && isDates && <button className="settings-row" onClick={() => setMaking(true)}><IconCalendar size={20} /><span>Créer l'événement dans le calendrier</span></button>}
           {!closed && <button className="settings-row" onClick={startEdit}><IconPencil size={18} /><span>Modifier le sondage</span></button>}
           {closed
@@ -120,8 +123,8 @@ export default function PollPage() {
             </>}
         </div>}
         {poll?.conversation_id && <button className="btn wide" onClick={() => nav(`/c/${poll.conversation_id}`)}>Voir dans la conversation</button>}
-        <ShareTool kind="polls" item={poll} people={people} me={me} onShared={(participants) => setPoll((p) => p && { ...p, participants })} />
-        {poll && <button className="settings-row danger note-delete" onClick={destroy}><IconTrash /><span>Supprimer le sondage</span></button>}
+        {!ro && <ShareTool kind="polls" item={poll} people={people} me={me} onShared={(participants) => setPoll((p) => p && { ...p, participants })} />}
+        {poll && !ro && <button className="settings-row danger note-delete" onClick={destroy}><IconTrash /><span>Supprimer le sondage</span></button>}
       </>}
 
       <Sheet open={editing} onClose={() => setEditing(false)} title="Modifier le sondage" form>

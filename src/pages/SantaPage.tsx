@@ -9,7 +9,7 @@ import { LimitedInput } from '../components/LimitedInput'
 import { DatePicker, dateLabel } from '../components/DatePicker'
 import { ask, notify } from '../components/Dialog'
 import { IconClose, IconGift, IconPlus, IconTrash } from '../components/Icons'
-import { OfflineLocked } from '../components/OfflineLocked'
+import { OfflineBanner, OfflineLocked } from '../components/OfflineLocked'
 import { supabase, errMsg, type Profile, type Santa, type SantaPlayer } from '../lib/supabase'
 import { readCache, writeCache, useOnResume, useOnline } from '../lib/network'
 import { useMe } from '../lib/auth'
@@ -67,6 +67,8 @@ export default function SantaPage() {
   }, [id]) // eslint-disable-line react-hooks/exhaustive-deps
   useOnResume(load)
 
+  // sans réseau : lecture seule (participants et idées de cadeau tels que gardés sur le téléphone)
+  const ro = !online
   const drawn = !!santa?.drawn_at
   const organizer = !!santa && (santa.owner_id === me || role === 'super_admin')
   const mine = players.find((p) => p.user_id === me)
@@ -122,8 +124,9 @@ export default function SantaPage() {
 
   return (
     <Screen header={<><BackButton to={backTo} /><h1>Père Noël secret</h1><HeaderMenu convId={santa?.conversation_id ?? undefined} /></>}>
-      {missing ? <p className="empty">Ce Père Noël secret n'existe plus ou tu n'y as plus accès.</p> : !online ? <OfflineLocked /> : santa && <>
-        <button className="card event-head" onClick={startEdit}>
+      {missing ? <p className="empty">Ce Père Noël secret n'existe plus ou tu n'y as plus accès.</p> : !online && !santa ? <OfflineLocked /> : santa && <>
+        {ro && <OfflineBanner />}
+        <button className="card event-head" onClick={ro ? undefined : startEdit}>
           <span className="event-head-icon"><IconGift size={22} /></span>
           <span>
             <b>{santa.title}</b>
@@ -135,7 +138,7 @@ export default function SantaPage() {
 
         {drawn && (mine ? (
           <button className={`card santa-target${reveal ? ' on' : ''}`} onClick={() => setReveal(!reveal)}>
-            {target === undefined ? <span className="muted">…</span> : !target ? <span className="muted">Pas de cible pour toi : tu as rejoint après le tirage.</span>
+            {target === undefined ? <span className="muted">{ro ? 'Hors ligne : ta cible ne s’affiche qu’avec du réseau (elle n’est jamais gardée sur le téléphone).' : '…'}</span> : !target ? <span className="muted">Pas de cible pour toi : tu as rejoint après le tirage.</span>
               : reveal ? <>
                 <small>Tu offres un cadeau à</small>
                 <Avatar name={receiver?.display_name ?? '?'} url={receiver?.avatar_url} size={64} />
@@ -150,12 +153,12 @@ export default function SantaPage() {
           </button>
         ) : <p className="muted small help">Tu ne participes pas à ce tirage.</p>)}
 
-        {mine && <button className="card santa-mywish" onClick={() => { setWish(mine.wish ?? ''); setWishOpen(true) }}>
+        {mine && <button className="card santa-mywish" onClick={() => { if (ro) return; setWish(mine.wish ?? ''); setWishOpen(true) }}>
           <b>Mes idées de cadeau</b>
           <span className={mine.wish ? '' : 'muted'}>{mine.wish ?? 'Aide ton Père Noël secret : écris ce qui te ferait plaisir.'}</span>
         </button>}
 
-        {!drawn && !mine && <button className="btn primary wide" disabled={busy} onClick={() => join(me)}>🎅 Je participe</button>}
+        {!drawn && !mine && !ro && <button className="btn primary wide" disabled={busy} onClick={() => join(me)}>🎅 Je participe</button>}
 
         <div className="section-title">Participants ({players.length})</div>
         <div className="list-card">
@@ -164,13 +167,13 @@ export default function SantaPage() {
             return <div key={p.user_id} className="settings-row event-person">
               <Avatar name={prof?.display_name ?? '?'} url={prof?.avatar_url} size={32} />
               <span className="santa-who">{nameOf(p.user_id)}{p.wish && <small className="muted">💡 {p.wish}</small>}</span>
-              {!drawn && (organizer || p.user_id === me) && <button className="icon-btn" disabled={busy} onClick={() => leave(p.user_id)}
+              {!drawn && !ro && (organizer || p.user_id === me) && <button className="icon-btn" disabled={busy} onClick={() => leave(p.user_id)}
                 aria-label={p.user_id === me ? 'Je ne participe plus' : 'Retirer'}><IconClose /></button>}
             </div>
           })}
         </div>
 
-        {!drawn && organizer && outside.length > 0 && <>
+        {!drawn && !ro && organizer && outside.length > 0 && <>
           <div className="section-title">Ne participent pas</div>
           <div className="list-card">
             {outside.map((p) => <div key={p.id} className="settings-row event-person">
@@ -181,7 +184,7 @@ export default function SantaPage() {
           </div>
         </>}
 
-        {organizer && (!drawn
+        {organizer && !ro && (!drawn
           ? <>
             <button className="btn primary wide santa-draw" disabled={busy || players.length < 3} onClick={draw}>🎲 Lancer le tirage</button>
             {players.length < 3 && <p className="muted small help">Il faut au moins 3 participants.</p>}
@@ -190,7 +193,7 @@ export default function SantaPage() {
         {!organizer && !drawn && <p className="muted small help">L'organisateur lancera le tirage quand tout le monde sera là.</p>}
 
         {santa.conversation_id && <button className="btn wide" onClick={() => nav(`/c/${santa.conversation_id}`)}>Voir dans la conversation</button>}
-        <button className="settings-row danger note-delete" onClick={destroy}><IconTrash /><span>Supprimer le Père Noël secret</span></button>
+        {!ro && <button className="settings-row danger note-delete" onClick={destroy}><IconTrash /><span>Supprimer le Père Noël secret</span></button>}
       </>}
 
       <Sheet open={wishOpen} onClose={() => setWishOpen(false)} title="Mes idées de cadeau" form autoFocus>
