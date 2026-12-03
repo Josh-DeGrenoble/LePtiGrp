@@ -3,7 +3,7 @@ import { Link, useLocation, useMatch, useNavigate, useSearchParams } from 'react
 import { Screen } from '../components/Layout'
 import { BackButton, goBack } from '../components/BackButton'
 import { HeaderMenu } from '../components/HeaderMenu'
-import { IconBack, IconPlus, IconUser, IconUsers, IconUserPlus, IconCalendar } from '../components/Icons'
+import { IconBack, IconPlus, IconUser, IconUsers, IconUserPlus, IconCalendar, IconClip } from '../components/Icons'
 import { Sheet } from '../components/Sheet'
 import { ShareChooser } from '../components/ShareChooser'
 import { EventForm, type EventFields } from '../components/EventForm'
@@ -17,7 +17,7 @@ import { cachedConversations, fetchConversations } from '../lib/myConversations'
 import { createTool, nextOccurrence, occurrenceEnd, occurrenceStart, occursOn, spanOf, type Share } from '../lib/tools'
 import { EmptyState } from '../components/EmptyState'
 
-type Row = CalEvent & { event_replies: { user_id: string; going: boolean }[] }
+type Row = CalEvent & { event_replies: { user_id: string; going: boolean }[]; event_files?: { id: string }[] }
 const DOW = ['L', 'M', 'M', 'J', 'V', 'S', 'D']
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const untilLabel = (d: string) => `→ ${new Date(`${d}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })}`
@@ -62,10 +62,12 @@ export default function CalendarPage() {
 
   const load = async () => {
     await flushWrites()
-    supabase.from('events').select('*, event_replies(user_id, going)').order('day').order('at_time', { nullsFirst: true })
+    const query = (files: boolean) => supabase.from('events').select(`*, event_replies(user_id, going)${files ? ', event_files(id)' : ''}`).order('day').order('at_time', { nullsFirst: true })
+    // pièces jointes (event_files.sql) : seulement celles que je peux voir (RLS) ; table absente → liste sans trombone
+    query(true).then(async (res) => (res.error ? query(false) : res))
       .then(({ data }) => {
         if (!data) return
-        const rows = (data as Row[]).sort((x, y) => x.day.localeCompare(y.day) || (x.at_time ?? '').localeCompare(y.at_time ?? ''))
+        const rows = (data as unknown as Row[]).sort((x, y) => x.day.localeCompare(y.day) || (x.at_time ?? '').localeCompare(y.at_time ?? ''))
         setEvents(rows); writeCache('calendar', rows)
       })
     fetchConversations().then((d) => { if (d) setConvs(d) })
@@ -168,7 +170,7 @@ export default function CalendarPage() {
                   <span className="event-date"><b>{d.getDate()}</b><small>{d.toLocaleDateString('fr-FR', { weekday: 'short' })}</small></span>
                   <span className="event-main">
                     <span className="note-name">{e.title}</span>
-                    <small className="muted"><Scope e={e} />{[e.repeat ? '🔁' : '', spanOf(e) ? untilLabel(occurrenceEnd(e, on)) : '', hour(e.at_time), e.place].filter(Boolean).join(' · ')}{yes ? ` · ${yes} ✓` : ''}</small>
+                    <small className="muted"><Scope e={e} />{e.event_files?.length ? <span className="event-clip" aria-label="Fichier joint"><IconClip /></span> : null}{[e.repeat ? '🔁' : '', spanOf(e) ? untilLabel(occurrenceEnd(e, on)) : '', hour(e.at_time), e.place].filter(Boolean).join(' · ')}{yes ? ` · ${yes} ✓` : ''}</small>
                   </span>
                   {e.participants.length > 1 || e.conversation_id
                     ? <span className={`event-me ${mine ? (mine.going ? 'yes' : 'no') : 'wait'}`}>{mine ? (mine.going ? '✓' : '✗') : '?'}</span>
