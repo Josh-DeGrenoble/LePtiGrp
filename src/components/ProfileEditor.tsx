@@ -17,7 +17,7 @@ export function ProfileEditor({ open, onClose }: { open: boolean; onClose: () =>
   }
 
   return (
-    <Sheet open={open} onClose={onClose} title="Mon profil">
+    <Sheet open={open} onClose={onClose} title="Mon profil" tall>
       <AvatarChooser name={profile.display_name} value={profile.avatar_url} onChange={(url) => save({ avatar_url: url })}>
         <LimitedInput defaultValue={profile.display_name} max={30} placeholder="Ton nom"
           onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== profile.display_name) save({ display_name: v }) }} />

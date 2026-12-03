@@ -239,7 +239,7 @@ export default function GroupSettings() {
         ))}
       </Sheet>
 
-      <Sheet open={editPhoto} onClose={() => setEditPhoto(false)} title="Photo du groupe">
+      <Sheet open={editPhoto} onClose={() => setEditPhoto(false)} title="Logo du groupe" tall>
         <AvatarChooser name={c.title} value={conv.avatar_url} group onChange={async (url) => { await updateInfo({ avatar_url: url }); setEditPhoto(false) }} />
       </Sheet>
 

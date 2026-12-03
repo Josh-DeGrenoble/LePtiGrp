@@ -1,18 +1,25 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { errMsg } from '../lib/supabase'
 import { useMe } from '../lib/auth'
-import { PRESET_AVATARS, uploadAvatar } from '../lib/avatars'
+import { AVATAR_BGS, DEFAULT_BG, LOGO_CATEGORIES, emojiAvatar, parseEmojiAvatar, uploadAvatar } from '../lib/avatars'
 import { Avatar } from './Avatar'
 import { ImageCropper } from './ImageCropper'
+import { IconCheck } from './Icons'
 import { notify } from './Dialog'
 
-/** Choix d'une image : photo de la galerie (recadrée) ou avatar prédéfini. Sert au profil et aux groupes. */
+/**
+ * Choix d'une image : photo de la galerie (recadrée), initiales, ou logo = 1. couleur de fond puis 2. logo par catégorie.
+ * Toucher un logo l'enregistre avec le fond choisi. Sert au profil et aux groupes.
+ */
 export function AvatarChooser({ name, value, group, onChange, children }: {
   name: string; value: string | null; group?: boolean; onChange: (url: string | null) => void | Promise<void>; children?: ReactNode
 }) {
   const me = useMe()
+  const current = parseEmojiAvatar(value)
   const [file, setFile] = useState<File | null>(null)
   const [busy, setBusy] = useState(false)
+  const [bg, setBg] = useState(current?.bg ?? DEFAULT_BG)
+  const [cat, setCat] = useState(() => LOGO_CATEGORIES.find((c) => current && c.emojis.includes(current.emoji))?.key ?? LOGO_CATEGORIES[0].key)
   const input = useRef<HTMLInputElement>(null)
 
   const upload = async (blob: Blob) => {
@@ -24,23 +31,46 @@ export function AvatarChooser({ name, value, group, onChange, children }: {
 
   if (file) return busy ? <p className="center muted">Envoi…</p> : <ImageCropper file={file} onCancel={() => setFile(null)} onDone={upload} />
 
+  // logo actuel avec la nouvelle couleur : aperçu + bouton pour appliquer
+  const recolor = current && current.bg.toLowerCase() !== bg.toLowerCase() ? emojiAvatar(current.emoji, bg) : null
+  const emojis = LOGO_CATEGORIES.find((c) => c.key === cat)?.emojis ?? []
+
   return <>
     <div className="profile-head">
-      <Avatar name={name} url={value} size={88} group={group} />
-      <button className="btn" onClick={() => input.current?.click()}>Choisir une photo</button>
+      <Avatar name={name} url={recolor ?? value} size={88} group={group} />
+      <div className="avatar-actions">
+        {recolor
+          ? <button className="btn primary" onClick={() => onChange(recolor)}>Appliquer ce fond</button>
+          : <button className="btn" onClick={() => input.current?.click()}>Choisir une photo</button>}
+        {value && !recolor && <button className="btn" onClick={() => onChange(null)}>Initiales</button>}
+      </div>
       <input ref={input} type="file" accept="image/*" hidden onChange={(e) => { setFile(e.target.files?.[0] ?? null); e.target.value = '' }} />
     </div>
     {children}
-    <div className="sheet-section">Ou choisis un avatar</div>
-    <div className="preset-grid">
-      {PRESET_AVATARS.map((a) => (
-        <button key={a} className={`preset${value === a ? ' on' : ''}`} onClick={() => onChange(a)}>
-          <Avatar name="" url={a} size={52} />
-        </button>
+
+    <div className="sheet-section">1. Couleur du fond</div>
+    <div className="accent-chips logo-bgs">
+      {AVATAR_BGS.map((c) => (
+        <button key={c} className={`accent-dot${bg === c ? ' on' : ''}`} style={{ background: c }} aria-label={`Fond ${c}`} aria-pressed={bg === c}
+          onClick={() => setBg(c)}>{bg === c && <IconCheck size={18} />}</button>
       ))}
-      <button className={`preset${!value ? ' on' : ''}`} onClick={() => onChange(null)} aria-label="Initiales">
-        <Avatar name={name} size={52} group={group} />
-      </button>
+    </div>
+
+    <div className="sheet-section">2. Logo</div>
+    <div className="logo-cats">
+      {LOGO_CATEGORIES.map((c) => (
+        <button key={c.key} className={`chip quick${cat === c.key ? ' on' : ''}`} onClick={() => setCat(c.key)}>{c.label}</button>
+      ))}
+    </div>
+    <div className="preset-grid logo-grid">
+      {emojis.map((e) => {
+        const url = emojiAvatar(e, bg)
+        return (
+          <button key={e} className={`preset${group ? ' sq' : ''}${value === url ? ' on' : ''}`} onClick={() => onChange(url)} aria-label={e}>
+            <Avatar name="" url={url} size={48} group={group} />
+          </button>
+        )
+      })}
     </div>
   </>
 }
