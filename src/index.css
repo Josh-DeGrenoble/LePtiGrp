@@ -1089,3 +1089,14 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
 .suggestions { margin-bottom: 8px; }
 .suggestions .friend-main { padding-left: 4px; }
 .suggestions .btn.small { padding: 7px 12px; font-size: 14px; min-height: 0; width: auto; display: inline-flex; align-items: center; gap: 6px; margin-right: 4px; }
+
+/* Logo (avatar) : fond puis logo par catégorie */
+.avatar-actions { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.logo-bgs { padding: 8px 14px; }
+.logo-bgs .accent-dot:nth-child(-n+14) { color: #0009; }
+.logo-cats { display: flex; gap: 6px; overflow-x: auto; padding: 2px 2px 6px; scrollbar-width: none; }
+.logo-cats::-webkit-scrollbar { display: none; }
+.logo-cats .chip { flex: none; white-space: nowrap; }
+.logo-grid { grid-template-columns: repeat(auto-fill, minmax(54px, 1fr)); gap: 4px; }
+.logo-grid .preset { padding: 2px; }
+.preset.sq { border-radius: 30%; }
