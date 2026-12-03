@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Sheet, SheetButton, Toggle } from './Sheet'
 import { notify, ask } from './Dialog'
-import { IconClose, IconDownload, IconLock, IconMore, IconPlus } from './Icons'
+import { IconCamera, IconClose, IconDownload, IconImage, IconInbox, IconLock, IconMore, IconPlus } from './Icons'
 import { useBackClose } from '../lib/backClose'
 import { supabase, errMsg, type Profile } from '../lib/supabase'
 import { readCache, writeCache, useOnline } from '../lib/network'
@@ -26,7 +26,12 @@ export function EventFiles({ eventId, me, people, shared, offline }: { eventId: 
   const [busy, setBusy] = useState(false)
   const [menu, setMenu] = useState<EventFile | null>(null)
   const [view, setView] = useState<{ f: EventFile; url: string } | null>(null)
-  const input = useRef<HTMLInputElement>(null)
+  const [source, setSource] = useState(false)
+  // 3 sélecteurs : appareil photo, galerie, documents du téléphone (sans accept : Android ouvre « Fichiers »)
+  const camera = useRef<HTMLInputElement>(null)
+  const gallery = useRef<HTMLInputElement>(null)
+  const docs = useRef<HTMLInputElement>(null)
+  const from = (r: React.RefObject<HTMLInputElement | null>) => { setSource(false); r.current?.click() }
 
   const load = () => supabase.from('event_files').select('*').eq('event_id', eventId).order('created_at').then(({ data, error }) => {
     if (error || !data) return
@@ -46,7 +51,7 @@ export function EventFiles({ eventId, me, people, shared, offline }: { eventId: 
   useEffect(() => () => { if (view) URL.revokeObjectURL(view.url) }, [view])
 
   const choose = (file: File | undefined) => {
-    if (input.current) input.current.value = ''
+    for (const r of [camera, gallery, docs]) if (r.current) r.current.value = ''
     if (!file) return
     if (file.size > MAX_SIZE) return notify('Fichier trop gros : 10 Mo maximum.')
     setVisible(false); setPick(file)
@@ -106,10 +111,18 @@ export function EventFiles({ eventId, me, people, shared, offline }: { eventId: 
       ))}
     </div>}
     {!offline && <>
-      {/* pas d'attribut accept : avec une liste d'images, Android ouvre la galerie au lieu de « Fichiers ». Le type est vérifié après le choix (detectType). */}
-      <input ref={input} type="file" hidden onChange={(e) => choose(e.target.files?.[0])} />
-      <button className="btn wide add-file" disabled={!online} onClick={() => input.current?.click()}><IconPlus size={18} /> Ajouter un fichier (billet, PDF…)</button>
+      <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => choose(e.target.files?.[0])} />
+      <input ref={gallery} type="file" accept="image/*" hidden onChange={(e) => choose(e.target.files?.[0])} />
+      {/* pas d'attribut accept : Android ouvre le sélecteur complet (Fichiers, Téléchargements, Drive). Le type est vérifié après le choix (detectType). */}
+      <input ref={docs} type="file" hidden onChange={(e) => choose(e.target.files?.[0])} />
+      <button className="btn wide add-file" disabled={!online} onClick={() => setSource(true)}><IconPlus size={18} /> Ajouter un fichier (billet, PDF…)</button>
     </>}
+
+    <Sheet open={source} onClose={() => setSource(false)} title="Ajouter un fichier">
+      <SheetButton icon={<IconCamera />} onClick={() => from(camera)}>Appareil photo</SheetButton>
+      <SheetButton icon={<IconImage />} onClick={() => from(gallery)}>Galerie</SheetButton>
+      <SheetButton icon={<IconInbox />} onClick={() => from(docs)}>Mes documents</SheetButton>
+    </Sheet>
 
     <Sheet open={!!pick} onClose={() => !busy && setPick(null)} title="Ajouter un fichier">
       {pick && <p className="event-file-pick">{iconOf(pick.type)} <b>{cleanName(pick.name)}</b> <span className="muted">· {fileSize(pick.size)}</span></p>}
