@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { errMsg } from '../lib/supabase'
 import { useMe } from '../lib/auth'
 import { AVATAR_BGS, DEFAULT_BG, LOGO_CATEGORIES, emojiAvatar, parseEmojiAvatar, uploadAvatar } from '../lib/avatars'
@@ -21,6 +21,9 @@ export function AvatarChooser({ name, value, group, onChange, children }: {
   const [bg, setBg] = useState(current?.bg ?? DEFAULT_BG)
   const [cat, setCat] = useState(() => LOGO_CATEGORIES.find((c) => current && c.emojis.includes(current.emoji))?.key ?? LOGO_CATEGORIES[0].key)
   const input = useRef<HTMLInputElement>(null)
+  const cats = useRef<HTMLDivElement>(null)
+  // catégorie du logo actuel visible dans la rangée de puces
+  useEffect(() => { cats.current?.querySelector('.on')?.scrollIntoView({ inline: 'center', block: 'nearest' }) }, [])
 
   const upload = async (blob: Blob) => {
     setBusy(true)
@@ -57,7 +60,7 @@ export function AvatarChooser({ name, value, group, onChange, children }: {
     </div>
 
     <div className="sheet-section">2. Logo</div>
-    <div className="logo-cats">
+    <div className="logo-cats" ref={cats}>
       {LOGO_CATEGORIES.map((c) => (
         <button key={c.key} className={`chip quick${cat === c.key ? ' on' : ''}`} onClick={() => setCat(c.key)}>{c.label}</button>
       ))}

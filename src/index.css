@@ -1100,3 +1100,7 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
 .logo-grid { grid-template-columns: repeat(auto-fill, minmax(54px, 1fr)); gap: 4px; }
 .logo-grid .preset { padding: 2px; }
 .preset.sq { border-radius: 30%; }
+.card.form.new-group-head { display: flex; flex-direction: row; align-items: center; gap: 12px; }
+.new-group-head > :last-child { flex: 1; min-width: 0; }
+.new-group-logo { display: flex; flex-direction: column; align-items: center; gap: 2px; flex: none; }
+.new-group-edit { font-size: 11px; font-weight: 600; color: var(--primary); }
