@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
 // Service worker : appli disponible hors-ligne + réception des notifications push
+import { logoPng, seasonOf } from './lib/season'
 import { precacheAndRoute, cleanupOutdatedCaches, createHandlerBoundToURL } from 'workbox-precaching'
 import { NavigationRoute, registerRoute } from 'workbox-routing'
 import { clientsClaim } from 'workbox-core'
@@ -87,7 +88,7 @@ self.addEventListener('push', (event) => {
     const n = (prev?.n ?? 0) + 1
     await self.registration.showNotification(n > 1 ? `${data.title} · ${n} messages` : data.title, {
       body: lines.join('\n'), tag: data.tag, renotify: !!data.tag, data: { url: data.url, lines, n },
-      icon: '/icon-v3-192.png', badge: '/badge-v1.png',
+      icon: logoPng(seasonOf()), badge: '/badge-v1.png',
     } as NotificationOptions)
   })())
 })

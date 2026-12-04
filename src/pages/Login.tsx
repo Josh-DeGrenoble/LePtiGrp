@@ -1,3 +1,4 @@
+import { AppLogo } from '../components/AppLogo'
 import { LimitedInput } from '../components/LimitedInput'
 import { useRef, useState } from 'react'
 import { errMsg, supabase } from '../lib/supabase'
@@ -75,7 +76,7 @@ export default function Login() {
 
   return (
     <div className="login">
-      <h1 className="logo">LePtiGrp</h1>
+      <h1 className="logo"><AppLogo size={72} className="logo-img" />LePtiGrp</h1>
       {confirm && mode === 'login' && <div className="confirm-banner">
         <b>📧 Plus qu'une étape !</b>
         <p>Valide ton email via le lien reçu à <b>{email}</b> (pense aux spams), puis connecte-toi ici.</p>

@@ -1,3 +1,4 @@
+import { Splash } from '../components/AppLogo'
 import { useRef, useState } from 'react'
 import { restore, newKeys, unlock, createKeys, forgotKeys, parsePhrase, initE2EE, type E2EEState } from '../lib/e2ee'
 import { supabase, errMsg } from '../lib/supabase'
@@ -7,7 +8,7 @@ import { PasswordInput } from '../components/PasswordInput'
 
 /** Écran affiché tant que les clés de chiffrement ne sont pas prêtes sur cet appareil (cas rares) */
 export default function E2EESetup({ state, uid, email, hasPassword }: { state: E2EEState; uid: string; email: string; hasPassword: boolean }) {
-  if (state === 'loading') return <div className="splash">LePtiGrp</div>
+  if (state === 'loading') return <Splash />
   if (state === 'offline') return (
     <div className="login e2ee">
       <h1>🔒 Connexion nécessaire</h1>

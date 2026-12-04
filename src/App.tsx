@@ -1,3 +1,4 @@
+import { Splash } from './components/AppLogo'
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { AuthProvider, useAuth } from './lib/auth'
 import { isConfigured } from './lib/supabase'
@@ -95,7 +96,7 @@ function Routed() {
   // lien de confirmation du mail : page simple, sans l'appli
   if (pathname === '/confirmed') return <Suspense fallback={null}><Confirmed /></Suspense>
   if (pathname === '/confidentialite') return <Suspense fallback={null}><Privacy /></Suspense>
-  if (loading) return <div className="splash">LePtiGrp</div>
+  if (loading) return <Splash />
   if (!session) return <Login />
   // lien « mot de passe oublié » : nouveau mot de passe d'abord (avant le déverrouillage des clés)
   if (recovery) return <ResetPassword uid={session.user.id} />

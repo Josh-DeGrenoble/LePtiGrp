@@ -1,10 +1,11 @@
+import { AppLogo } from '../components/AppLogo'
 /** Règles de confidentialité : page publique (/confidentialite), lisible sans compte (exigée par Google pour la connexion) */
 const CONTACT = import.meta.env.VITE_CONTACT_EMAIL as string | undefined
 
 export default function Privacy() {
   return (
     <div className="legal">
-      <a href="/" className="legal-logo"><img src="/icon-v3-192.png" alt="" width={48} height={48} /> LePtiGrp</a>
+      <a href="/" className="legal-logo"><AppLogo size={48} /> LePtiGrp</a>
       <h1>Règles de confidentialité</h1>
       <p className="muted small">Dernière mise à jour : 26 novembre 2026</p>
 
