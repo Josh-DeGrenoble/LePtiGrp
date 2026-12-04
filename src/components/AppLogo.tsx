@@ -6,9 +6,8 @@ export function AppLogo({ size = 28, className }: { size?: number; className?: s
   const [s, setS] = useState(currentSeason)
   useEffect(() => {
     const up = () => setS(currentSeason())
-    window.addEventListener('season-logo', up)
     document.addEventListener('visibilitychange', up)  // passage à minuit appli ouverte
-    return () => { window.removeEventListener('season-logo', up); document.removeEventListener('visibilitychange', up) }
+    return () => { document.removeEventListener('visibilitychange', up) }
   }, [])
   return <img src={logoUrl(s)} alt="" width={size} height={size} className={className} draggable={false} />
 }

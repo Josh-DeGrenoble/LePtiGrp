@@ -1,4 +1,3 @@
-import { AppLogo } from '../components/AppLogo'
 import { useConvSizes, isCrowd } from '../lib/convSizes'
 import { HeaderMenu } from '../components/HeaderMenu'
 import { ask, notify } from '../components/Dialog'
@@ -84,7 +83,7 @@ export default function Conversations() {
   return (
     <Screen header={<>
       <Link to="/friends" className="icon-btn" aria-label="Amis"><IconUser /></Link>
-      <h1 className="brand"><AppLogo size={26} className="brand-logo" />LePtiGrp</h1>
+      <h1 className="brand">LePtiGrp</h1>
       <HeaderMenu />
       <Link to="/settings" className="icon-btn" aria-label="Paramètres"><IconGear /></Link>
     </>}>
