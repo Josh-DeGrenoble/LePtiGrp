@@ -87,7 +87,7 @@ const clip = (id: string, p: Pt) => `<clipPath id="${id}"><circle cx="${p.x}" cy
 
 /** Chapeau de fête posé sur un rond */
 const partyHat = (p: Pt, c1: string, c2: string, a = 0) => {
-  const top = p.y - p.r, h = 19, w = 10
+  const top = p.y - p.r + 2, h = 20, w = 9
   return `<g transform="rotate(${a} ${p.x} ${top + 2})"><path d="M${p.x} ${top - h} L${p.x + w} ${top + 3} L${p.x - w} ${top + 3} Z" fill="${c1}"/>`
     + `<path d="M${p.x - 5.2} ${top - 8} L${p.x + 5.2} ${top - 8} L${p.x + 6.9} ${top - 4} L${p.x - 6.9} ${top - 4} Z" fill="${c2}"/>`
     + `<circle cx="${p.x}" cy="${top - h}" r="3.4" fill="${c2}"/></g>`
@@ -106,17 +106,23 @@ function discoBall(p: Pt) {
     + `<circle cx="${p.x - 7}" cy="${p.y - 8}" r="5" fill="${W}" opacity=".55"/>`
 }
 
-/** Cadeau : ruban en croix + nœud sur un rond */
-const gift = (id: string, p: Pt, ribbon: string) => `<g clip-path="url(#${id})">${circle(p)}`
-  + `<rect x="${p.x - 2.6}" y="${p.y - p.r}" width="5.2" height="${2 * p.r}" fill="${ribbon}"/><rect x="${p.x - p.r}" y="${p.y - 2.6}" width="${2 * p.r}" height="5.2" fill="${ribbon}"/></g>`
-  + `<path d="M${p.x} ${p.y - p.r + 1} C${p.x - 4} ${p.y - p.r - 9} ${p.x - 12} ${p.y - p.r - 4} ${p.x} ${p.y - p.r + 1} Z" fill="${ribbon}"/>`
-  + `<path d="M${p.x} ${p.y - p.r + 1} C${p.x + 4} ${p.y - p.r - 9} ${p.x + 12} ${p.y - p.r - 4} ${p.x} ${p.y - p.r + 1} Z" fill="${ribbon}"/>`
-  + `<circle cx="${p.x}" cy="${p.y - p.r + 1}" r="2.2" fill="${ribbon}"/>`
+/** Cadeau : boîte avec couvercle, ruban et nœud, à la place d'un rond */
+const gift = (p: Pt, box: string, lid: string, ribbon: string) => {
+  const w = 27, h = 21, x = p.x - w / 2, y = p.y - 6, lw = 31, lh = 8, ly = y - lh + 1
+  return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="${box}"/>`
+    + `<rect x="${p.x - 3}" y="${y}" width="6" height="${h}" fill="${ribbon}"/>`
+    + `<rect x="${p.x - lw / 2}" y="${ly}" width="${lw}" height="${lh}" rx="2.5" fill="${lid}"/>`
+    + `<rect x="${p.x - 3}" y="${ly}" width="6" height="${lh}" fill="${ribbon}"/>`
+    + `<rect x="${x}" y="${y + 1}" width="${w}" height="2" fill="#000" opacity=".12"/>`
+    + `<ellipse cx="${p.x - 6.5}" cy="${ly - 4.5}" rx="7" ry="4.2" transform="rotate(-25 ${p.x - 6.5} ${ly - 4.5})" fill="none" stroke="${ribbon}" stroke-width="3.2"/>`
+    + `<ellipse cx="${p.x + 6.5}" cy="${ly - 4.5}" rx="7" ry="4.2" transform="rotate(25 ${p.x + 6.5} ${ly - 4.5})" fill="none" stroke="${ribbon}" stroke-width="3.2"/>`
+    + `<circle cx="${p.x}" cy="${ly - 1.5}" r="3.2" fill="${ribbon}"/>`
+}
 
 /** Œuf de Pâques à la place d'un rond */
 const egg = (p: Pt, k = 1) => {
-  const rx = p.r * .86 * k, ry = p.r * 1.08 * k, cy = p.y + 1
-  return { rx, ry, cy, path: `M${p.x} ${cy - ry} C${p.x + rx * 1.05} ${cy - ry} ${p.x + rx * 1.12} ${cy + ry} ${p.x} ${cy + ry} C${p.x - rx * 1.12} ${cy + ry} ${p.x - rx * 1.05} ${cy - ry} ${p.x} ${cy - ry} Z` }
+  const rx = p.r * .92 * k, ry = p.r * 1.12 * k, cy = p.y + 1
+  return { rx, ry, cy, path: `M${p.x} ${cy - ry} C${p.x + rx * .62} ${cy - ry} ${p.x + rx} ${cy - ry * .3} ${p.x + rx} ${cy + ry * .22} C${p.x + rx} ${cy + ry * .74} ${p.x + rx * .56} ${cy + ry} ${p.x} ${cy + ry} C${p.x - rx * .56} ${cy + ry} ${p.x - rx} ${cy + ry * .74} ${p.x - rx} ${cy + ry * .22} C${p.x - rx} ${cy - ry * .3} ${p.x - rx * .62} ${cy - ry} ${p.x} ${cy - ry} Z` }
 }
 const zigzag = (x0: number, x1: number, y: number, h: number) => {
   let d = `M${x0} ${y}`; for (let x = x0, up = true; x < x1; x += 4, up = !up) d += ` L${x + 4} ${up ? y - h : y}`
@@ -125,12 +131,12 @@ const zigzag = (x0: number, x1: number, y: number, h: number) => {
 
 export const SEASON_SVG: Record<Season, string> = {
   // Bonnet de Père Noël sur le rond du milieu, cadeaux sur les côtés, flocons
-  noel: bg() + `<defs>${clip('gl', L)}${clip('gr', R)}</defs>`
+  noel: bg()
     + dots([[20, 30, 2.2], [34, 16, 1.6], [106, 44, 1.8], [22, 108, 1.6], [110, 106, 2], [65, 112, 1.6], [46, 40, 1.3]], W, .55)
     + circle(C)
     + `<path d="M45 35 C47 20 58 9 74 9 C86 9 94 15 98 24 L91 29 C88 23 83 20 78 21 C82 25 84 30 85 35 Z" fill="#e23b3b"/>`
     + `<circle cx="96" cy="27" r="6" fill="${W}"/><rect x="41" y="30" width="48" height="10" rx="5" fill="${W}" stroke="#dbe4ee" stroke-width="1.2"/>`
-    + gift('gl', L, '#e23b3b') + gift('gr', R, '#22a06b'),
+    + gift(L, '#e23b3b', '#f04b4b', '#f5c542') + gift(R, '#1f9b62', '#26b673', '#f5c542'),
 
   // Boule à facettes au milieu, chapeaux de fête sur les côtés, confettis
   nouvelan: bg() + `<defs>${clip('ball', C)}</defs>`
@@ -138,18 +144,16 @@ export const SEASON_SVG: Record<Season, string> = {
       [92, 110, -35, '#60a5fa'], [30, 108, 15, '#f5b82e'], [46, 18, 60, '#34d399']])
     + dots([[34, 34, 1.6], [96, 36, 1.6], [20, 96, 1.5], [110, 96, 1.6], [80, 104, 1.4]], '#ffe08a')
     + star(90, 26, 5, '#ffe08a') + star(40, 26, 3.6, W) + star(108, 64, 3.4, W)
-    + discoBall(C) + circle(L) + circle(R) + partyHat(L, '#f5b82e', '#e23b3b', -12) + partyHat(R, '#60a5fa', '#f472b6', 12),
+    + discoBall(C) + circle(L) + circle(R) + partyHat(L, '#f5b82e', '#e23b3b', -10) + partyHat(R, '#60a5fa', '#f472b6', 10),
 
-  // Cœur au milieu traversé par la flèche de Cupidon, petits cœurs
+  // Cœur au milieu, petits cœurs autour
   valentin: bg()
-    + `<path d="M22 66 L108 22" stroke="#f5c26b" stroke-width="2.6" stroke-linecap="round"/>`
-    + `<path d="M108 22 L97.5 23.2 L103.3 31.4 Z" fill="#f5c26b"/>`
-    + `<path d="M22 66 L19 58 M22 66 L14 67 M26.5 63.7 L23.5 55.7 M26.5 63.7 L18.5 64.7" stroke="#fda4af" stroke-width="2.4" stroke-linecap="round"/>`
     + `<path d="M65 70 C57 63 42 54 42 41 C42 32 49 26 56 26 C60 26 63 28 65 31 C67 28 70 26 74 26 C81 26 88 32 88 41 C88 54 73 63 65 70 Z" fill="#fb4d6d"/>`
     + `<path d="M50 36 C51 32 54 30 57 30" stroke="${W}" stroke-width="2.4" stroke-linecap="round" fill="none" opacity=".6"/>`
     + circle(L) + circle(R)
-    + [[20, 98, .55], [108, 98, .6], [65, 108, .45], [26, 26, .4]].map(([x, y, k]) =>
-      `<path transform="translate(${x} ${y}) scale(${k})" d="M0 12 C-4 8 -11 4 -11 -2 C-11 -6 -8 -9 -5 -9 C-3 -9 -1 -8 0 -6 C1 -8 3 -9 5 -9 C8 -9 11 -6 11 -2 C11 4 4 8 0 12 Z" fill="#fb7185"/>`).join(''),
+    + [[24, 28, .55, -15], [104, 24, .62, 12], [16, 54, .38, -8], [112, 52, .42, 10], [40, 14, .32, 0], [90, 12, .35, 8],
+      [20, 98, .5, -10], [110, 98, .55, 12], [65, 108, .45, 0], [46, 112, .3, -6], [84, 112, .32, 6]].map(([x, y, k, a]) =>
+      `<path transform="translate(${x} ${y}) rotate(${a}) scale(${k})" d="M0 12 C-4 8 -11 4 -11 -2 C-11 -6 -8 -9 -5 -9 C-3 -9 -1 -8 0 -6 C1 -8 3 -9 5 -9 C8 -9 11 -6 11 -2 C11 4 4 8 0 12 Z" fill="${k > .45 ? '#fb7185' : '#fda4af'}"/>`).join(''),
 
   // Le rond du milieu devient un poisson rond, les deux autres font des bulles
   avril: bg()
@@ -167,7 +171,7 @@ export const SEASON_SVG: Record<Season, string> = {
 
   // 3 œufs de Pâques, celui du milieu avec un beau ruban
   paques: bg() + (() => {
-    const l = egg(L, 1.1), r = egg(R, 1.1), c = egg(C, 1.04)
+    const l = egg(L, .98), r = egg(R, .98), c = egg(C, .96)
     return `<defs><clipPath id="el"><path d="${l.path}"/></clipPath><clipPath id="er"><path d="${r.path}"/></clipPath><clipPath id="ec"><path d="${c.path}"/></clipPath></defs>`
       + dots([[20, 30, 1.6], [110, 34, 1.8], [22, 108, 1.5], [108, 108, 1.6]], W, .5)
       + `<path d="${l.path}" fill="#f9a8d4"/><g clip-path="url(#el)">`
@@ -186,24 +190,24 @@ export const SEASON_SVG: Record<Season, string> = {
       + `<circle cx="${C.x}" cy="${C.y + 8.5}" r="3.4" fill="#a78bfa"/>`
   })(),
 
-  // Citrouille au milieu, fantôme à gauche, demi-lune à droite (le reste du rond se devine)
-  halloween: bg('#26183d') + `<defs>${clip('moon', R)}</defs>`
-    + dots([[22, 24, 1.4], [36, 14, 1.1], [104, 20, 1.3], [112, 46, 1.1], [18, 104, 1.2], [110, 108, 1.2]], W, .6)
-    // citrouille
-    + `<path d="M65 30 Q63 24 68 20" stroke="#4d7c0f" stroke-width="3.4" stroke-linecap="round" fill="none"/>`
-    + `<ellipse cx="65" cy="49" rx="21.5" ry="19.5" fill="#f97316"/>`
-    + `<ellipse cx="65" cy="49" rx="9" ry="19.5" fill="none" stroke="#ea580c" stroke-width="1.8"/>`
-    + `<ellipse cx="65" cy="49" rx="16" ry="19.5" fill="none" stroke="#ea580c" stroke-width="1.4"/>`
-    + `<path d="M55 44 L60 39 L62 45 Z M75 44 L70 39 L68 45 Z" fill="#26183d"/>`
-    + `<path d="M53 52 Q65 64 77 52 L73 54 L71 51 L68 55 L65 52 L62 55 L59 51 L57 54 Z" fill="#26183d"/>`
-    // fantôme
-    + `<path d="M${L.x - 16.1} ${L.y} A16.1 16.1 0 0 1 ${L.x + 16.1} ${L.y} L${L.x + 16.1} ${L.y + 16} Q${L.x + 13} ${L.y + 12} ${L.x + 10.7} ${L.y + 16} Q${L.x + 8} ${L.y + 20} ${L.x + 5.4} ${L.y + 16} Q${L.x + 2.7} ${L.y + 12} ${L.x} ${L.y + 16} Q${L.x - 2.7} ${L.y + 20} ${L.x - 5.4} ${L.y + 16} Q${L.x - 8} ${L.y + 12} ${L.x - 10.7} ${L.y + 16} Q${L.x - 13} ${L.y + 20} ${L.x - 16.1} ${L.y + 16} Z" fill="${W}"/>`
-    + `<ellipse cx="${L.x - 5}" cy="${L.y - 2}" rx="2.6" ry="3.6" fill="#26183d"/><ellipse cx="${L.x + 5}" cy="${L.y - 2}" rx="2.6" ry="3.6" fill="#26183d"/>`
-    + `<ellipse cx="${L.x}" cy="${L.y + 6}" rx="2.4" ry="3" fill="#26183d"/>`
+  // Demi-lune en haut (le reste du rond se devine), citrouille à gauche, fantôme à droite
+  halloween: bg('#26183d') + `<defs>${clip('moon', C)}</defs>`
+    + dots([[22, 24, 1.4], [36, 14, 1.1], [104, 20, 1.3], [112, 46, 1.1], [18, 104, 1.2], [110, 108, 1.2], [96, 38, 1]], W, .6)
     // demi-lune : le rond complet en transparence, croissant lumineux
-    + circle(R, W, ' opacity=".14"')
-    + `<g clip-path="url(#moon)"><path d="M${R.x} ${R.y - R.r} A${R.r} ${R.r} 0 0 0 ${R.x} ${R.y + R.r} A${R.r * .55} ${R.r} 0 0 1 ${R.x} ${R.y - R.r} Z" fill="#fde68a"/></g>`
-    + dots([[R.x - 9, R.y - 3, 1.6], [R.x - 6, R.y + 7, 1.1]], '#f5c84c'),
+    + circle(C, W, ' opacity=".14"')
+    + `<g clip-path="url(#moon)"><path d="M${C.x} ${C.y - C.r} A${C.r} ${C.r} 0 0 0 ${C.x} ${C.y + C.r} A${C.r * .55} ${C.r} 0 0 1 ${C.x} ${C.y - C.r} Z" fill="#fde68a"/></g>`
+    + dots([[C.x - 12, C.y - 4, 2], [C.x - 8, C.y + 9, 1.4]], '#f5c84c')
+    // citrouille
+    + `<path d="M${L.x} ${L.y - 14} Q${L.x - 2} ${L.y - 19} ${L.x + 3} ${L.y - 22}" stroke="#4d7c0f" stroke-width="3" stroke-linecap="round" fill="none"/>`
+    + `<ellipse cx="${L.x}" cy="${L.y + 1}" rx="17" ry="15" fill="#f97316"/>`
+    + `<ellipse cx="${L.x}" cy="${L.y + 1}" rx="7" ry="15" fill="none" stroke="#ea580c" stroke-width="1.6"/>`
+    + `<ellipse cx="${L.x}" cy="${L.y + 1}" rx="12.5" ry="15" fill="none" stroke="#ea580c" stroke-width="1.2"/>`
+    + `<path d="M${L.x - 9} ${L.y - 3} L${L.x - 5} ${L.y - 7} L${L.x - 3} ${L.y - 2} Z M${L.x + 9} ${L.y - 3} L${L.x + 5} ${L.y - 7} L${L.x + 3} ${L.y - 2} Z" fill="#26183d"/>`
+    + `<path d="M${L.x - 10} ${L.y + 3} Q${L.x} ${L.y + 13} ${L.x + 10} ${L.y + 3} L${L.x + 7} ${L.y + 5} L${L.x + 5} ${L.y + 2.5} L${L.x + 2.5} ${L.y + 6} L${L.x} ${L.y + 3} L${L.x - 2.5} ${L.y + 6} L${L.x - 5} ${L.y + 2.5} L${L.x - 7} ${L.y + 5} Z" fill="#26183d"/>`
+    // fantôme
+    + `<path d="M${R.x - 16.1} ${R.y} A16.1 16.1 0 0 1 ${R.x + 16.1} ${R.y} L${R.x + 16.1} ${R.y + 16} Q${R.x + 13} ${R.y + 12} ${R.x + 10.7} ${R.y + 16} Q${R.x + 8} ${R.y + 20} ${R.x + 5.4} ${R.y + 16} Q${R.x + 2.7} ${R.y + 12} ${R.x} ${R.y + 16} Q${R.x - 2.7} ${R.y + 20} ${R.x - 5.4} ${R.y + 16} Q${R.x - 8} ${R.y + 12} ${R.x - 10.7} ${R.y + 16} Q${R.x - 13} ${R.y + 20} ${R.x - 16.1} ${R.y + 16} Z" fill="${W}"/>`
+    + `<ellipse cx="${R.x - 5}" cy="${R.y - 2}" rx="2.6" ry="3.6" fill="#26183d"/><ellipse cx="${R.x + 5}" cy="${R.y - 2}" rx="2.6" ry="3.6" fill="#26183d"/>`
+    + `<ellipse cx="${R.x}" cy="${R.y + 6}" rx="2.4" ry="3" fill="#26183d"/>`,
 }
 
 export const seasonSvgFile = (s: Season) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 130 130">${SEASON_SVG[s]}</svg>`
