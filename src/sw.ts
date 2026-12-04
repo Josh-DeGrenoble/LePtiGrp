@@ -34,6 +34,8 @@ registerRoute(({ url, request }) => request.method === 'GET' && url.pathname.inc
 type Payload = { title: string; body: string; url: string; tag: string
   /** conv et date (serveur) du message : pas de notif s'il a déjà été lu dans l'appli */
   conv?: string; at?: string
+  /** numéro du message (historique des notifs reçues) */
+  mid?: number
   e2ee?: { c: string; e: number; id: string; ct: string; a: string; prefix: string } }
 
 /** Déchiffre le message reçu avec les clés gardées sur le téléphone ; sinon texte neutre du serveur */
@@ -69,26 +71,62 @@ async function setRead(conv: string, at: string) {
 const closeWhere = async (keep: (n: Notification) => boolean) =>
   (await self.registration.getNotifications()).forEach((n) => { if (!keep(n)) n.close() })
 
+// Historique des notifs reçues par ce téléphone (Paramètres > Notifications > Historique) : 40 dernières
+const PLOG = 'push-log-v1'
+type PhoneLog = { t: number; mid?: number; title: string; shown: boolean; why?: string }
+async function phoneLog(e: PhoneLog) {
+  try {
+    const c = await caches.open(PLOG)
+    const r = await c.match('/__push-log')
+    const list = r ? (await r.json() as PhoneLog[]) : []
+    await c.put('/__push-log', new Response(JSON.stringify([...list, e].slice(-40))))
+  } catch { /* cache indisponible */ }
+}
+
+// iPhone / Mac (Safari) : chaque push DOIT afficher une notif, sinon Safari coupe l'abonnement au bout de
+// quelques fois (plus aucune notif ensuite). Quand on n'a rien à montrer, on en affiche une muette qu'on ferme aussitôt.
+const ua = self.navigator.userAgent
+const apple = /iPhone|iPad|iPod|Macintosh/.test(ua) && !/Chrome|Chromium|CriOS|Edg|Firefox|FxiOS|Android/.test(ua)
+async function skip(data: Payload, why: string) {
+  await phoneLog({ t: Date.now(), mid: data.mid, title: data.title, shown: false, why })
+  if (!apple) return
+  const tag = `silent-${Date.now()}`
+  await self.registration.showNotification(data.title, { body: '', tag, silent: true } as NotificationOptions)
+  ;(await self.registration.getNotifications({ tag })).forEach((n) => n.close())
+}
+const withTimeout = <T,>(p: Promise<T>, ms: number, fallback: T) => Promise.race([p, new Promise<T>((r) => setTimeout(() => r(fallback), ms))])
+
 self.addEventListener('push', (event) => {
-  const data = event.data?.json() as Payload | undefined
-  if (!data) return
+  let data: Payload | undefined
+  try { data = event.data?.json() as Payload | undefined } catch { data = undefined }
+  if (!data) data = { title: 'LePtiGrp', body: event.data?.text() || 'Nouvelle notification', url: '/', tag: '' }
+  const d = data
   event.waitUntil((async () => {
-    // Pas de notif si la conversation est déjà ouverte à l'écran
-    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
-    if (wins.some((w) => w.visibilityState === 'visible' && new URL(w.url).pathname === data.url)) return
-    // Notif arrivée en retard (téléphone en veille) pour un message déjà lu dans l'appli : on ne l'affiche pas
-    if (data.conv && data.at && Date.parse(data.at) <= await readUpTo(data.conv)) return
-    // Même conversation = même tag : la nouvelle notif remplace l'ancienne. Sans renotify, Android la remplace
-    // en silence (ni son ni vibration) : on croyait ne recevoir que la 1re. On empile aussi les derniers messages.
-    const body = await decryptBody(data)
-    const stack = data.tag && data.url.startsWith('/c/')
-    const prev = stack ? (await self.registration.getNotifications({ tag: data.tag }))[0]?.data as { lines?: string[]; n?: number } | undefined : undefined
-    const lines = [...(prev?.lines ?? []), body].slice(-6)
-    const n = (prev?.n ?? 0) + 1
-    await self.registration.showNotification(n > 1 ? `${data.title} · ${n} messages` : data.title, {
-      body: lines.join('\n'), tag: data.tag, renotify: !!data.tag, data: { url: data.url, lines, n },
-      icon: '/icon-v3-192.png', badge: '/badge-v1.png',
-    } as NotificationOptions)
+    try {
+      // Pas de notif si la conversation est à l'écran. « focused » en plus : téléphone verrouillé avec l'appli
+      // ouverte, Android peut encore la dire « visible » et on perdait la notif.
+      const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      if (wins.some((w) => w.visibilityState === 'visible' && w.focused && new URL(w.url).pathname === d.url)) return await skip(d, 'conv ouverte à l\'écran')
+      // Notif arrivée en retard (téléphone en veille) pour un message déjà lu dans l'appli : on ne l'affiche pas
+      if (d.conv && d.at && Date.parse(d.at) <= await readUpTo(d.conv)) return await skip(d, 'message déjà lu')
+      // Même conversation = même tag : la nouvelle notif remplace l'ancienne. Sans renotify, Android la remplace
+      // en silence (ni son ni vibration) : on croyait ne recevoir que la 1re. On empile aussi les derniers messages.
+      // Déchiffrement limité à 4 s : au-delà, texte neutre plutôt que pas de notif du tout
+      const body = await withTimeout(decryptBody(d), 4000, d.body)
+      const stack = d.tag && d.url.startsWith('/c/')
+      const prev = stack ? (await self.registration.getNotifications({ tag: d.tag }))[0]?.data as { lines?: string[]; n?: number } | undefined : undefined
+      const lines = [...(prev?.lines ?? []), body].slice(-6)
+      const n = (prev?.n ?? 0) + 1
+      await self.registration.showNotification(n > 1 ? `${d.title} · ${n} messages` : d.title, {
+        body: lines.join('\n'), tag: d.tag || undefined, renotify: !!d.tag, data: { url: d.url, lines, n },
+        icon: '/icon-v3-192.png', badge: '/badge-v1.png',
+      } as NotificationOptions)
+      await phoneLog({ t: Date.now(), mid: d.mid, title: d.title, shown: true })
+    } catch (e) {
+      // quoi qu'il arrive, une notif s'affiche (texte neutre du serveur)
+      await self.registration.showNotification(d.title, { body: d.body, tag: d.tag || undefined, data: { url: d.url }, icon: '/icon-v3-192.png' } as NotificationOptions).catch(() => {})
+      await phoneLog({ t: Date.now(), mid: d.mid, title: d.title, shown: true, why: `secours : ${String((e as Error)?.message ?? e).slice(0, 60)}` })
+    }
   })())
 })
 
@@ -103,6 +141,11 @@ self.addEventListener('message', (event) => {
       conv && d.at ? setRead(conv, d.at) : null,
       closeWhere((n) => !((n.data as { url?: string } | null)?.url === url || (!!conv && n.tag.startsWith(conv)))),
     ]))
+  } else if (d?.type === 'push-log') {
+    // l'appli demande l'historique des notifs reçues par ce téléphone
+    const port = event.ports[0]
+    event.waitUntil(caches.open(PLOG).then((c) => c.match('/__push-log')).then((r) => r ? r.json() : []).catch(() => [])
+      .then((list) => port?.postMessage(list)))
   } else if (d?.type === 'clear-convs' && d.convs?.length) {
     const tags = new Set(d.convs.map((c) => `${c}-message`))
     event.waitUntil(closeWhere((n) => !tags.has(n.tag)))

@@ -147,7 +147,10 @@ with c(ordre, fichier, type, a, b) as (values
   (30, 'security.sql',      'noexec', 'public.purge_media(uuid)', null),
   (30, 'security.sql',      'noexec', 'public.stat_count(text, text)', null),
   (30, 'security.sql',      'noexec', 'public.circle_enroll(uuid, uuid)', null),
-  (30, 'security.sql',      'noexec', 'public.log_activity_kv(uuid, text, uuid, text, text, text, text, text)', null)
+  (30, 'security.sql',      'noexec', 'public.log_activity_kv(uuid, text, uuid, text, text, text, text, text)', null),
+
+  (31, 'push-log.sql',      'table',  'push_log', null), (31, 'push-log.sql', 'svc', 'push_log', null),
+  (31, 'push-log.sql',      'src',    'notify_push', 'timeout_milliseconds')
 ),
 r as (
   select ordre, fichier, type, a, b, case type

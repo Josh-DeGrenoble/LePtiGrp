@@ -1137,3 +1137,10 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
 .new-group-head > :last-child { flex: 1; min-width: 0; }
 .new-group-logo { display: flex; flex-direction: column; align-items: center; gap: 2px; flex: none; }
 .new-group-edit { font-size: 11px; font-weight: 600; color: var(--primary); }
+
+/* Historique des notifications (Paramètres) */
+.push-log { list-style: none; margin: 0; padding: 0 4px; }
+.push-log li { padding: 10px 4px; border-bottom: 1px solid var(--border, rgba(127,127,127,.2)); display: grid; gap: 2px; }
+.push-log-head { display: flex; gap: 4px; align-items: baseline; }
+.push-log-head small { margin-left: auto; color: var(--muted, #888); white-space: nowrap; }
+.push-log li.ko .small:first-of-type { color: var(--muted, #888); }
