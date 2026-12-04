@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
 // Service worker : appli disponible hors-ligne + réception des notifications push
+import { logoPng, seasonOf } from './lib/season'
 import { precacheAndRoute, cleanupOutdatedCaches, createHandlerBoundToURL } from 'workbox-precaching'
 import { NavigationRoute, registerRoute } from 'workbox-routing'
 import { clientsClaim } from 'workbox-core'
@@ -119,12 +120,12 @@ self.addEventListener('push', (event) => {
       const n = (prev?.n ?? 0) + 1
       await self.registration.showNotification(n > 1 ? `${d.title} · ${n} messages` : d.title, {
         body: lines.join('\n'), tag: d.tag || undefined, renotify: !!d.tag, data: { url: d.url, lines, n },
-        icon: '/icon-v3-192.png', badge: '/badge-v1.png',
+        icon: logoPng(seasonOf()), badge: '/badge-v1.png',
       } as NotificationOptions)
       await phoneLog({ t: Date.now(), mid: d.mid, title: d.title, shown: true })
     } catch (e) {
       // quoi qu'il arrive, une notif s'affiche (texte neutre du serveur)
-      await self.registration.showNotification(d.title, { body: d.body, tag: d.tag || undefined, data: { url: d.url }, icon: '/icon-v3-192.png' } as NotificationOptions).catch(() => {})
+      await self.registration.showNotification(d.title, { body: d.body, tag: d.tag || undefined, data: { url: d.url }, icon: logoPng(seasonOf()) } as NotificationOptions).catch(() => {})
       await phoneLog({ t: Date.now(), mid: d.mid, title: d.title, shown: true, why: `secours : ${String((e as Error)?.message ?? e).slice(0, 60)}` })
     }
   })())

@@ -23,6 +23,7 @@ import { useIsAdmin } from '../lib/admin'
 import { TEXT_SCALES, getTextScale, setTextScale } from '../lib/textScale'
 import { ACCENTS, appColor, getAccent, setAccent } from '../lib/accent'
 import { Link } from 'react-router-dom'
+import { SEASONS, getSeasonPref, logoUrl, seasonOf, setSeasonPref, type SeasonPref } from '../lib/season'
 
 /** Réglages par défaut de l'activité des outils (enregistrés sur le profil) */
 function ActivityDefaults() {
@@ -104,6 +105,7 @@ export default function Settings() {
         {profile && <ActivityDefaults />}
 
         <AccentColor />
+        <SeasonLogo />
 
         <TextSize />
 
@@ -141,6 +143,23 @@ function AccentColor() {
       {ACCENTS.map((c) => (
         <button key={c} className={`accent-dot${v === c ? ' on' : ''}`} style={{ background: appColor(c) }} aria-label={`Couleur ${c}`} aria-pressed={v === c}
           onClick={() => { setV(c); setAccent(c) }}>{v === c && <IconCheck size={18} />}</button>
+      ))}
+    </div>
+  </SGroup>
+}
+
+/** Logo de saison (Noël, Halloween…) : automatique selon la date, toujours classique, ou forcé */
+function SeasonLogo() {
+  const [v, setV] = useState(getSeasonPref)
+  const auto = seasonOf()
+  const pick = (x: SeasonPref) => { setV(x); setSeasonPref(x) }
+  return <SGroup title="Logo de saison" note={`Change tout seul selon la période${auto ? ` (en ce moment : ${SEASONS.find((s) => s.key === auto)?.name})` : ''}. Dans l'appli et les notifications ; l'icône sur l'écran d'accueil du téléphone reste la même.`}>
+    <div className="season-grid">
+      <button className={`season-opt${v === 'auto' ? ' on' : ''}`} onClick={() => pick('auto')} aria-pressed={v === 'auto'}><span className="season-auto">📅</span>Auto<small>selon la date</small></button>
+      <button className={`season-opt${v === 'off' ? ' on' : ''}`} onClick={() => pick('off')} aria-pressed={v === 'off'}><img src={logoUrl(null)} alt="" width={44} height={44} />Classique<small>toute l'année</small></button>
+      {SEASONS.map((s) => (
+        <button key={s.key} className={`season-opt${v === s.key ? ' on' : ''}`} onClick={() => pick(s.key)} aria-pressed={v === s.key}>
+          <img src={logoUrl(s.key)} alt="" width={44} height={44} />{s.name}<small>{s.when}</small></button>
       ))}
     </div>
   </SGroup>
