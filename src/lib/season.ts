@@ -37,21 +37,8 @@ export function seasonOf(now = new Date()): Season | null {
   return null
 }
 
-/** Réglage de l'appareil : auto (selon la date), off (toujours classique) ou une saison forcée */
-export type SeasonPref = 'auto' | 'off' | Season
-const KEY = 'season-logo'
-export function getSeasonPref(): SeasonPref {
-  try {
-    const v = localStorage.getItem(KEY)
-    return v === 'off' || SEASONS.some((s) => s.key === v) ? v as SeasonPref : 'auto'
-  } catch { return 'auto' }
-}
-
-/** Saison affichée sur cet appareil (null = classique) */
-export function currentSeason(): Season | null {
-  const p = getSeasonPref()
-  return p === 'auto' ? seasonOf() : p === 'off' ? null : p
-}
+/** Saison affichée (null = classique) : toujours automatique, selon la date */
+export const currentSeason = (): Season | null => seasonOf()
 
 export const logoUrl = (s = currentSeason()) => (s ? `/logo/${s}.svg` : '/icon-v3.svg')
 export const logoPng = (s: Season | null) => (s ? `/logo/${s}-192.png` : '/icon-v3-192.png')
@@ -61,12 +48,6 @@ export function applySeasonLogo() {
   const s = currentSeason()
   document.querySelector<HTMLLinkElement>('link[rel="icon"]')?.setAttribute('href', logoUrl(s))
   if (s) document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]')?.setAttribute('href', logoPng(s))
-}
-
-export function setSeasonPref(v: SeasonPref) {
-  try { if (v === 'auto') localStorage.removeItem(KEY); else localStorage.setItem(KEY, v) } catch { /* rien */ }
-  applySeasonLogo()
-  window.dispatchEvent(new Event('season-logo'))
 }
 
 /* ---------- Dessins (130 × 130, même base que icon-v3.svg : 1 rond en haut, 2 en bas) ---------- */
