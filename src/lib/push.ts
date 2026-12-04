@@ -111,3 +111,18 @@ export function clearReadConvs(convs: string[]) {
     ;(await r?.getNotifications())?.forEach((n) => { if (set.has(n.tag)) n.close() })
   }).catch(() => {})
 }
+
+/** Notifs reçues par ce téléphone (notées par le service worker) : pour l'historique des notifications */
+export type PhoneLog = { t: number; mid?: number; title: string; shown: boolean; why?: string }
+export async function phonePushLog(): Promise<PhoneLog[]> {
+  if (!('serviceWorker' in navigator)) return []
+  const r = await navigator.serviceWorker.getRegistration()
+  const sw = navigator.serviceWorker.controller ?? r?.active
+  if (!sw) return []
+  return new Promise((resolve) => {
+    const ch = new MessageChannel()
+    const t = setTimeout(() => resolve([]), 2000)
+    ch.port1.onmessage = (e) => { clearTimeout(t); resolve((e.data as PhoneLog[]) ?? []) }
+    sw.postMessage({ type: 'push-log' }, [ch.port2])
+  })
+}

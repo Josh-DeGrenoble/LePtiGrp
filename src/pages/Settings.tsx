@@ -12,6 +12,7 @@ import { DevSection } from '../components/Feedback'
 import { AccountForm } from '../components/AccountForms'
 import { ask, notify } from '../components/Dialog'
 import { Sheet } from '../components/Sheet'
+import { PushHistory } from '../components/PushHistory'
 import { ToolPrefsGrid, ALL_TOOLS } from '../components/NotifToggles'
 import type { ToolKey } from '../lib/supabase'
 import { pushState, enablePush, disablePush, isIos, testPush, type PushState } from '../lib/push'
@@ -49,6 +50,7 @@ export default function Settings() {
   const [account, setAccount] = useState<'email' | 'password' | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [push, setPush] = useState<PushState | null>(null)
+  const [history, setHistory] = useState(false)
   useEffect(() => { pushState().then(setPush) }, [])
   // Au retour des réglages du téléphone : si l'autorisation a été donnée, on active tout de suite
   const recheck = useCallback(async () => {
@@ -86,7 +88,7 @@ export default function Settings() {
         {/* Ordre : notifications, outils, apparence, aide/dev, puis chiffrement et compte (avec la déconnexion) à la fin */}
         <SGroup title="Notifications" note={push === 'on' || push === 'off' ? 'Le détail (tous les messages, mentions, épinglés) se règle dans chaque conversation.' : undefined}>
           {push === 'needs-install' ? <p className="muted small help">Sur iPhone, installe d'abord l'appli sur l'écran d'accueil (Safari, Partager, « Sur l'écran d'accueil »), puis ouvre-la depuis l'icône.</p>
-            : push === 'unsupported' ? <p className="muted small help">Ce navigateur ne gère pas les notifications.</p>
+            : push === 'unsupported' ? <p className="muted small help">{isIos() ? 'Les notifications demandent iOS 16.4 ou plus récent : mets ton iPhone à jour (Réglages, Général, Mise à jour logicielle).' : 'Ce navigateur ne gère pas les notifications.'}</p>
             : push === 'denied' ? <DeniedGuide onCheck={recheck} />
             : <label className="srow toggle-row">
                 <span className="srow-icon"><IconBell size={18} /></span>
@@ -96,7 +98,9 @@ export default function Settings() {
               </label>}
           {push === 'on' && <SRow icon={<IconSend size={16} />} label="Envoyer une notification de test" chevron={false}
             onClick={async () => notify(await testPush())} />}
+          {(push === 'on' || push === 'off') && <SRow icon={<IconBell size={16} />} label="Historique des notifications" sub="Envoyées, reçues, ou pourquoi pas" onClick={() => setHistory(true)} />}
         </SGroup>
+        <PushHistory open={history} onClose={() => setHistory(false)} />
 
         {profile && <ActivityDefaults />}
 
