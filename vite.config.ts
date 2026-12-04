@@ -11,22 +11,8 @@ export default defineConfig({
       srcDir: 'src',
       filename: 'sw.ts',
       includeAssets: ['icon-v3.svg', 'icon-v3-apple.png'],
-      manifest: {
-        name: 'LePtiGrp',
-        short_name: 'LePtiGrp',
-        description: 'Le chat de ton petit groupe',
-        lang: 'fr',
-        theme_color: '#ffffff',
-        background_color: '#ffffff',
-        display: 'standalone',
-        orientation: 'portrait',
-        start_url: '/',
-        icons: [
-          { src: 'icon-v3-192.png', sizes: '192x192', type: 'image/png' },
-          { src: 'icon-v3-512.png', sizes: '512x512', type: 'image/png' },
-          { src: 'icon-v3-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
-        ],
-      },
+      // Manifeste servi par api/manifest.ts (icône de l'écran d'accueil selon la saison) : lien dans index.html
+      manifest: false,
       injectManifest: {
         globPatterns: ['**/*.{js,mjs,css,html,svg,png,woff2}'],  // mjs : moteur pdf.js (PDF joints lisibles hors ligne)
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
