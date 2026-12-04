@@ -86,8 +86,9 @@ const confetti = (items: [number, number, number, string][]) =>
 const clip = (id: string, p: Pt) => `<clipPath id="${id}"><circle cx="${p.x}" cy="${p.y}" r="${p.r}"/></clipPath>`
 
 /** Chapeau de fête posé sur un rond */
-const partyHat = (p: Pt, c1: string, c2: string, a = 0) => {
-  const top = p.y - p.r + 2, h = 20, w = 9
+const partyHat = (q: Pt, c1: string, c2: string, a = 0, dx = 0) => {
+  // dx : décalé sur le côté du rond (et un peu plus bas pour suivre l'arrondi)
+  const p = { ...q, x: q.x + dx }, top = q.y - Math.sqrt(q.r * q.r - dx * dx) + 2, h = 20, w = 9
   return `<g transform="rotate(${a} ${p.x} ${top + 2})"><path d="M${p.x} ${top - h} L${p.x + w} ${top + 3} L${p.x - w} ${top + 3} Z" fill="${c1}"/>`
     + `<path d="M${p.x - 5.2} ${top - 8} L${p.x + 5.2} ${top - 8} L${p.x + 6.9} ${top - 4} L${p.x - 6.9} ${top - 4} Z" fill="${c2}"/>`
     + `<circle cx="${p.x}" cy="${top - h}" r="3.4" fill="${c2}"/></g>`
@@ -144,7 +145,7 @@ export const SEASON_SVG: Record<Season, string> = {
       [92, 110, -35, '#60a5fa'], [30, 108, 15, '#f5b82e'], [46, 18, 60, '#34d399']])
     + dots([[34, 34, 1.6], [96, 36, 1.6], [20, 96, 1.5], [110, 96, 1.6], [80, 104, 1.4]], '#ffe08a')
     + star(90, 26, 5, '#ffe08a') + star(40, 26, 3.6, W) + star(108, 64, 3.4, W)
-    + discoBall(C) + circle(L) + circle(R) + partyHat(L, '#f5b82e', '#e23b3b', -10) + partyHat(R, '#60a5fa', '#f472b6', 10),
+    + discoBall(C) + circle(L) + circle(R) + partyHat(L, '#f5b82e', '#e23b3b', -26, -7) + partyHat(R, '#60a5fa', '#f472b6', 26, 7),
 
   // Cœur au milieu, petits cœurs autour
   valentin: bg()
