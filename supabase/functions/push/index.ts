@@ -16,12 +16,22 @@ const short = (s: string, n = 120) => (s.length > n ? s.slice(0, n - 1) + '…' 
 type Sub = { endpoint: string; p256dh: string; auth: string; user_id?: string }
 // Envoie une notification à chaque appareil. urgency 'high' : sinon Android garde la notif tant que le téléphone
 // est en veille (Doze) et la livre en retard, parfois après que le message a déjà été lu dans l'appli ; supprime les abonnements expirés (appli désinstallée, notifs coupées)
-const sendAll = (subs: Sub[], payload: string) => Promise.allSettled(subs.map((s) =>
-  webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 86400, urgency: 'high' })
-    .catch(async (e: { statusCode?: number }) => {
-      if (e.statusCode === 404 || e.statusCode === 410) await db.from('push_subscriptions').delete().eq('endpoint', s.endpoint)
-      throw e
-    })))
+// TTL 4 jours : téléphone éteint / hors réseau toute la nuit, la notif attend chez Google/Apple au lieu d'expirer.
+// Erreur passagère du service push (429 trop de requêtes, 5xx, coupure réseau) : 2 nouveaux essais (1 s puis 4 s).
+const sendOne = async (s: Sub, payload: string) => {
+  for (let i = 0; ; i++) {
+    try {
+      return await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 4 * 86400, urgency: 'high' })
+    } catch (e) {
+      const code = (e as { statusCode?: number }).statusCode
+      if (code === 404 || code === 410) { await db.from('push_subscriptions').delete().eq('endpoint', s.endpoint); throw e }
+      const transient = !code || code === 429 || code >= 500
+      if (!transient || i >= 2) throw e
+      await new Promise((r) => setTimeout(r, i ? 4000 : 1000))
+    }
+  }
+}
+const sendAll = (subs: Sub[], payload: string) => Promise.allSettled(subs.map((s) => sendOne(s, payload)))
 
 // ---------- Journal (push-log.sql) : une ligne par destinataire et par appareil, gardée 7 jours ----------
 type Log = { event: string; message_id?: number | null; conv?: string | null; user_id: string | null; device?: string | null; status?: number | null; note?: string | null }
