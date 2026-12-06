@@ -16,6 +16,9 @@ applySeasonLogo()
 
 trackViewport()
 
+// iOS ignore user-scalable=no : on bloque aussi le geste de zoom de Safari
+for (const ev of ['gesturestart', 'gesturechange']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false })
+
 // Mise à jour automatique : dès qu'une nouvelle version de l'appli prend la main, on recharge la page
 // (sinon le téléphone garde l'ancienne version en cache jusqu'à la fermeture complète de l'appli)
 if ('serviceWorker' in navigator) {
