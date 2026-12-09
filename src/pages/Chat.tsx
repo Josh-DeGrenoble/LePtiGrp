@@ -1,4 +1,5 @@
 import { HeaderMenu } from '../components/HeaderMenu'
+import { linkify } from '../lib/linkify'
 import { PollCard } from '../components/PollCard'
 import { BackButton } from '../components/BackButton'
 import { ask, notify } from '../components/Dialog'
@@ -703,12 +704,12 @@ function Activity({ m, who, onOpen }: { m: Message; who: string; onOpen: () => v
   )
 }
 
-/** Met en évidence les @mentions connues */
+/** Met en évidence les @mentions connues et rend les liens cliquables */
 function renderMentions(text: string, names: Map<string, string>) {
   const tokens = ['tous', ...names.values()].sort((a, b) => b.length - a.length).map(escapeRe)
-  if (!tokens.length) return text
+  if (!tokens.length) return linkify(text)
   const re = new RegExp(`(@(?:${tokens.join('|')}))`, 'g')
-  return text.split(re).map((part, i) => (i % 2 ? <span key={i} className="mention">{part}</span> : part))
+  return text.split(re).map((part, i) => (i % 2 ? <span key={i} className="mention">{part}</span> : linkify(part, `l${i}-`)))
 }
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
@@ -807,7 +808,7 @@ function PendingLine({ p, replyName }: { p: Pending; replyName: (uid: string | n
       {p.reply && <Quote r={p.reply} name={replyName(p.reply.a)} />}
       {p.photo && <Photo photo={p.photo} />}
       {/* même mise en page que le message envoyé (heure + coche grisée) : rien ne bouge quand il arrive */}
-      {p.content && <div className="bubble-text">{p.content}<span className="msg-meta">{hhmm(new Date(p.created_at))}<span className="tick wait" aria-label="Envoi…">✓</span></span></div>}
+      {p.content && <div className="bubble-text">{linkify(p.content)}<span className="msg-meta">{hhmm(new Date(p.created_at))}<span className="tick wait" aria-label="Envoi…">✓</span></span></div>}
       {p.failed ? <>
         <div className="line-status">⚠️ Non envoyé</div>
         <div className="pending-actions">
