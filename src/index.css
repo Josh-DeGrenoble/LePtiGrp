@@ -137,6 +137,8 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--primary); 
 .pin-info { margin-left: auto; padding-left: 10px; display: inline-flex; align-items: center; gap: 3px; }
 .mention { font-weight: 700; background: var(--mention); border-radius: 4px; padding: 0 2px; }
 .bubble.mine .mention { background: #fff3; }
+.msg-link { color: var(--primary); text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; word-break: break-word; -webkit-touch-callout: none; -webkit-user-drag: none; }
+.bubble.mine .msg-link { color: inherit; }
 .composer-wrap { border-top: 1px solid var(--border); padding-bottom: env(safe-area-inset-bottom); }
 .composer { display: flex; align-items: flex-end; gap: 8px; padding: 8px 10px; }
 .composer textarea { resize: none; max-height: 120px; border-radius: 20px; field-sizing: content; }
