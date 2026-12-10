@@ -277,7 +277,7 @@ export default function NoteList() {
             <div className={`fold${open ? '' : ' out'}`}><div className="fold-in note-items">{ordered.map(row)}</div></div>
           </div>
         })}
-        {!ro && <ShareTool kind="notes" item={list} people={people} me={me} onShared={(participants) => setList((l) => l && { ...l, participants })} />}
+        {!ro && <ShareTool kind="notes" item={list} me={me} onShared={(patch) => setList((l) => l && { ...l, ...patch })} />}
       </>}
     </Screen>
   )
