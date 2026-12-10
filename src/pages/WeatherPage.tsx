@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import { Screen } from '../components/Layout'
 import { BackButton } from '../components/BackButton'
 import { WeatherIcon } from '../components/WeatherIcon'
@@ -10,180 +10,194 @@ import { describe, useWeatherDetail, type DayDetail, type HourWeather } from '..
 
 const TEMP = '#f59e0b'
 const RAIN = '#3b82f6'
+const PX = 32          // largeur d'une heure dans la frise
+const AXIS = 36        // colonne fixe des graduations, à gauche
 const h = (t: string) => `${Number(t.slice(0, 2))}h`
+const hm = (t: string) => `${Number(t.slice(0, 2))}h${t.slice(3, 5)}`
+const dur = (s: number) => { const m = Math.round(s / 60); return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}` }
 const uvLabel = (u: number) => u < 3 ? 'faible' : u < 6 ? 'modéré' : u < 8 ? 'fort' : u < 11 ? 'très fort' : 'extrême'
+const DIRS = ['nord', 'nord-est', 'est', 'sud-est', 'sud', 'sud-ouest', 'ouest', 'nord-ouest']
+const dirLabel = (deg: number) => DIRS[Math.round(deg / 45) % 8]
+const dayShort = (d: string, i: number) => {
+  const dt = new Date(`${d}T12:00:00`)
+  return `${i === 0 ? 'Auj.' : dt.toLocaleDateString('fr-FR', { weekday: 'short' }).replace('.', '')} ${dt.getDate()}`
+}
 
-/** Météo détaillée d'un jour : /meteo/AAAA-MM-JJ (appui long sur un jour de l'accueil, ou bouton du calendrier) */
+type Hour = HourWeather & { day: string; i: number }
+
+/** Météo détaillée : /meteo/AAAA-MM-JJ. Une seule frise heure par heure sur 16 jours : en la faisant glisser,
+ *  le jour en haut et les infos du bas suivent ; toucher un jour en haut y amène la frise. */
 export default function WeatherPage() {
-  const { day = ymdOf(new Date()) } = useParams()
-  const nav = useNavigate()
+  const { day: start = ymdOf(new Date()) } = useParams()
   const st = useLocation().state as { from?: string } | null
   const { city, days, error } = useWeatherDetail()
-  const list = Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() + i); return ymdOf(d) })
+  const [day, setDay] = useState(start)
+  const today = ymdOf(new Date())
+  const list = useMemo(() => Object.keys(days ?? {}).sort().filter((d) => d >= today), [days, today])
   const sel = days?.[day] ?? null
-  const today = list[0]
-  const nowIdx = day === today ? new Date().getHours() : -1
-  const [hover, setHover] = useState<number | null>(null)
-  useEffect(() => setHover(null), [day])
-  const go = (d: string) => nav(`/meteo/${d}`, { replace: true, state: st })
 
+  // frise : toutes les heures à la suite
+  const hours: Hour[] = useMemo(() => {
+    const out: Hour[] = []
+    for (const d of list) for (const x of days![d].hours) out.push({ ...x, day: d, i: out.length })
+    return out
+  }, [list, days])
+  const nowIdx = hours.findIndex((x) => x.day === today && Number(x.time.slice(0, 2)) === new Date().getHours())
+
+  // la frise pilote le jour affiché ; un toucher sur un jour pilote la frise
+  const scroller = useRef<HTMLDivElement>(null)
+  const lock = useRef(0)
+  const goTo = (d: string, smooth = true) => {
+    const el = scroller.current, k = hours.findIndex((x) => x.day === d)
+    if (!el || k < 0) return
+    const target = d === today && nowIdx >= 0 ? Math.max(0, nowIdx - 2) : k
+    lock.current = Date.now() + 700
+    el.scrollTo({ left: target * PX, behavior: smooth ? 'smooth' : 'auto' })
+  }
+  useLayoutEffect(() => { if (hours.length) goTo(day, false) }, [hours.length]) // eslint-disable-line react-hooks/exhaustive-deps
+  const onScroll = () => {
+    const el = scroller.current
+    if (!el || Date.now() < lock.current) return
+    const k = Math.min(hours.length - 1, Math.max(0, Math.floor((el.scrollLeft + el.clientWidth / 3) / PX)))
+    const d = hours[k]?.day
+    if (d && d !== day) setDay(d)
+  }
+  const pick = (d: string) => { setDay(d); goTo(d) }
+
+  // jours en haut : le jour choisi reste visible
+  const strip = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const box = strip.current, el = box?.querySelector<HTMLElement>('.wx-day.on')
+    if (!box || !el) return
+    const l = el.offsetLeft - box.offsetLeft, r = l + el.offsetWidth
+    if (l < box.scrollLeft) box.scrollTo({ left: l, behavior: 'smooth' })
+    else if (r > box.scrollLeft + box.clientWidth) box.scrollTo({ left: r - box.clientWidth, behavior: 'smooth' })
+  }, [day, list.length])
+
+  const fallback = Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() + i); return ymdOf(d) })
   return (
     <Screen header={<><BackButton to={st?.from ?? '/'} /><h1 className="wx-title">Météo{city && <small>{city.name}</small>}</h1><span className="icon-btn" /></>}>
       {!city ? <EmptyState icon={<IconSun size={36} />} title="Pas de ville choisie"
           text="Choisis ta ville dans les paramètres pour voir la météo."
           action={<Link to="/settings" className="btn primary">Paramètres</Link>} />
         : <>
-          <div className="wx-days">
-            {list.map((d, i) => {
-              const w = days?.[d]?.w, dt = new Date(`${d}T12:00:00`)
-              return <button key={d} className={`wx-day${d === day ? ' on' : ''}`} onClick={() => go(d)} aria-pressed={d === day}>
-                <small>{i === 0 ? 'Auj.' : dt.toLocaleDateString('fr-FR', { weekday: 'short' }).replace('.', '')} {dt.getDate()}</small>
+          <div className="wx-days" ref={strip}>
+            {(list.length ? list : fallback).map((d, i) => {
+              const w = days?.[d]?.w
+              return <button key={d} className={`wx-day${d === day ? ' on' : ''}`} onClick={() => pick(d)} aria-pressed={d === day}>
+                <small>{dayShort(d, i)}</small>
                 <span className="wx-day-ic">{w ? <WeatherIcon w={w} size={30} /> : <i className="sk" />}</span>
                 <span className="day-temp">{w ? <><b>{w.max}°</b> {w.min}°</> : ' '}</span>
               </button>
             })}
           </div>
 
-          {error && !sel && <p className="empty">{error}</p>}
+          {error && !days && <p className="empty">{error}</p>}
           {!error && !days && <div className="wx-sk"><span className="sk" /><span className="sk" /></div>}
-          {days && !sel && <p className="empty">Pas de prévision pour ce jour (7 jours maximum).</p>}
-          {sel && <DayView d={sel} nowIdx={nowIdx} hover={hover} setHover={setHover} />}
-          <p className="wx-source">Prévisions <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a></p>
+          {sel && <Hero d={sel} />}
+          {hours.length > 1 && <Timeline hours={hours} nowIdx={nowIdx} scroller={scroller} onScroll={onScroll} />}
+          {sel && <Stats d={sel} />}
+          <p className="wx-source">
+            <a href={`https://www.windy.com/?${city.lat},${city.lon},10`} target="_blank" rel="noreferrer">Voir la météo de {city.name} sur Windy</a>
+            <br />Données : Open-Meteo
+          </p>
         </>}
     </Screen>
   )
 }
 
-function DayView({ d, nowIdx, hover, setHover }: { d: DayDetail; nowIdx: number; hover: number | null; setHover: (i: number | null) => void }) {
-  const hum = d.hours.length ? Math.round(d.hours.reduce((s, x) => s + x.humidity, 0) / d.hours.length) : null
+function Hero({ d }: { d: DayDetail }) {
   const date = new Date(`${d.day}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
-  const strip = useRef<HTMLDivElement>(null)
-  // aujourd'hui : la liste horaire commence à l'heure actuelle
-  useLayoutEffect(() => {
-    const el = strip.current?.children[Math.max(0, nowIdx)] as HTMLElement | undefined
-    const box = strip.current
-    if (box) box.scrollLeft = el && nowIdx > 0 ? el.getBoundingClientRect().left - box.getBoundingClientRect().left + box.scrollLeft - 10 : 0
-  }, [d.day, nowIdx])
-  return <>
-    <div className="wx-hero fade-in">
-      <WeatherIcon w={d.w} size={76} />
-      <div>
-        <div className="wx-date">{date}</div>
-        <div className="wx-big"><b>{d.w.max}°</b><span>{d.w.min}°</span></div>
-        <div className="muted">{describe(d.w)}{d.feelsMax != null && d.feelsMin != null ? ` · ressenti ${Math.round(d.feelsMax)}° / ${Math.round(d.feelsMin)}°` : ''}</div>
-      </div>
+  return <div className="wx-hero">
+    <WeatherIcon w={d.w} size={76} />
+    <div>
+      <div className="wx-date">{date}</div>
+      <div className="wx-big"><b>{d.w.max}°</b><span>{d.w.min}°</span></div>
+      <div className="muted">{describe(d.w)}{d.feelsMax != null && d.feelsMin != null ? ` · ressenti ${Math.round(d.feelsMax)}° / ${Math.round(d.feelsMin)}°` : ''}</div>
     </div>
-
-    <section className="card wx-card">
-      <div className="wx-card-title">Température <span className="muted">heure par heure</span></div>
-      <TempChart hours={d.hours} nowIdx={nowIdx} hover={hover} setHover={setHover} />
-    </section>
-
-    <section className="card wx-card">
-      <div className="wx-card-title">Risque de pluie <span className="muted">{d.rainPctMax != null ? `jusqu'à ${d.rainPctMax} %` : ''}{d.mm >= 0.1 ? ` · ${d.mm.toFixed(1).replace('.', ',')} mm` : ''}</span></div>
-      <RainChart hours={d.hours} nowIdx={nowIdx} hover={hover} setHover={setHover} />
-    </section>
-
-    <div className="wx-hours" ref={strip}>
-      {d.hours.map((x, i) => <div key={x.time} className={`wx-hour${i === nowIdx ? ' now' : ''}`}>
-        <small>{i === nowIdx ? 'Maint.' : h(x.time)}</small>
-        <WeatherIcon w={x.w} size={28} />
-        <b>{Math.round(x.temp)}°</b>
-        <small className="wx-pct">{x.rainPct}%</small>
-      </div>)}
-    </div>
-
-    <div className="wx-tiles">
-      {d.sunrise && d.sunset && <Tile label="Soleil" value={`${h(d.sunrise)}${d.sunrise.slice(3)} → ${h(d.sunset)}${d.sunset.slice(3)}`} sub="lever → coucher" />}
-      {d.windMax != null && <Tile label="Vent" value={`${Math.round(d.windMax)} km/h`} sub={d.gustMax != null ? `rafales ${Math.round(d.gustMax)} km/h` : undefined} />}
-      {d.uv != null && <Tile label="Indice UV" value={`${Math.round(d.uv)}`} sub={uvLabel(d.uv)} />}
-      {hum != null && <Tile label="Humidité" value={`${hum} %`} sub="moyenne" />}
-    </div>
-  </>
+  </div>
 }
 
-const Tile = ({ label, value, sub }: { label: string; value: string; sub?: string }) =>
-  <div className="wx-tile"><small>{label}</small><b>{value}</b>{sub && <span className="muted">{sub}</span>}</div>
-
-/** Largeur réelle du graphique (le SVG est dessiné au pixel près, le texte n'est pas déformé) */
-function useWidth() {
-  const ref = useRef<HTMLDivElement>(null)
-  const [w, setW] = useState(320)
-  useLayoutEffect(() => {
-    const el = ref.current; if (!el) return
-    const ro = new ResizeObserver(() => setW(el.clientWidth)); ro.observe(el); setW(el.clientWidth)
-    return () => ro.disconnect()
-  }, [])
-  return [ref, w] as const
-}
-
-type ChartProps = { hours: HourWeather[]; nowIdx: number; hover: number | null; setHover: (i: number | null) => void }
-const PAD = { l: 26, r: 8 }
-// doigt posé / glissé sur un graphique : l'heure sous le doigt (partagée entre les deux graphiques)
-function scrub(e: React.PointerEvent, n: number, w: number, setHover: (i: number | null) => void) {
-  const x = e.clientX - (e.currentTarget as Element).getBoundingClientRect().left
-  setHover(Math.max(0, Math.min(n - 1, Math.round(((x - PAD.l) / (w - PAD.l - PAD.r)) * (n - 1)))))
-}
-
-function TempChart({ hours, nowIdx, hover, setHover }: ChartProps) {
-  const [ref, w] = useWidth()
-  const H = 132, top = 18, bottom = 22, n = hours.length
-  if (n < 2) return null
+/** Frise heure par heure : température, risque de pluie et détail horaire défilent ensemble. Toucher = détail de l'heure. */
+function Timeline({ hours, nowIdx, scroller, onScroll }: { hours: Hour[]; nowIdx: number; scroller: React.RefObject<HTMLDivElement | null>; onScroll: () => void }) {
+  const n = hours.length, W = n * PX
+  const [tip, setTip] = useState<number | null>(null)
   const temps = hours.map((x) => x.temp)
   const lo = Math.floor(Math.min(...temps) - 1), hi = Math.ceil(Math.max(...temps) + 1)
-  const x = (i: number) => PAD.l + (i / (n - 1)) * (w - PAD.l - PAD.r)
-  const y = (t: number) => top + (1 - (t - lo) / (hi - lo)) * (H - top - bottom)
-  const line = hours.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(p.temp).toFixed(1)}`).join(' ')
-  const iMax = temps.indexOf(Math.max(...temps)), iMin = temps.indexOf(Math.min(...temps))
-  const ticks = [lo, Math.round((lo + hi) / 2), hi]
-  const sel = hover ?? null
+  const TH = 120, Ttop = 22, Tbot = 6, RH = 64, Rtop = 6
+  const x = (i: number) => i * PX + PX / 2
+  const yT = (t: number) => Ttop + (1 - (t - lo) / (hi - lo)) * (TH - Ttop - Tbot)
+  const yR = (p: number) => Rtop + (1 - p / 100) * (RH - Rtop)
+  const line = hours.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${yT(p.temp).toFixed(1)}`).join(' ')
+  const tTicks = [lo, Math.round((lo + hi) / 2), hi]
+  const mids = hours.filter((x) => x.time.startsWith('00')).map((x) => x.i)
+  const bw = PX - 4
+  const onTap = (e: React.MouseEvent) => {
+    const k = Math.floor((e.clientX - (e.currentTarget as HTMLElement).getBoundingClientRect().left - AXIS) / PX)
+    setTip(k === tip ? null : Math.max(0, Math.min(n - 1, k)))
+  }
+  const t = tip != null ? hours[tip] : null
   return (
-    <div ref={ref} className="wx-chart" onPointerDown={(e) => scrub(e, n, w, setHover)} onPointerMove={(e) => e.buttons || e.pointerType === 'touch' ? scrub(e, n, w, setHover) : undefined}>
-      <svg width={w} height={H} role="img" aria-label={`Température de ${Math.round(Math.min(...temps))}° à ${Math.round(Math.max(...temps))}°`}>
-        <defs><linearGradient id="wx-area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={TEMP} stopOpacity=".28" /><stop offset="1" stopColor={TEMP} stopOpacity="0" /></linearGradient></defs>
-        {ticks.map((t) => <g key={t}><line x1={PAD.l} x2={w - PAD.r} y1={y(t)} y2={y(t)} className="wx-grid" /><text x={PAD.l - 5} y={y(t) + 3.5} className="wx-axis" textAnchor="end">{t}°</text></g>)}
-        {[0, 6, 12, 18, 23].map((i) => i < n && <text key={i} x={x(i)} y={H - 6} className="wx-axis" textAnchor={i === 0 ? 'start' : i === 23 ? 'end' : 'middle'}>{h(hours[i].time)}</text>)}
-        {nowIdx >= 0 && <line x1={x(nowIdx)} x2={x(nowIdx)} y1={top - 6} y2={H - bottom} className="wx-now" />}
-        <path d={`${line} L${x(n - 1)} ${H - bottom} L${x(0)} ${H - bottom} Z`} fill="url(#wx-area)" />
-        <path d={line} fill="none" stroke={TEMP} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
-        {sel == null && [iMax, iMin].map((i, k) => <g key={k}>
-          <circle cx={x(i)} cy={y(temps[i])} r="4" fill={TEMP} className="wx-dot" />
-          <text x={Math.min(Math.max(x(i), PAD.l + 14), w - PAD.r - 12)} y={k && y(temps[i]) + 16 < H - bottom ? y(temps[i]) + 16 : y(temps[i]) - 8} className="wx-val" textAnchor="middle">{Math.round(temps[i])}°</text>
-        </g>)}
-        {sel != null && <g>
-          <line x1={x(sel)} x2={x(sel)} y1={top - 6} y2={H - bottom} className="wx-cross" />
-          <circle cx={x(sel)} cy={y(temps[sel])} r="5" fill={TEMP} className="wx-dot" />
-        </g>}
-      </svg>
-      {sel != null && <Tip x={x(sel)} w={w}><b>{h(hours[sel].time)} · {Math.round(hours[sel].temp)}°</b> ressenti {Math.round(hours[sel].feels)}°</Tip>}
-    </div>
+    <section className="card wx-timeline">
+      <div className="wx-axis-col" aria-hidden>
+        <div className="wx-row-title">Température</div>
+        <div className="wx-ticks" style={{ height: TH }}>{tTicks.map((v) => <span key={v} style={{ top: yT(v) - 7 }}>{v}°</span>)}</div>
+        <div className="wx-row-title">Risque de pluie</div>
+        <div className="wx-ticks" style={{ height: RH }}>{[0, 50, 100].map((v) => <span key={v} style={{ top: yR(v) - 7 }}>{v}%</span>)}</div>
+      </div>
+      <div className="wx-scroll" ref={scroller} onScroll={onScroll}>
+        <div className="wx-inner" style={{ width: W + AXIS + 8, paddingLeft: AXIS }} onClick={onTap}>
+          <div className="wx-row-title" />
+          <svg width={W} height={TH} role="img" aria-label="Température heure par heure">
+            <defs><linearGradient id="wx-area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={TEMP} stopOpacity=".28" /><stop offset="1" stopColor={TEMP} stopOpacity="0" /></linearGradient></defs>
+            {tTicks.map((v) => <line key={v} x1={0} x2={W} y1={yT(v)} y2={yT(v)} className="wx-grid" />)}
+            {mids.map((i) => <g key={i}><line x1={i * PX} x2={i * PX} y1={0} y2={TH} className="wx-mid" />
+              <text x={i * PX + 4} y={11} className="wx-dayname">{new Date(`${hours[i].day}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric' })}</text></g>)}
+            {nowIdx >= 0 && <line x1={x(nowIdx)} x2={x(nowIdx)} y1={Ttop - 6} y2={TH} className="wx-now" />}
+            <path d={`${line} L${x(n - 1)} ${TH} L${x(0)} ${TH} Z`} fill="url(#wx-area)" />
+            <path d={line} fill="none" stroke={TEMP} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+            {tip != null && <><line x1={x(tip)} x2={x(tip)} y1={Ttop - 6} y2={TH} className="wx-cross" /><circle cx={x(tip)} cy={yT(temps[tip])} r="5" fill={TEMP} className="wx-dot" /></>}
+          </svg>
+          <div className="wx-row-title" />
+          <svg width={W} height={RH} role="img" aria-label="Risque de pluie heure par heure">
+            {[50, 100].map((v) => <line key={v} x1={0} x2={W} y1={yR(v)} y2={yR(v)} className="wx-grid" />)}
+            {mids.map((i) => <line key={i} x1={i * PX} x2={i * PX} y1={0} y2={RH} className="wx-mid" />)}
+            {hours.map((p, i) => p.rainPct > 0 && <rect key={i} x={x(i) - bw / 2} y={yR(p.rainPct)} width={bw} height={Math.max(1, yR(0) - yR(p.rainPct))} rx="2"
+              fill={RAIN} opacity={tip == null || tip === i ? 1 : 0.45} />)}
+            <line x1={0} x2={W} y1={yR(0)} y2={yR(0)} className="wx-base" />
+            {nowIdx >= 0 && <line x1={x(nowIdx)} x2={x(nowIdx)} y1={0} y2={RH} className="wx-now" />}
+            {tip != null && <line x1={x(tip)} x2={x(tip)} y1={0} y2={RH} className="wx-cross" />}
+          </svg>
+          <div className="wx-hours">
+            {hours.map((p) => <div key={p.i} className={`wx-hour${p.i === nowIdx ? ' now' : ''}${p.i === tip ? ' on' : ''}`}>
+              <small>{h(p.time)}</small>
+              <WeatherIcon w={p.w} size={22} />
+              <b>{Math.round(p.temp)}°</b>
+              <small className="wx-pct">{p.rainPct}%</small>
+            </div>)}
+          </div>
+          {t && <div className="wx-tip" style={{ left: AXIS + Math.min(Math.max(x(tip!), 110), W - 110) }}>
+            <b>{new Date(`${t.day}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'short' }).replace('.', '')} {h(t.time)} · {Math.round(t.temp)}°</b>
+            <span>ressenti {Math.round(t.feels)}° · pluie {t.rainPct} %{t.mm >= 0.1 ? ` (${t.mm.toFixed(1).replace('.', ',')} mm)` : ''} · vent {Math.round(t.wind)} km/h</span>
+          </div>}
+        </div>
+      </div>
+    </section>
   )
 }
 
-function RainChart({ hours, nowIdx, hover, setHover }: ChartProps) {
-  const [ref, w] = useWidth()
-  const H = 96, top = 14, bottom = 22, n = hours.length
-  if (n < 2) return null
-  const step = (w - PAD.l - PAD.r) / (n - 1)
-  const bw = Math.max(3, step - 2)  // 2 px d'espace entre les barres
-  const x = (i: number) => PAD.l + i * step
-  const y = (p: number) => top + (1 - p / 100) * (H - top - bottom)
-  const sel = hover
-  return (
-    <div ref={ref} className="wx-chart" onPointerDown={(e) => scrub(e, n, w, setHover)} onPointerMove={(e) => e.buttons || e.pointerType === 'touch' ? scrub(e, n, w, setHover) : undefined}>
-      <svg width={w} height={H} role="img" aria-label="Risque de pluie heure par heure">
-        {[0, 50, 100].map((p) => <g key={p}><line x1={PAD.l} x2={w - PAD.r} y1={y(p)} y2={y(p)} className="wx-grid" /><text x={PAD.l - 5} y={y(p) + 3.5} className="wx-axis" textAnchor="end">{p}%</text></g>)}
-        {[0, 6, 12, 18, 23].map((i) => i < n && <text key={i} x={x(i)} y={H - 6} className="wx-axis" textAnchor={i === 0 ? 'start' : i === 23 ? 'end' : 'middle'}>{h(hours[i].time)}</text>)}
-        {hours.map((p, i) => p.rainPct > 0 && <rect key={i} x={x(i) - bw / 2} y={y(p.rainPct)} width={bw} height={Math.max(1, y(0) - y(p.rainPct))} rx={Math.min(2, bw / 2)}
-          fill={RAIN} opacity={sel == null || sel === i ? 1 : 0.45} />)}
-        <line x1={PAD.l} x2={w - PAD.r} y1={y(0)} y2={y(0)} className="wx-base" />
-        {nowIdx >= 0 && <line x1={x(nowIdx)} x2={x(nowIdx)} y1={top - 6} y2={H - bottom} className="wx-now" />}
-        {sel != null && <line x1={x(sel)} x2={x(sel)} y1={top - 6} y2={H - bottom} className="wx-cross" />}
-      </svg>
-      {sel != null && <Tip x={x(sel)} w={w}><b>{h(hours[sel].time)} · {hours[sel].rainPct} %</b>{hours[sel].mm >= 0.1 ? ` ${hours[sel].mm.toFixed(1).replace('.', ',')} mm` : ' pas de pluie'}</Tip>}
-    </div>
-  )
+function Stats({ d }: { d: DayDetail }) {
+  const hum = d.hours.length ? Math.round(d.hours.reduce((s, x) => s + x.humidity, 0) / d.hours.length) : null
+  const tiles: [string, string, string?][] = []
+  if (d.sunrise && d.sunset) tiles.push(['Soleil', `${hm(d.sunrise)} → ${hm(d.sunset)}`, d.daylight != null ? `${dur(d.daylight)} de jour` : 'lever → coucher'])
+  if (d.sunshine != null) tiles.push(['Ensoleillement', dur(d.sunshine), d.daylight ? `${Math.round((d.sunshine / d.daylight) * 100)} % de la journée` : undefined])
+  tiles.push(['Pluie', d.mm >= 0.1 ? `${d.mm.toFixed(1).replace('.', ',')} mm` : 'Aucune',
+    [d.rainPctMax != null ? `risque max ${d.rainPctMax} %` : '', d.rainHours ? `${Math.round(d.rainHours)} h de pluie` : ''].filter(Boolean).join(' · ') || undefined])
+  if (d.windMax != null) tiles.push(['Vent', `${Math.round(d.windMax)} km/h`,
+    [d.windDir != null ? `du ${dirLabel(d.windDir)}` : '', d.gustMax != null ? `rafales ${Math.round(d.gustMax)}` : ''].filter(Boolean).join(' · ') || undefined])
+  if (d.uv != null) tiles.push(['Indice UV', `${Math.round(d.uv)}`, uvLabel(d.uv)])
+  if (hum != null) tiles.push(['Humidité', `${hum} %`, 'moyenne'])
+  return <div className="wx-tiles">
+    {tiles.map(([label, value, sub]) => <div key={label} className="wx-tile"><small>{label}</small><b>{value}</b>{sub && <span className="muted">{sub}</span>}</div>)}
+  </div>
 }
-
-const Tip = ({ x, w, children }: { x: number; w: number; children: React.ReactNode }) =>
-  <div className="wx-tip" style={{ left: Math.min(Math.max(x, 70), w - 70) }}>{children}</div>
