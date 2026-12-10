@@ -2,7 +2,6 @@ import { Screen } from '../components/Layout'
 import { BackButton } from '../components/BackButton'
 import { AdminUsage } from '../components/AdminUsage'
 import { AdminStats } from '../components/AdminStats'
-import { AdminOrphans } from '../components/AdminOrphans'
 import { AdminCircles } from '../components/Circles'
 import { AdminBeers, AdminFeedback } from '../components/Feedback'
 import { useIsAdmin } from '../lib/admin'
@@ -16,7 +15,6 @@ export default function AdminPage() {
         {!admin && <p className="empty">Réservé aux admins de l'appli.</p>}
         {admin && <AdminStats />}
         <AdminUsage />
-        {admin && <AdminOrphans />}
         <AdminCircles />
         <AdminBeers />
         <AdminFeedback />

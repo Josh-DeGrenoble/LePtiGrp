@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { LimitedInput } from './LimitedInput'
-import { IconClose, IconPlus, IconTrash } from './Icons'
+import { IconClose, IconDown, IconPlus, IconTrash } from './Icons'
 import { between, sections } from '../lib/notes'
 import type { List, ListItem } from '../lib/supabase'
 
@@ -13,6 +13,7 @@ export type EditorActions = {
   addCategory: (name: string) => void
   renameCategory: (from: string, to: string) => void
   removeCategory: (cat: string) => void
+  moveCategory: (cat: string, dir: -1 | 1) => void
 }
 
 /** Mode édition d'un pense-bête : éléments et catégories, tri par glisser-déposer avec la poignée ⠿ */
@@ -24,6 +25,7 @@ export function NoteEditor({ list, items, act }: { list: List | null; items: Lis
   const [drag, setDrag] = useState<{ id: number; rows: Row[] } | null>(null)
   const els = useRef(new Map<string, HTMLElement>())
   const rows = drag?.rows ?? flat()
+  const catList = rows.filter((r) => !r.item && r.cat !== null).map((r) => r.cat!)
 
   // ---- Glisser-déposer (doigt ou souris) : l'élément change de place dès qu'on dépasse le milieu d'un voisin
   const start = (e: React.PointerEvent, item: ListItem) => {
@@ -78,6 +80,8 @@ export function NoteEditor({ list, items, act }: { list: List | null; items: Lis
               <LimitedInput max={30} defaultValue={r.cat} key={r.cat} aria-label="Nom de la catégorie"
                 onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== r.cat) act.renameCategory(r.cat!, v) }}
                 onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+              <button className="icon-btn cat-move up" disabled={r.cat === catList[0]} onClick={() => act.moveCategory(r.cat!, -1)} aria-label="Monter la catégorie"><IconDown size={18} /></button>
+              <button className="icon-btn cat-move" disabled={r.cat === catList.at(-1)} onClick={() => act.moveCategory(r.cat!, 1)} aria-label="Descendre la catégorie"><IconDown size={18} /></button>
               <button className="icon-btn" onClick={() => act.removeCategory(r.cat!)} aria-label="Supprimer la catégorie"><IconTrash size={18} /></button>
             </>}
           </div>, add]
