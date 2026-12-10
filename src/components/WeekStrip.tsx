@@ -5,6 +5,7 @@ import { readCache, useOnResume, writeCache } from '../lib/network'
 import { occursOn, ymdOf } from '../lib/tools'
 import { useWeather } from '../lib/weather'
 import { WeatherIcon } from './WeatherIcon'
+import { IconBack } from './Icons'
 
 type Row = CalEvent & { event_replies?: { user_id: string; going: boolean }[]; event_files?: { id: string }[] }
 const DAYS = 60
@@ -61,7 +62,7 @@ export function WeekStrip() {
           </button>
         })}
       </div>
-      {away && <button className="day-today" onClick={toToday}>Aujourd'hui</button>}
+      {away && <button className="day-today" onClick={toToday} aria-label="Revenir à aujourd'hui"><IconBack size={22} /></button>}
     </div>
   )
 }

@@ -42,6 +42,7 @@ export function toWeather(code: number, mm: number, max: number, min: number): D
   let drops: DayWeather['drops'] = mm < 1 ? 0 : mm < 5 ? 1 : mm < 15 ? 2 : 3
   if (wet && !drops) drops = 1
   if (kind === 'sun' && drops) kind = 'part'  // soleil + pluie = mi-nuageux qui pleut
+  if (kind === 'part' && drops >= 2) kind = 'cloud'  // grosse pluie : nuage gris moyen / foncé
   return { kind, drops, max: Math.round(max), min: Math.round(min) }
 }
 
