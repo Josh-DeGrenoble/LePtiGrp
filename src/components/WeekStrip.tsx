@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase, type CalEvent } from '../lib/supabase'
+import { useMe } from '../lib/auth'
 import { readCache, useOnResume, writeCache } from '../lib/network'
 import { occursOn, ymdOf } from '../lib/tools'
 import { useWeather } from '../lib/weather'
@@ -18,6 +19,7 @@ const scope = (e: Row) => e.conversation_id ? 'conv' : e.participants.length > 1
  */
 export function WeekStrip() {
   const nav = useNavigate()
+  const me = useMe()
   const [events, setEvents] = useState<Row[]>(() => readCache<Row[]>('calendar', []))
   const [away, setAway] = useState(false)
   const bar = useRef<HTMLDivElement>(null)
@@ -61,7 +63,7 @@ export function WeekStrip() {
               <b>{dt.getDate()}</b>
               {hasWx && <span className="day-temp" />}
             </>}
-            <span className="day-marks">{evs.slice(0, 3).map((e) => <i key={e.id} className={scope(e)} />)}</span>
+            <span className="day-marks">{evs.slice(0, 3).map((e) => <i key={e.id} className={e.event_replies?.some((r) => r.user_id === me && !r.going) ? 'no' : scope(e)} />)}</span>
           </DayDot>
         })}
       </div>

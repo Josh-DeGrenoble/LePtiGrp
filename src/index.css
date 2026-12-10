@@ -861,10 +861,11 @@ h1, .chat-title-text > span, .conv-name, .me-name, .sheet-title, .sgroup-title, 
 .cal-filters .segmented { flex: 1; margin: 0; }
 .cal-month-only { text-transform: capitalize; flex: none; }
 .event-scope { display: inline-flex; align-items: center; gap: 3px; margin-right: 6px; padding: 1px 7px; border-radius: 99px; font-size: 11.5px; font-weight: 600; vertical-align: 1px; }
-.event-scope.conv { background: color-mix(in srgb, var(--primary) 14%, transparent); color: var(--primary); }
-.event-scope.friends { background: #16a34a1f; color: #16a34a; }
+.event-scope.conv { background: color-mix(in srgb, var(--cal-conv, var(--primary)) 14%, transparent); color: var(--cal-conv, var(--primary)); }
+.event-scope.friends { background: color-mix(in srgb, var(--cal-friends, #16a34a) 12%, transparent); color: var(--cal-friends, #16a34a); }
 .event-scope.solo { background: var(--surface2); color: var(--muted); }
-.cal-dots i.friends { background: #16a34a; }
+.cal-dots i.conv { background: var(--cal-conv, var(--primary)); }
+.cal-dots i.friends { background: var(--cal-friends, #16a34a); }
 .cal-dots i.solo { background: var(--muted); }
 
 /* Accueil : barre des jours qui arrivent (WeekStrip) — défile dans la barre seulement, jamais la page */
@@ -879,7 +880,9 @@ h1, .chat-title-text > span, .conv-name, .me-name, .sheet-title, .sgroup-title, 
 .day-dot.today small { color: var(--primary); font-weight: 700; }
 .day-marks { display: flex; gap: 2px; height: 5px; }
 .day-marks i { width: 5px; height: 5px; border-radius: 50%; background: var(--primary); }
-.day-marks i.friends { background: #16a34a; }
+.day-marks i.conv { background: var(--cal-conv, var(--primary)); }
+.day-marks i.friends { background: var(--cal-friends, #16a34a); }
+.day-marks i.no { background: var(--danger); }
 .day-marks i.solo { background: var(--muted); }
 .day-dot.wx small { white-space: nowrap; }
 .day-wx { display: grid; place-items: center; width: 100%; max-width: 44px; height: 36px; border-radius: 12px; }
@@ -959,6 +962,11 @@ h1, .chat-title-text > span, .conv-name, .me-name, .sheet-title, .sgroup-title, 
 .avatar-zoom { padding: 0; border-radius: 50%; cursor: zoom-in; }
 .profile-save { position: sticky; bottom: calc(-16px - env(safe-area-inset-bottom)); margin: 14px -16px calc(-16px - env(safe-area-inset-bottom)); padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--border); display: flex; gap: 8px; }
 .profile-save .btn { flex: 1; }
+/* « Je ne viens pas » : tout en rouge */
+.cal-dots i.no, .cal-day.on .cal-dots i.no { background: var(--danger); }
+.event-row.refused .note-name, .event-row.refused .event-date b, .event-row.refused .event-date small { color: var(--danger); }
+.event-row.refused .event-scope { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
+.event-row.refused { box-shadow: inset 3px 0 0 var(--danger); }
 .notif-chips { display: flex; align-items: center; gap: 8px; padding: 10px 14px; }
 .notif-chips > span { flex: 1; }
 
