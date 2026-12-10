@@ -99,11 +99,15 @@ end $$;
 
 create or replace function public.set_member_role(conv uuid, member uuid, new_role text)
 returns void language plpgsql security definer set search_path = public as $$
-declare target text;
+declare target text; me_role text := public.my_role(conv);
 begin
+  -- non-membre : my_role() vaut NULL et « NULL <> 'super_admin' » sautait tout le contrôle (audit 26/11)
+  if me_role is null then raise exception 'Tu ne fais pas partie de ce groupe'; end if;
+  if new_role not in ('super_admin', 'admin', 'member') then raise exception 'Rôle inconnu'; end if;
   if member = auth.uid() then raise exception 'Tu ne peux pas changer ton propre rôle'; end if;
   select role into target from members where conversation_id = conv and user_id = member;
-  if public.my_role(conv) <> 'super_admin' then
+  if target is null then raise exception 'Cette personne ne fait pas partie du groupe'; end if;
+  if me_role <> 'super_admin' then
     if not public.can(conv, 'manage_admins') then raise exception 'Tu ne peux pas gérer les admins'; end if;
     if new_role = 'super_admin' or target = 'super_admin' then raise exception 'Réservé au super admin'; end if;
   end if;

@@ -21,7 +21,8 @@ declare m messages; secret text;
 begin
   select * into m from messages where id = msg;
   if not found or m.deleted_at is not null then return; end if;
-  if not (m.author_id = auth.uid() or public.can(m.conversation_id, 'delete_others')) then
+  -- coalesce : un message sans auteur (NULL = moi vaut NULL) ne doit pas passer le contrôle (audit 10/12)
+  if not (coalesce(m.author_id = auth.uid(), false) or coalesce(public.can(m.conversation_id, 'delete_others'), false)) then
     raise exception 'Tu ne peux supprimer que tes messages';
   end if;
   -- un message épinglé est d'abord désépinglé (sans passer par « update of pinned_at » s'il ne l'était pas : pas de notif)

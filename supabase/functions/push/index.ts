@@ -31,7 +31,12 @@ const sendOne = async (s: Sub, payload: string) => {
     }
   }
 }
-const sendAll = (subs: Sub[], payload: string) => Promise.allSettled(subs.map((s) => sendOne(s, payload)))
+// Seulement les vrais services push (Google/Chrome/Opera, Firefox, Apple, Edge) : sinon un compte pouvait enregistrer
+// une adresse quelconque (y compris interne) et faire envoyer des requêtes par le serveur (SSRF). Même liste que security2.sql.
+const PUSH_HOST = /^https:\/\/(fcm\.googleapis\.com|android\.googleapis\.com|updates\.push\.services\.mozilla\.com|[a-z0-9.-]+\.push\.apple\.com|[a-z0-9.-]+\.notify\.windows\.com)\//
+const pushable = (s: Sub) => PUSH_HOST.test(s.endpoint)
+const sendAll = (subs: Sub[], payload: string) =>
+  Promise.allSettled(subs.map((s) => (pushable(s) ? sendOne(s, payload) : Promise.reject({ statusCode: 400, body: 'adresse hors des services push connus' }))))
 
 // ---------- Journal (push-log.sql) : une ligne par destinataire et par appareil, gardée 7 jours ----------
 type Log = { event: string; message_id?: number | null; conv?: string | null; user_id: string | null; device?: string | null; status?: number | null; note?: string | null }

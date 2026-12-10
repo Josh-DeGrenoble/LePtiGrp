@@ -150,7 +150,14 @@ with c(ordre, fichier, type, a, b) as (values
   (30, 'security.sql',      'noexec', 'public.log_activity_kv(uuid, text, uuid, text, text, text, text, text)', null),
 
   (31, 'push-log.sql',      'table',  'push_log', null), (31, 'push-log.sql', 'svc', 'push_log', null),
-  (31, 'push-log.sql',      'src',    'notify_push', 'timeout_milliseconds')
+  (31, 'push-log.sql',      'src',    'notify_push', 'timeout_milliseconds'),
+
+  (32, 'security2.sql',     'trg',    'messages_client_guard', null), (32, 'security2.sql', 'src', 'delete_message', 'coalesce(m.author_id'),
+  (32, 'security2.sql',     'src',    'leave_conversation', 'user_id = auth.uid()) then return'),
+  (32, 'security2.sql',     'src',    'set_member_role', 'ne fais pas partie'),
+  (32, 'security2.sql',     'fn',     'valid_avatar', null), (32, 'security2.sql', 'trg', 'profile_guard', null),
+  (32, 'security2.sql',     'trg',    'zz_conv_avatar_guard', null), (32, 'security2.sql', 'con', 'push_endpoint_check', 'googleapis'),
+  (32, 'security2.sql',     'mime',   'media', 'application/octet-stream'), (32, 'security2.sql', 'noanon', 'public', null)
 ),
 r as (
   select ordre, fichier, type, a, b, case type
@@ -182,6 +189,11 @@ r as (
                       else not has_table_privilege('authenticated', 'public.' || a, 'UPDATE') end
     when 'noexec' then case when to_regprocedure(a) is null then null
                        else not has_function_privilege('authenticated', a, 'EXECUTE') end
+    when 'mime' then exists (select 1 from storage.buckets where id = a and b = any(allowed_mime_types))
+    -- aucune fonction de l'appli appelable sans compte (rôle anon)
+    when 'noanon' then not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+                       where n.nspname = a and p.prokind in ('f', 'p') and has_function_privilege('anon', p.oid, 'EXECUTE')
+                         and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e'))
   end as ok
   from c
 )
@@ -198,6 +210,8 @@ select ordre,
            when 'nofk' then a || ' encore là'
            when 'noupd' then a || ' modifiable en entier'
            when 'noexec' then a || ' appelable'
+           when 'mime' then 'bucket ' || a || ' accepte tous les types'
+           when 'noanon' then 'fonctions appelables sans compte'
            when 'upd' then a || '.' || b || ' non modifiable'
            when 'svc' then 'service_role sans accès à ' || a
            when 'pol' then 'policy « ' || split_part(b, '|', 1) || ' » pas à jour'
