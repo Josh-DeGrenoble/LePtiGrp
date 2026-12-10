@@ -853,7 +853,8 @@ h1, .chat-title-text > span, .conv-name, .me-name, .sheet-title, .sgroup-title, 
 .event-when input[type=time], .event-until input { flex: 1; min-width: 0; }
 .event-until { margin: 0; align-items: center; }
 .event-until span { flex: none; }
-.event-create { margin-top: 14px; }
+.sheet-action { position: sticky; bottom: -6px; z-index: 2; margin: 14px -16px 0; padding: 10px 16px 8px; background: var(--bg); border-top: 1px solid var(--border); }
+.sheet:not(.from-top) .sheet-action { bottom: calc(-16px - env(safe-area-inset-bottom)); }
 /* calendrier : filtre du mois, à qui s'adresse l'événement */
 .cal-filters { display: flex; gap: 8px; align-items: center; }
 .cal-filters .segmented { flex: 1; margin: 0; }
