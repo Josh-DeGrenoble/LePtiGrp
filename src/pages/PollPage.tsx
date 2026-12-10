@@ -13,7 +13,7 @@ import { useMe } from '../lib/auth'
 import { IconCalendar, IconClose, IconLock, IconPencil, IconPlus, IconTrash } from '../components/Icons'
 import { supabase, errMsg, type Poll, type Vote } from '../lib/supabase'
 import { OfflineBanner, OfflineLocked } from '../components/OfflineLocked'
-import { forgetTool, isShared, usePeople } from '../lib/tools'
+import { forgetTool, isShared } from '../lib/tools'
 import { readCache, writeCache, useOnline } from '../lib/network'
 
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -48,7 +48,6 @@ export default function PollPage() {
   const [planTime, setPlanTime] = useState('20:00')
   const [making, setMaking] = useState(false)
   const me = useMe()
-  const people = usePeople(poll)
 
   const load = () => {
     supabase.from('polls').select('*').eq('id', id).maybeSingle().then(({ data }) => {
@@ -123,7 +122,7 @@ export default function PollPage() {
             </>}
         </div>}
         {poll?.conversation_id && <button className="btn wide" onClick={() => nav(`/c/${poll.conversation_id}`)}>Voir dans la conversation</button>}
-        {!ro && <ShareTool kind="polls" item={poll} people={people} me={me} onShared={(participants) => setPoll((p) => p && { ...p, participants })} />}
+        {!ro && <ShareTool kind="polls" item={poll} me={me} title={poll?.question} onShared={(patch) => setPoll((p) => p && { ...p, ...patch })} />}
         {poll && !ro && <button className="settings-row danger note-delete" onClick={destroy}><IconTrash /><span>Supprimer le sondage</span></button>}
       </>}
 

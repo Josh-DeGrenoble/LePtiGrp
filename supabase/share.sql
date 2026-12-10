@@ -32,3 +32,23 @@ begin
 end $$;
 revoke all on function public.share_tool(text, uuid, uuid[]) from public, anon;
 grant execute on function public.share_tool(text, uuid, uuid[]) to authenticated;
+
+-- Outil où je suis SEUL (Moi seul) : le rattacher à une conv, comme à la création.
+-- Seulement si pas déjà lié à une conv et sans autre participant ; il faut être membre de la conv
+-- (le trigger guard_tool vérifie en plus le droit « outil » du groupe).
+create or replace function public.set_tool_conv(kind text, tool uuid, conv uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  tbl text := case kind when 'notes' then 'lists' when 'accounts' then 'ledgers' when 'polls' then 'polls' when 'calendar' then 'events' end;
+  cur uuid; parts uuid[];
+begin
+  if tbl is null then raise exception 'Outil inconnu'; end if;
+  execute format('select conversation_id, participants from %I where id = $1 for update', tbl) into cur, parts using tool;
+  if parts is null or not (auth.uid() = any(parts)) then raise exception 'Introuvable ou pas d''accès'; end if;
+  if cur is not null then raise exception 'Déjà lié à une conversation'; end if;
+  if cardinality(parts) > 1 then raise exception 'Déjà partagé avec des amis'; end if;
+  if conv is null or not is_member(conv) then raise exception 'Tu ne fais pas partie de cette conversation'; end if;
+  execute format('update %I set conversation_id = $1 where id = $2', tbl) using conv, tool;
+end $$;
+revoke all on function public.set_tool_conv(text, uuid, uuid) from public, anon;
+grant execute on function public.set_tool_conv(text, uuid, uuid) to authenticated;

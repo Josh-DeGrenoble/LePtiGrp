@@ -261,6 +261,7 @@ export default function NoteList() {
       {ro && <OfflineBanner />}
       {editing && !ro ? <>
         <NoteEditor list={list} items={items} act={act} />
+        <ShareTool kind="notes" item={list} me={me} onShared={(patch) => setList((l) => l && { ...l, ...patch })} />
         {list && <button className="settings-row danger note-delete" onClick={destroy}><IconTrash /><span>Supprimer le pense-bête</span></button>}
       </> : <>
         {items.length === 0 && <p className="empty">Rien pour l'instant. Touche « Modifier » pour ajouter des éléments.</p>}
@@ -277,7 +278,6 @@ export default function NoteList() {
             <div className={`fold${open ? '' : ' out'}`}><div className="fold-in note-items">{ordered.map(row)}</div></div>
           </div>
         })}
-        {!ro && <ShareTool kind="notes" item={list} people={people} me={me} onShared={(participants) => setList((l) => l && { ...l, participants })} />}
       </>}
     </Screen>
   )

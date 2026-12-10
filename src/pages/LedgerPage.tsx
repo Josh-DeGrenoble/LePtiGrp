@@ -200,7 +200,7 @@ export default function LedgerPage() {
           ))}
         </div>
       </>}
-      {!ro && <ShareTool kind="accounts" item={ledger} people={people} me={me} onShared={(participants) => setLedger((l) => l && { ...l, participants })} />}
+      {!ro && <ShareTool kind="accounts" item={ledger} me={me} onShared={(patch) => setLedger((l) => l && { ...l, ...patch })} />}
       {ledger && !ro && <button className="settings-row danger note-delete" onClick={destroy}><IconTrash /><span>Supprimer les comptes</span></button>}
 
       <Sheet top open={filtering} onClose={() => setFiltering(false)} title="Filtrer les dépenses">
