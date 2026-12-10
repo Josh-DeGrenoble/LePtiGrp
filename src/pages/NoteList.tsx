@@ -116,6 +116,12 @@ export default function NoteList() {
       await run(dbWrite({ table: 'list_items', op: 'update', values: { category: to }, match: { list_id: id, category: from } }))
       setCategories(cats().map((c) => (c === from ? to : c)))
     },
+    moveCategory: (cat, dir) => {
+      const l = cats(), i = l.indexOf(cat), j = i + dir
+      if (i < 0 || j < 0 || j >= l.length) return
+      ;[l[i], l[j]] = [l[j], l[i]]
+      setCategories(l)
+    },
     removeCategory: async (cat) => {
       const n = items.filter((i) => i.category === cat).length
       if (n && !(await ask(`Supprimer la catégorie « ${cat} » ? Ses ${n} élément${n > 1 ? 's' : ''} passeront dans « Sans catégorie ».`))) return
