@@ -94,16 +94,18 @@ export type DayDetail = {
   day: string; w: DayWeather; hours: HourWeather[]
   sunrise: string | null; sunset: string | null; uv: number | null; windMax: number | null; gustMax: number | null
   rainPctMax: number | null; mm: number; feelsMax: number | null; feelsMin: number | null
+  sunshine: number | null; daylight: number | null; rainHours: number | null; windDir: number | null
 }
 type DetailCache = { key: string; at: number; days: Record<string, DayDetail> }
-const DETAIL = 'cache:weather-detail'
+const DETAIL = 'cache:weather-detail-v2'
 const DETAIL_TTL = 3600e3
 
 async function fetchDetail(city: City): Promise<Record<string, DayDetail>> {
-  const url = `https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}&timezone=auto&forecast_days=7`
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}&timezone=auto&forecast_days=16`
     + '&hourly=temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_speed_10m,relative_humidity_2m'
     + '&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,precipitation_sum,'
-    + 'precipitation_probability_max,sunrise,sunset,uv_index_max,wind_speed_10m_max,wind_gusts_10m_max'
+    + 'precipitation_probability_max,sunrise,sunset,uv_index_max,wind_speed_10m_max,wind_gusts_10m_max,'
+    + 'sunshine_duration,daylight_duration,precipitation_hours,wind_direction_10m_dominant'
   const res = await fetch(url)
   if (!res.ok) throw new Error('Météo indisponible')
   const j = await res.json()
@@ -122,12 +124,14 @@ async function fetchDetail(city: City): Promise<Record<string, DayDetail>> {
       sunrise: d.sunrise[i]?.slice(11, 16) ?? null, sunset: d.sunset[i]?.slice(11, 16) ?? null, uv: d.uv_index_max[i] ?? null,
       windMax: d.wind_speed_10m_max[i] ?? null, gustMax: d.wind_gusts_10m_max[i] ?? null, rainPctMax: d.precipitation_probability_max[i] ?? null,
       mm: d.precipitation_sum[i] ?? 0, feelsMax: d.apparent_temperature_max[i] ?? null, feelsMin: d.apparent_temperature_min[i] ?? null,
+      sunshine: d.sunshine_duration?.[i] ?? null, daylight: d.daylight_duration?.[i] ?? null,
+      rainHours: d.precipitation_hours?.[i] ?? null, windDir: d.wind_direction_10m_dominant?.[i] ?? null,
     }
   })
   return days
 }
 
-/** Détail des 7 jours (cache 1 h, hors ligne : dernier cache). `error` si rien à montrer. */
+/** Détail des 16 jours (cache 1 h, hors ligne : dernier cache). `error` si rien à montrer. */
 export function useWeatherDetail() {
   const s = getWeatherSettings()
   const key = s.city ? cityKey(s.city) : ''
