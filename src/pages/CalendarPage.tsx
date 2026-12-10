@@ -83,6 +83,7 @@ export default function CalendarPage() {
   const convName = new Map(convs.map((c) => [c.id, c.name ?? 'Discussion']))
   // à qui s'adresse l'événement : une conv, des amis choisis, ou moi seul
   const scope = (e: Row) => e.conversation_id ? 'conv' : e.participants.length > 1 ? 'friends' : 'solo'
+  const refused = (e: Row) => e.event_replies.some((r) => r.user_id === me && !r.going)
   const Scope = ({ e }: { e: Row }) => {
     const k = scope(e)
     return <span className={`event-scope ${k}`}>
@@ -139,7 +140,7 @@ export default function CalendarPage() {
             ? <button key={i} className={`dp-day cal-day${d === picked ? ' on' : ''}${d === today ? ' today' : ''}${d < today ? ' past' : ''}`}
                 onClick={() => setPicked(d === picked ? null : d)}>
                 {Number(d.slice(8))}
-                {byDay.has(d) && <span className="cal-dots">{byDay.get(d)!.slice(0, 3).map((e) => <i key={e.id} className={scope(e)} />)}</span>}
+                {byDay.has(d) && <span className="cal-dots">{byDay.get(d)!.slice(0, 3).map((e) => <i key={e.id} className={refused(e) ? 'no' : scope(e)} />)}</span>}
               </button>
             : <span key={i} />)}
         </div>
@@ -173,7 +174,7 @@ export default function CalendarPage() {
               const yes = e.event_replies.filter((r) => r.going).length
               const d = new Date(`${on}T12:00:00`)
               return (
-                <button key={e.id + on} className="settings-row event-row" onClick={() => open(e)}>
+                <button key={e.id + on} className={`settings-row event-row${mine && !mine.going ? ' refused' : ''}`} onClick={() => open(e)}>
                   <span className="event-date"><b>{d.getDate()}</b><small>{d.toLocaleDateString('fr-FR', { weekday: 'short' })}</small></span>
                   <span className="event-main">
                     <span className="note-name">{e.title}</span>
