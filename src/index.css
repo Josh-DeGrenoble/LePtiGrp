@@ -1247,3 +1247,6 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
 .push-log-head { display: flex; gap: 4px; align-items: baseline; }
 .push-log-head small { margin-left: auto; color: var(--muted, #888); white-space: nowrap; }
 .push-log li.ko .small:first-of-type { color: var(--muted, #888); }
+.build-info { display: flex; flex-direction: column; gap: 2px; margin-bottom: 14px; color: inherit; text-decoration: none; }
+.build-info b { font-size: 17px; }
+.build-info span:nth-child(3) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
