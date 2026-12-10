@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { LimitedInput } from './LimitedInput'
 import { IconClose, IconDown, IconPlus, IconTrash } from './Icons'
 import { between, sections } from '../lib/notes'
@@ -116,6 +116,19 @@ function AddItem({ cat, onAdd }: { cat: string | null; onAdd: (c: string, cat: s
   const [v, setV] = useState('')
   const [q, setQ] = useState('')
   const input = useRef<HTMLInputElement>(null)
+  // Texte tapé mais pas encore validé : enregistré quand la ligne disparaît (OK, retour, fermeture de l'appli)
+  const pending = useRef({ v, q, onAdd })
+  pending.current = { v, q, onAdd }
+  useEffect(() => {
+    const flush = () => {
+      const { v, q, onAdd } = pending.current
+      if (!v.trim()) return
+      pending.current.v = ''
+      onAdd(v.trim(), cat, q.trim() || null); setV(''); setQ('')
+    }
+    window.addEventListener('pagehide', flush)
+    return () => { window.removeEventListener('pagehide', flush); flush() }
+  }, [cat])
   const commit = () => {
     if (!v.trim()) return input.current?.focus()
     onAdd(v.trim(), cat, q.trim() || null); setV(''); setQ('')
@@ -140,6 +153,9 @@ function AddItem({ cat, onAdd }: { cat: string | null; onAdd: (c: string, cat: s
 
 function NewCategory({ onAdd }: { onAdd: (name: string) => void }) {
   const [v, setV] = useState('')
+  const pending = useRef({ v, onAdd })
+  pending.current = { v, onAdd }
+  useEffect(() => () => { const { v, onAdd } = pending.current; if (v.trim()) onAdd(v.trim()) }, [])
   return (
     <form className="edit-newcat" onSubmit={(e) => { e.preventDefault(); if (v.trim()) { onAdd(v.trim()); setV('') } }}>
       <LimitedInput max={30} placeholder="Nouvelle catégorie (ex. Bouffe)" value={v} onChange={(e) => setV(e.target.value)} />
