@@ -17,6 +17,7 @@ import { useOnResume } from '../lib/network'
 import { cachedConversations, fetchConversations } from '../lib/myConversations'
 import { useLongPress } from '../components/useLongPress'
 import { useDecrypted, type CipherRow } from '../lib/e2ee'
+import { WeekStrip } from '../components/WeekStrip'
 
 export default function Conversations() {
   const me = useMe()
@@ -96,6 +97,7 @@ export default function Conversations() {
         text="Ajoute des amis puis touche l'un d'eux pour discuter, ou crée un groupe."
         action={<><Link to="/friends" className="btn primary with-icon"><IconUserPlus size={18} /> Ajouter des amis</Link>
           <Link to="/new" className="btn">Créer un groupe</Link></>} />}
+      {convs.length > 0 && <WeekStrip />}
       {convs.length > 4 && <label className="conv-search"><IconSearch />
         <input placeholder="Rechercher" value={q} onChange={(e) => setQ(e.target.value)} type="search" /></label>}
       {favs.length > 0 && <section className="conv-section">

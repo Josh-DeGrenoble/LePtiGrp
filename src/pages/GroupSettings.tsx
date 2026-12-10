@@ -21,6 +21,7 @@ import { cachedFriends, loadFriends } from '../lib/friends'
 import { useAdminIds } from '../lib/admin'
 import { LinkedTools } from '../components/LinkedTools'
 import { shareHistory } from '../lib/e2ee'
+import { AvatarViewer } from '../components/AvatarViewer'
 import { PERMISSIONS, LEVEL_LABEL, levelOf, type Level } from '../lib/permissions'
 
 const ROLE_LABEL: Record<Role, string> = { super_admin: 'Super admin', admin: 'Admin', member: 'Membre' }
@@ -39,6 +40,7 @@ export default function GroupSettings() {
   const [renaming, setRenaming] = useState(false)
   const [pickDate, setPickDate] = useState(false)
   const [editPhoto, setEditPhoto] = useState(false)
+  const [zoom, setZoom] = useState<{ name: string; url: string | null | undefined; group?: boolean; edit?: boolean } | null>(null)
   const [friendIds, setFriendIds] = useState(() => cachedFriends().friends.map((f) => f.id))
   const [copied, setCopied] = useState(false)
   useEffect(() => { loadFriends().then((d) => setFriendIds(d.friends.map((f) => f.id))).catch(() => {}) }, [])
@@ -120,7 +122,8 @@ export default function GroupSettings() {
     <Screen header={<>
       <BackButton to={backTo} />
       <div className="chat-title">
-        <button className="avatar-btn" disabled={!conv.is_group || !c.can('edit_info')} onClick={() => setEditPhoto(true)} aria-label="Changer la photo">
+        <button className="avatar-btn" onClick={() => setZoom({ name: c.title, url: conv.is_group ? conv.avatar_url : c.other?.avatar_url, group: c.members.length > 2,
+          edit: conv.is_group && c.can('edit_info') })} aria-label="Voir la photo en grand">
           <Avatar name={c.title} url={conv.is_group ? conv.avatar_url : c.other?.avatar_url} size={34} group={c.members.length > 2} />
         </button>
         <div className="title-stack">
@@ -163,7 +166,9 @@ export default function GroupSettings() {
           const r = effectiveRole(m)
           return (
             <div key={m.user_id} className="member-row srow">
-              <Avatar name={m.profiles?.display_name ?? '?'} url={m.profiles?.avatar_url} size={36} />
+              <button className="avatar-zoom" onClick={() => setZoom({ name: m.profiles?.display_name ?? '?', url: m.profiles?.avatar_url })} aria-label="Voir la photo en grand">
+                <Avatar name={m.profiles?.display_name ?? '?'} url={m.profiles?.avatar_url} size={36} />
+              </button>
               <button className="member-name" disabled={!canSetRole(m)} onClick={() => setRoleFor(m)}>
                 {m.profiles?.display_name}{m.user_id === me && ' (moi)'}
                 {conv.is_group && r !== 'member' && <span className="role-star" title={ROLE_LABEL[r]}><IconStar size={18} filled={r === 'super_admin'} /></span>}
@@ -242,6 +247,8 @@ export default function GroupSettings() {
       <Sheet open={editPhoto} onClose={() => setEditPhoto(false)} title="Logo du groupe" tall>
         <AvatarChooser name={c.title} value={conv.avatar_url} group onChange={async (url) => { await updateInfo({ avatar_url: url }); setEditPhoto(false) }} />
       </Sheet>
+      {zoom && <AvatarViewer name={zoom.name} url={zoom.url} group={zoom.group} onClose={() => setZoom(null)}
+        onEdit={zoom.edit ? () => { setZoom(null); setEditPhoto(true) } : undefined} />}
 
       <Sheet open={adding} onClose={() => { setAdding(false); setToAdd([]) }} title="Ajouter des membres">
         <FriendPicker selected={toAdd} onChange={setToAdd} exclude={c.members.map((m) => m.user_id)} />
