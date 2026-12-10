@@ -23,6 +23,7 @@ import { useIsAdmin } from '../lib/admin'
 import { TEXT_SCALES, getTextScale, setTextScale } from '../lib/textScale'
 import { ACCENTS, appColor, getAccent, setAccent } from '../lib/accent'
 import { Link } from 'react-router-dom'
+import { WeatherSettings } from '../components/WeatherSettings'
 
 /** Réglages par défaut de l'activité des outils (enregistrés sur le profil) */
 function ActivityDefaults() {
@@ -102,6 +103,8 @@ export default function Settings() {
         <PushHistory open={history} onClose={() => setHistory(false)} />
 
         {profile && <ActivityDefaults />}
+
+        <WeatherSettings />
 
         <AccentColor />
 

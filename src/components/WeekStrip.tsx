@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom'
 import { supabase, type CalEvent } from '../lib/supabase'
 import { readCache, useOnResume, writeCache } from '../lib/network'
 import { occursOn, ymdOf } from '../lib/tools'
+import { useWeather } from '../lib/weather'
+import { WeatherIcon } from './WeatherIcon'
 
 type Row = CalEvent & { event_replies?: { user_id: string; going: boolean }[]; event_files?: { id: string }[] }
 const DAYS = 60
@@ -17,6 +19,7 @@ export function WeekStrip() {
   const [events, setEvents] = useState<Row[]>(() => readCache<Row[]>('calendar', []))
   const [away, setAway] = useState(false)
   const bar = useRef<HTMLDivElement>(null)
+  const weather = useWeather()
 
   const load = () => {
     const query = (files: boolean) => supabase.from('events').select(`*, event_replies(user_id, going)${files ? ', event_files(id)' : ''}`).order('day').order('at_time', { nullsFirst: true })
@@ -30,6 +33,7 @@ export function WeekStrip() {
   useOnResume(load)
 
   const days = Array.from({ length: DAYS }, (_, i) => { const d = new Date(); d.setDate(d.getDate() + i); return ymdOf(d) })
+  const hasWx = days.some((d) => weather[d])
   const toToday = () => bar.current?.scrollTo({ left: 0, behavior: 'smooth' })
 
   return (
@@ -39,10 +43,20 @@ export function WeekStrip() {
           const dt = new Date(`${d}T12:00:00`)
           const evs = events.filter((e) => occursOn(e, d))
           const first = dt.getDate() === 1
-          return <button key={d} className={`day-dot${i === 0 ? ' today' : ''}`} onClick={() => nav(`/calendar?day=${d}`, { state: { from: '/' } })}
-            aria-label={`${dt.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}${evs.length ? `, ${evs.length} événement${evs.length > 1 ? 's' : ''}` : ''}`}>
-            <small>{first ? dt.toLocaleDateString('fr-FR', { month: 'short' }).replace('.', '') : dt.toLocaleDateString('fr-FR', { weekday: 'narrow' })}</small>
-            <b>{dt.getDate()}</b>
+          const wx = weather[d]
+          const label = first ? dt.toLocaleDateString('fr-FR', { month: 'short' }).replace('.', '') : dt.toLocaleDateString('fr-FR', { weekday: 'narrow' })
+          return <button key={d} className={`day-dot${i === 0 ? ' today' : ''}${wx ? ' wx' : ''}`} onClick={() => nav(`/calendar?day=${d}`, { state: { from: '/' } })}
+            aria-label={`${dt.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}${wx ? `, ${wx.max}° / ${wx.min}°` : ''}${evs.length ? `, ${evs.length} événement${evs.length > 1 ? 's' : ''}` : ''}`}>
+            {/* météo : le jour passe au-dessus, l'icône remplace le rond, max / min en dessous */}
+            {wx ? <>
+              <small>{label} {dt.getDate()}</small>
+              <span className="day-wx"><WeatherIcon w={wx} /></span>
+              <span className="day-temp"><b>{wx.max}°</b> {wx.min}°</span>
+            </> : <>
+              <small>{label}</small>
+              <b>{dt.getDate()}</b>
+              {hasWx && <span className="day-temp" />}
+            </>}
             <span className="day-marks">{evs.slice(0, 3).map((e) => <i key={e.id} className={scope(e)} />)}</span>
           </button>
         })}
