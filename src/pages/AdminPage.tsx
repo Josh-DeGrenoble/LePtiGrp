@@ -12,6 +12,7 @@ export default function AdminPage() {
   return (
     <Screen header={<><BackButton to="/settings" /><h1>Admin</h1><span className="icon-btn" /></>}>
       <div className="settings-page">
+        <BuildInfo />
         {!admin && <p className="empty">Réservé aux admins de l'appli.</p>}
         {admin && <AdminStats />}
         <AdminUsage />
@@ -20,5 +21,21 @@ export default function AdminPage() {
         <AdminFeedback />
       </div>
     </Screen>
+  )
+}
+
+/** Version installée : dernière PR mergée (ou branche de preview), commit et date du build */
+function BuildInfo() {
+  const b = __BUILD__
+  const repo = 'https://github.com/Josh-DeGrenoble/LePtiGrp'
+  const when = new Date(b.at).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+  const title = b.pr ? `PR #${b.pr}` : b.env === 'production' ? 'Production' : b.env === 'preview' ? `Preview · ${b.branch}` : `Local · ${b.branch}`
+  return (
+    <a className="card build-info" href={b.pr ? `${repo}/pull/${b.pr}` : `${repo}/commit/${b.sha}`} target="_blank" rel="noopener noreferrer">
+      <span className="muted small">Version installée</span>
+      <b>{title}</b>
+      <span className="muted small">{b.message.replace(/\s*\(#\d+\)\s*$/, '')}</span>
+      <span className="muted small">{b.sha} · build du {when}</span>
+    </a>
   )
 }

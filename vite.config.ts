@@ -1,8 +1,23 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
+import { execSync } from 'node:child_process'
+
+// Version affichée dans /admin : Vercel fournit le commit déployé ; en local, on lit git
+const git = (cmd: string) => { try { return execSync(`git ${cmd}`, { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() } catch { return '' } }
+const sha = process.env.VERCEL_GIT_COMMIT_SHA || git('rev-parse HEAD')
+const message = (process.env.VERCEL_GIT_COMMIT_MESSAGE || git('log -1 --format=%s')).split('\n')[0]
+const BUILD = {
+  sha: sha.slice(0, 7),
+  pr: message.match(/\(#(\d+)\)\s*$/)?.[1] ?? null,  // merge « squash » : « Titre (#70) »
+  message: message.slice(0, 120),
+  branch: process.env.VERCEL_GIT_COMMIT_REF || git('rev-parse --abbrev-ref HEAD'),
+  env: process.env.VERCEL_ENV || 'local',
+  at: new Date().toISOString(),
+}
 
 export default defineConfig({
+  define: { __BUILD__: JSON.stringify(BUILD) },
   plugins: [
     react(),
     VitePWA({
