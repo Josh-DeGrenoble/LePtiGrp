@@ -888,7 +888,7 @@ h1, .chat-title-text > span, .conv-name, .me-name, .sheet-title, .sgroup-title, 
 .day-temp b { color: var(--text); font-weight: 700; }
 .city-list { margin-top: 8px; }
 .city-row small { font-weight: 400; }
-.day-today { position: absolute; left: calc(((100% - 36px) / 7 - 36px) / 2); top: 15px; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--primary); color: var(--primary-text); box-shadow: 0 2px 8px #0004; animation: fade .15s; }
+.day-today { position: absolute; right: calc(((100% - 36px) / 7 - 36px) / 2); top: 15px; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--primary); color: var(--primary-text); box-shadow: 0 2px 8px #0004; animation: fade .15s; }
 .link-btn.with-icon { display: inline-flex; align-items: center; gap: 4px; }
 
 /* Photo de profil / de groupe en grand */
