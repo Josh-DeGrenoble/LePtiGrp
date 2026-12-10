@@ -14,14 +14,18 @@ import { useConversation } from '../lib/conversation'
 import { eventLabel, hhmm, remaining } from '../lib/format'
 import { Screen } from '../components/Layout'
 import { Avatar, colorOf } from '../components/Avatar'
-import { IconCheck, IconClose, IconFilter, IconPin, IconPoll, IconBell, IconSend, IconCamera, IconImage, IconCopy, IconTrash, IconMore, IconSmilePlus, IconReply, IconChat, IconArrowDown } from '../components/Icons'
+import { IconCheck, IconClose, IconFilter, IconPin, IconPoll, IconBell, IconSend, IconCamera, IconImage, IconCopy, IconTrash, IconMore, IconSmilePlus, IconReply, IconChat, IconArrowDown, IconClip, IconPlay } from '../components/Icons'
 import { ToolIcon } from '../components/ToolIcon'
 import { Sheet, SheetButton } from '../components/Sheet'
 import { EmojiPicker } from '../components/EmojiPicker'
 import { useLongPress, swallowNextClick } from '../components/useLongPress'
 import { Photo, Lightbox } from '../components/Photo'
 import { PhotoEditor } from '../components/PhotoEditor'
-import { uploadPhoto, type PhotoRef } from '../lib/media'
+import { uploadPhoto, uploadVideo, uploadChatFile, orientedPhoto, isVideoFile, type PhotoRef } from '../lib/media'
+import { isHiddenSnap, loadSeen, useSnapVersion } from '../lib/snaps'
+import { SnapViewer, type Snap } from '../components/SnapViewer'
+import { FileCard } from '../components/FileCard'
+import { AttachSheet, type Attach } from '../components/AttachSheet'
 import { useDecrypted, shareHistory, type Plain, type ReplyRef } from '../lib/e2ee'
 import { EmptyState } from '../components/EmptyState'
 
@@ -33,7 +37,7 @@ const PIN_DURATIONS: { label: string; ms: number | null }[] = [
 ]
 
 /** Critères combinables : des types (épinglés, sondages, activité des outils) OU entre eux, ET des auteurs (OU entre eux) */
-type Kind = 'pinned' | 'polls' | 'photos' | 'activity'
+type Kind = 'pinned' | 'polls' | 'photos' | 'files' | 'activity'
 type Filter = { kinds: Kind[]; authors: string[] }
 const NO_FILTER: Filter = { kinds: [], authors: [] }
 const flip = <T,>(xs: T[], x: T) => xs.includes(x) ? xs.filter((y) => y !== x) : [...xs, x]
@@ -81,6 +85,11 @@ export default function Chat() {
   }, [quick])
   const [pinDate, setPinDate] = useState('')
   const [viewPhoto, setViewPhoto] = useState<PhotoRef | null>(null)
+  // photos / vidéos des autres pas encore ouvertes : cachées (vignette « à voir ») jusqu'à leur ouverture
+  const [snaps, setSnaps] = useState<Snap[] | null>(null)
+  useSnapVersion()
+  useEffect(() => { loadSeen(id) }, [id])
+  useOnResume(useCallback(() => { loadSeen(id) }, [id]))
   const [, tick] = useState(0)
   const bottom = useRef<HTMLDivElement>(null)
   const plainOf = useDecrypted(messages)
@@ -194,7 +203,7 @@ export default function Chat() {
     return () => { supabase.removeChannel(ch); window.clearInterval(t); off() }
   }, [id, markRead, load])
 
-  const keepMsg = (m: Message) => (!filter.kinds.length || filter.kinds.some((k) => k === 'pinned' ? isPinned(m) : k === 'polls' ? !!m.poll_id : k === 'photos' ? !!m.has_media : m.kind === 'activity'))
+  const keepMsg = (m: Message) => (!filter.kinds.length || filter.kinds.some((k) => k === 'pinned' ? isPinned(m) : k === 'polls' ? !!m.poll_id : k === 'photos' ? isPhotoMsg(m) : k === 'files' ? m.media_kind === 'file' : m.kind === 'activity'))
     && (!filter.authors.length || filter.authors.includes(m.author_id ?? ''))
   const keep = (it: Item) => !active || (!!it.m && keepMsg(it.m))
   const sentIds = new Set(messages.map((m) => m.client_id))
@@ -283,7 +292,7 @@ export default function Chat() {
     const m = swipedMsg(g, target)
     if (!m) return
     const pl = plainOf(m)
-    const x = pl?.text ? pl.text.slice(0, 140) : pl?.photo ? '📷 Photo' : m.poll_id ? '📊 Sondage' : '…'
+    const x = pl?.text ? pl.text.slice(0, 140) : pl?.photo ? (pl.photo.v ? '🎬 Vidéo' : '📷 Photo') : pl?.file ? `📎 ${pl.file.n}` : m.poll_id ? '📊 Sondage' : '…'
     setReply({ c: m.client_id ?? `m${m.id}`, a: m.author_id, x })
   }
   // toucher la citation : on remonte au message d'origine (s'il est chargé)
@@ -296,7 +305,7 @@ export default function Chat() {
   // messages supprimés : leur citation dans une réponse est masquée aussi
   const goneKeys = new Set(messages.filter((m) => m.deleted_at).map((m) => m.client_id ?? `m${m.id}`))
   const whoName = (uid: string | null) => uid === me ? 'Toi' : names.get(uid ?? '') ?? 'Ancien membre'
-  const kindLabel = { pinned: <><IconPin size={14} filled /> Épinglés</>, polls: <><IconPoll size={14} /> Sondages</>, photos: <><IconImage size={14} /> Photos</>, activity: <><IconBell size={14} /> Activité</> }
+  const kindLabel = { pinned: <><IconPin size={14} filled /> Épinglés</>, polls: <><IconPoll size={14} /> Sondages</>, photos: <><IconImage size={14} /> Photos</>, files: <><IconClip size={14} /> Fichiers</>, activity: <><IconBell size={14} /> Activité</> }
 
   const act = async (fn: () => PromiseLike<{ error: unknown }>) => {
     const { error } = await fn()
@@ -310,6 +319,25 @@ export default function Chat() {
     if (error) notify(errMsg(error))
   }
   const reactsOf = (mid: number) => reactions.filter((r) => r.message_id === mid)
+  const hiddenSnap = (it: Item) => !!it.m && isHiddenSnap(it.m, me)
+  const snapOf = (m: Message): Snap[] => { const p = plainOf(m); return p?.photo ? [{ id: m.id, photo: p.photo, at: m.created_at, text: p.text || undefined, who: whoName(m.author_id) }] : [] }
+  // Dans une bulle : les photos / vidéos pas encore vues forment une vignette « à voir » ; 3 photos ou plus
+  // envoyées à la suite (sans texte) forment une grille des 4 premières
+  const segsOf = (g: Item[]): Seg[] => {
+    const bare = (it: Item) => {
+      if (!it.m || it.m.deleted_at || isPinned(it.m) || hiddenSnap(it)) return false
+      const p = plainOf(it.m)
+      return !!p?.photo && !p.text && !p.reply
+    }
+    const out: Seg[] = []
+    for (let j = 0; j < g.length;) {
+      let k = j
+      if (hiddenSnap(g[j])) { while (k < g.length && hiddenSnap(g[k])) k++; out.push({ kind: 'stub', its: g.slice(j, k), j }); j = k; continue }
+      if (bare(g[j])) { while (k < g.length && bare(g[k])) k++; if (k - j >= 3) { out.push({ kind: 'grid', its: g.slice(j, k), j }); j = k; continue } }
+      out.push({ kind: 'one', its: [g[j]], j }); j++
+    }
+    return out
+  }
 
   return (
     <Screen className="chat-screen" header={<>
@@ -388,13 +416,23 @@ export default function Chat() {
                   }}
                   className={`bubble${mine ? ' mine' : ''}${g.some((it) => it.m?.poll_id) ? ' has-poll' : ''}${g.every(pinnedLine) ? ' pinned' : ''}${!mine && g.some((it) => { const pl = it.m && plainOf(it.m); return !!pl && (pl.mention_all || pl.mentions.includes(me)) }) ? ' mentioned' : ''}`}>
                   {showWho && <div className="bubble-name" style={{ color: colorOf(name) }}>{name}</div>}
-                  {g.map((it, j) => <Fold key={it.key} line hidden={!keep(it)} dataKey={it.key} mid={it.m?.id} arrive={j > 0 && !mine && recent(it.created_at)}>
+                  {segsOf(g).map(({ kind, its, j }) => {
+                    const it = its[0], lastIt = its[its.length - 1]
+                    if (kind === 'stub') return <Fold key={it.key} line hidden={!its.some(keep)} dataKey={it.key} mid={it.m?.id} arrive={j > 0 && !mine && recent(it.created_at)}>
+                      <SnapStub ms={its.map((x) => x.m!)} plainOf={plainOf} onOpen={() => setSnaps(its.flatMap((x) => snapOf(x.m!)))} />
+                    </Fold>
+                    if (kind === 'grid') return <Fold key={it.key} line hidden={!its.some(keep)} dataKey={it.key} mid={it.m?.id} arrive={j > 0 && !mine && recent(it.created_at)}>
+                      <PhotoGrid ms={its.map((x) => x.m!)} plainOf={plainOf} mine={mine} last={j + its.length === g.length}
+                        onPhoto={setViewPhoto} onMenu={(m) => setSelected(m)} at={lastIt.created_at} />
+                    </Fold>
+                    return <Fold key={it.key} line hidden={!keep(it)} dataKey={it.key} mid={it.m?.id} arrive={j > 0 && !mine && recent(it.created_at)}>
                     {it.m ? <Line m={it.m} plain={plainOf(it.m)} mine={mine} names={names} last={j === g.length - 1} onPhoto={setViewPhoto}
                         replyName={whoName} onJump={jump} gone={(k) => goneKeys.has(k)}
                         onMenu={() => setSelected(it.m!)} onTap={() => setQuick((q) => q?.id === it.m!.id ? null : it.m!)}
                         reactions={reactsOf(it.m.id)} me={me} onReactions={(e) => { setReactsFor(it.m!.id); setReactTab(e) }} />
                       : <PendingLine p={it.p!} replyName={whoName} />}
-                  </Fold>)}
+                  </Fold>
+                  })}
                 </div>
               </div>
               </SwipeRow>
@@ -411,15 +449,17 @@ export default function Chat() {
       </div>
 
       {/* Visionneuse : toutes les photos de la conv, de la plus ancienne à la plus récente (balayer pour passer de l'une à l'autre) */}
-      <Lightbox photo={viewPhoto} photos={viewPhoto ? visible.map((m) => plainOf(m)?.photo).filter((p): p is PhotoRef => !!p) : undefined}
+      <Lightbox photo={viewPhoto} photos={viewPhoto ? visible.filter((m) => !isHiddenSnap(m, me)).map((m) => plainOf(m)?.photo).filter((p): p is PhotoRef => !!p) : undefined}
         onClose={() => setViewPhoto(null)} dateOf={(p) => visible.find((m) => plainOf(m)?.photo?.path === p.path)?.created_at} />
+      <SnapViewer snaps={snaps} onClose={() => setSnaps(null)} />
       <Sheet top open={filterOpen} onClose={() => setFilterOpen(false)} title="Filtrer les messages">
         <div className="filter-sheet">
           <div className="filter-chips">
             {([[null, 'Tous', null, visible.length],
               ['pinned', 'Épinglés', <IconPin size={15} />, visible.filter((m) => isPinned(m)).length],
               ['polls', 'Sondages', <IconPoll size={15} />, visible.filter((m) => m.poll_id).length],
-              ['photos', 'Photos', <IconImage size={15} />, visible.filter((m) => m.has_media).length],
+              ['photos', 'Photos', <IconImage size={15} />, visible.filter(isPhotoMsg).length],
+              ['files', 'Fichiers', <IconClip size={15} />, visible.filter((m) => m.media_kind === 'file').length],
               ['activity', 'Activité', <IconBell size={15} />, visible.filter((m) => m.kind === 'activity').length]] as [Kind | null, string, React.ReactNode, number][])
               .map(([k, label, icon, n]) => (
                 <button key={String(k)} className={`fchip${(k ? filter.kinds.includes(k) : !active) ? ' on' : ''}`}
@@ -520,6 +560,44 @@ function keepBig(old: Message, upd: Message): Message {
   if (upd.deleted_at) return { ...m, content: null, ciphertext: null, has_media: false, poll_id: null }
   for (const k of ['ciphertext', 'content', 'epoch', 'client_id'] as const) if (upd[k] == null && old[k] != null) (m as Record<string, unknown>)[k] = old[k]
   return m
+}
+
+/** Photo ou vidéo (les anciens messages avec photo n'ont pas de media_kind) */
+const isPhotoMsg = (m: Message) => !!m.has_media && m.media_kind !== 'file'
+
+type Seg = { kind: 'one' | 'grid' | 'stub'; its: Item[]; j: number }
+
+/** Photos / vidéos pas encore vues : une seule vignette, touche = plein écran façon Snap (ensuite elles s'affichent) */
+function SnapStub({ ms, plainOf, onOpen }: { ms: Message[]; plainOf: (m: Message) => Plain | undefined; onOpen: () => void }) {
+  const vids = ms.filter((m) => m.media_kind === 'video' || plainOf(m)?.photo?.v).length
+  const pics = ms.length - vids
+  const one = (n: number, w: string) => `${n} ${w}${n > 1 ? 's' : ''}`
+  const label = !vids ? (pics > 1 ? one(pics, 'photo') : 'Photo') : !pics ? (vids > 1 ? one(vids, 'vidéo') : 'Vidéo') : `${one(pics, 'photo')} et ${one(vids, 'vidéo')}`
+  const ready = ms.some((m) => plainOf(m)?.photo)
+  return (
+    <button className={`snap-stub${vids && !pics ? ' video' : ''}`} onClick={(e) => { e.stopPropagation(); if (ready) onOpen() }}>
+      <span className="snap-stub-icon">{vids && !pics ? <IconPlay size={18} /> : <IconImage size={18} />}</span>
+      <span className="snap-stub-text"><b>{label}</b><small>{ready ? 'Touche pour voir' : '🔒 Déchiffrement…'}</small></span>
+      <span className="msg-meta">{hhmm(new Date(ms[ms.length - 1].created_at))}</span>
+    </button>
+  )
+}
+
+/** 3 photos ou plus d'affilée : grille des 4 premières (+N sur la 4e) ; toucher = visionneuse, appui long = menu de cette photo */
+function PhotoGrid({ ms, plainOf, mine, last, at, onPhoto, onMenu }: {
+  ms: Message[]; plainOf: (m: Message) => Plain | undefined; mine: boolean; last: boolean; at: string
+  onPhoto: (p: PhotoRef) => void; onMenu: (m: Message) => void
+}) {
+  return (
+    <div className={`line has-photo photo-grid n${Math.min(4, ms.length)}`}>
+      {ms.slice(0, 4).map((m, i) => <GridTile key={m.id} m={m} photo={plainOf(m)!.photo!} more={i === 3 ? ms.length - 4 : 0} onPhoto={onPhoto} onMenu={onMenu} />)}
+      <span className="msg-meta photo-meta">{hhmm(new Date(at))}{mine && last && <span className="tick" aria-label="Envoyé">✓</span>}</span>
+    </div>
+  )
+}
+function GridTile({ m, photo, more, onPhoto, onMenu }: { m: Message; photo: PhotoRef; more: number; onPhoto: (p: PhotoRef) => void; onMenu: (m: Message) => void }) {
+  const press = useLongPress(() => onMenu(m), () => {})
+  return <div className="grid-tile" {...press}><Photo photo={photo} square more={more} onOpen={() => onPhoto(photo)} /></div>
 }
 
 /** Enveloppe qui replie / déplie son contenu en fondu (filtre des messages épinglés) ; `line` : une ligne dans une bulle */
@@ -653,7 +731,7 @@ function Line({ m, plain, mine, names, onMenu, onPhoto, last, onTap, reactions, 
   replyName: (uid: string | null) => string; onJump: (key: string) => void; gone: (key: string) => boolean
 }) {
   // appui court = réagir / épingler (sauf sur une photo, un sondage, un lien ou un bouton) ; appui long = toutes les options
-  const press = useLongPress(onMenu, (e) => { if (!(e.target as HTMLElement).closest('button, a, input, .poll, .photo, .react-chips')) onTap() })
+  const press = useLongPress(onMenu, (e) => { if (!(e.target as HTMLElement).closest('button, a, input, .poll, .photo, .file-card, .react-chips')) onTap() })
   const counts = new Map<string, { n: number; mine: boolean }>()
   for (const r of reactions) { const x = counts.get(r.emoji) ?? { n: 0, mine: false }; counts.set(r.emoji, { n: x.n + 1, mine: x.mine || r.user_id === me }) }
   const pinned = isPinned(m)
@@ -667,6 +745,7 @@ function Line({ m, plain, mine, names, onMenu, onPhoto, last, onTap, reactions, 
     <div className={`line${pinned ? ' pinned' : ''}${photo ? ' has-photo' : ''}`} {...press}>
       {plain?.reply && <Quote r={gone(plain.reply.c) ? { ...plain.reply, x: '🚫 Message supprimé' } : plain.reply} name={replyName(plain.reply.a)} onClick={() => onJump(plain.reply!.c)} />}
       {photo && <Photo photo={photo} onOpen={() => onPhoto(photo)} />}
+      {plain?.file && <FileCard f={plain.file} />}
       {!(photo && !plain.text) && <div className="bubble-text">{!plain ? <i className="muted">🔒 Déchiffrement…</i>
         : plain.status === 'locked' ? <i className="muted">🔒 Message illisible : envoyé avant ton arrivée ou avec une ancienne phrase</i>
         : plain.status === 'invalid' ? <i className="muted">⚠️ Message altéré ou signature invalide</i>
@@ -745,7 +824,37 @@ function Composer({ convId, members, me, canMentionAll, reply, replyName, onCanc
   }
 
   const [file, setFile] = useState<Blob | null>(null)
+  const [attach, setAttach] = useState<Attach | null>(null)
   const pickFile = (e: React.ChangeEvent<HTMLInputElement>) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) setFile(f) }
+  // Galerie : une seule photo = éditeur (dessin, texte) ; plusieurs photos ou une vidéo = feuille d'envoi
+  const pickMedia = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const fs = [...(e.target.files ?? [])].slice(0, 30); e.target.value = ''
+    if (fs.length === 1 && !isVideoFile(fs[0])) setFile(fs[0])
+    else if (fs.length) setAttach({ kind: 'media', files: fs })
+  }
+  const pickDoc = (e: React.ChangeEvent<HTMLInputElement>) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) setAttach({ kind: 'file', files: [f] }) }
+  const mentionsOf = (t: string) => ({ mentions: others.filter((m) => t.includes(`@${m.profiles!.display_name}`)).map((m) => m.user_id), mention_all: canMentionAll && /(^|\s)@tous\b/.test(t) })
+  // Chaque photo / vidéo / fichier = un message (chiffré puis envoyé) ; la légende va dans le message s'il n'y en a
+  // qu'un, sinon dans un message texte à la suite (les photos restent groupées en grille)
+  const sendAttach = async (a: Attach, caption: string, progress: (i: number) => void) => {
+    const one = a.files.length === 1
+    let first = true
+    for (const [i, f] of a.files.entries()) {
+      progress(i)
+      const client_id = crypto.randomUUID()
+      const text = one ? caption : ''
+      const base = { conversation_id: convId, author_id: me, content: text, ...mentionsOf(text), client_id, ...(first && reply ? { reply } : {}) }
+      try {
+        if (a.kind === 'file') queueMessage({ ...base, file: await uploadChatFile(convId, client_id, f) })
+        else if (isVideoFile(f)) queueMessage({ ...base, photo: await uploadVideo(convId, client_id, f) })
+        else queueMessage({ ...base, photo: await uploadPhoto(convId, client_id, await orientedPhoto(f)) })
+        first = false
+      } catch (e) { notify(`${a.files.length > 1 ? `${f.name} : ` : ''}${errMsg(e)}`) }
+    }
+    if (!one && caption.trim() && !first) queueMessage({ conversation_id: convId, author_id: me, content: caption.trim(), ...mentionsOf(caption) })
+    if (!first) onCancelReply()
+    setAttach(null)
+  }
   // Photo : chiffrée puis envoyée tout de suite dans Storage ; le message (avec sa clé) suit le chemin habituel
   const sendPhoto = async (canvas: HTMLCanvasElement, caption: string) => {
     const client_id = crypto.randomUUID()
@@ -782,12 +891,16 @@ function Composer({ convId, members, me, canMentionAll, reply, replyName, onCanc
         <button className="icon-btn" onClick={onCancelReply} aria-label="Annuler la réponse"><IconClose size={18} /></button>
       </div>}
       {file && <PhotoEditor file={file} onCancel={() => setFile(null)} onSend={sendPhoto} />}
+      <AttachSheet attach={attach} onClose={() => setAttach(null)} onSend={sendAttach} />
       <div className="composer">
         {!text && <>
           <label className="icon-btn composer-media" aria-label="Prendre une photo"><IconCamera />
             <input type="file" accept="image/*" capture="environment" hidden onChange={pickFile} /></label>
-          <label className="icon-btn composer-media" aria-label="Choisir une photo"><IconImage />
-            <input type="file" accept="image/*" hidden onChange={pickFile} /></label>
+          <label className="icon-btn composer-media" aria-label="Choisir des photos ou une vidéo"><IconImage />
+            <input type="file" accept="image/*,video/*" multiple hidden onChange={pickMedia} /></label>
+          {/* aucun type image dans accept : sinon Chrome Android propose d'abord appareil photo / galerie au lieu de « Fichiers » */}
+          <label className="icon-btn composer-media" aria-label="Joindre un fichier (PDF, billet…)"><IconClip size={22} />
+            <input type="file" accept="application/pdf,.pdf,application/vnd.apple.pkpass,.pkpass,text/plain,.txt" hidden onChange={pickDoc} /></label>
         </>}
         <textarea ref={input} rows={1} placeholder="Message…" value={text}
           onChange={(e) => setText(e.target.value)}
@@ -811,6 +924,7 @@ function PendingLine({ p, replyName }: { p: Pending; replyName: (uid: string | n
     <div className={`line new${p.failed ? ' failed' : slow ? ' slow' : ''}`}>
       {p.reply && <Quote r={p.reply} name={replyName(p.reply.a)} />}
       {p.photo && <Photo photo={p.photo} />}
+      {p.file && <FileCard f={p.file} />}
       {/* même mise en page que le message envoyé (heure + coche grisée) : rien ne bouge quand il arrive */}
       {p.content && <div className="bubble-text">{linkify(p.content)}<span className="msg-meta">{hhmm(new Date(p.created_at))}<span className="tick wait" aria-label="Envoi…">✓</span></span></div>}
       {p.failed ? <>

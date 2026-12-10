@@ -11,6 +11,8 @@ import { zip, type ZipEntry } from '../lib/zip'
 import { EmptyState } from '../components/EmptyState'
 import { IconDownload, IconImage } from '../components/Icons'
 import { ask, notify } from '../components/Dialog'
+import { useMe } from '../lib/auth'
+import { isHiddenSnap, loadSeen, useSnapVersion } from '../lib/snaps'
 
 /** Toutes les photos d'une conversation (déchiffrées sur le téléphone) */
 export default function MediaGallery() {
@@ -19,13 +21,17 @@ export default function MediaGallery() {
   const [loaded, setLoaded] = useState(false)
   const [view, setView] = useState<PhotoRef | null>(null)
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
+  const me = useMe()
+  useSnapVersion()
+  useEffect(() => { loadSeen(id) }, [id])
   useEffect(() => {
     supabase.from('messages').select('*').eq('conversation_id', id).eq('has_media', true)
       .order('created_at', { ascending: false }).limit(500)
       .then(({ data }) => { if (data) { setRows(data as Message[]); writeCache(`media:${id}`, data) } setLoaded(true) })
   }, [id])
   const plainOf = useDecrypted(rows)
-  const shots = rows.flatMap((m) => { const p = plainOf(m)?.photo; return p ? [{ p, at: m.created_at }] : [] })
+  // photos / vidéos pas encore ouvertes : pas dans la galerie non plus
+  const shots = rows.flatMap((m) => { const p = plainOf(m)?.photo; return p && !isHiddenSnap(m, me) ? [{ p, at: m.created_at }] : [] })
   const photos = shots.map((s) => s.p)
   const dates = new Map(shots.map((s) => [s.p.path, s.at]))
   const dateOf = (p: PhotoRef) => dates.get(p.path)
@@ -60,7 +66,7 @@ export default function MediaGallery() {
         <span>Préparation des photos… {progress.done} / {progress.total}</span>
         <span className="dl-bar"><span style={{ width: `${(100 * progress.done) / progress.total}%` }} /></span>
       </div>}
-      {loaded && !photos.length && <EmptyState icon={<IconImage size={34} />} title="Aucune photo" text="Les photos envoyées dans cette conversation apparaîtront ici." />}
+      {loaded && !photos.length && <EmptyState icon={<IconImage size={34} />} title="Aucune photo" text="Les photos et vidéos envoyées dans cette conversation apparaîtront ici." />}
       <div className="media-grid">
         {photos.map((p) => <Photo key={p.path} photo={p} square onOpen={() => setView(p)} />)}
       </div>

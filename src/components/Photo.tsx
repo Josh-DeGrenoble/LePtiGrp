@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
-import { cachedPhoto, photoUrl, downloadPhoto, type PhotoRef } from '../lib/media'
-import { IconBack, IconClose, IconDownload } from './Icons'
+import { cachedPhoto, photoUrl, downloadPhoto, duration, type PhotoRef } from '../lib/media'
+import { IconBack, IconClose, IconDownload, IconPlay } from './Icons'
 import { notify } from './Dialog'
 import { useBackClose } from '../lib/backClose'
 
 /** Photo déchiffrée à la volée ; miniature floue en attendant */
-export function Photo({ photo, onOpen, square }: { photo: PhotoRef; onOpen?: () => void; square?: boolean }) {
-  const [url, setUrl] = useState(() => cachedPhoto(photo) ?? null)
+export function Photo({ photo, onOpen, square, more }: { photo: PhotoRef; onOpen?: () => void; square?: boolean; more?: number }) {
+  // vidéo : seulement son image d'aperçu (la vidéo n'est téléchargée qu'à l'ouverture)
+  const [url, setUrl] = useState(() => photo.v ? photo.po ?? null : cachedPhoto(photo) ?? null)
   const [failed, setFailed] = useState(false)
   useEffect(() => {
     let alive = true
-    if (!url && !failed) photoUrl(photo).then((u) => { if (!alive) return; if (u) setUrl(u); else setFailed(true) }).catch(() => alive && setFailed(true))
+    if (!url && !failed && !photo.v) photoUrl(photo).then((u) => { if (!alive) return; if (u) setUrl(u); else setFailed(true) }).catch(() => alive && setFailed(true))
     return () => { alive = false }
   }, [photo, url, failed])
   // Retour du réseau : on retente
@@ -22,23 +23,31 @@ export function Photo({ photo, onOpen, square }: { photo: PhotoRef; onOpen?: () 
   }, [failed])
   return (
     <button type="button" className={`photo${square ? ' square' : ''}`} onClick={(e) => { e.stopPropagation(); onOpen?.() }}
-      style={square ? undefined : { aspectRatio: `${photo.w} / ${photo.h}` }} aria-label="Voir la photo">
+      style={square ? undefined : { aspectRatio: `${photo.w} / ${photo.h}` }} aria-label={photo.v ? 'Voir la vidéo' : 'Voir la photo'}>
       <img src={url ?? photo.th} className={url ? '' : 'blur'} alt="" draggable={false} />
+      {photo.v && <span className="video-badge"><IconPlay size={14} />{duration(photo.v.d)}</span>}
+      {!!more && <span className="grid-more">+{more}</span>}
       {failed && <span className="photo-failed">{navigator.onLine ? '🔒 Photo indisponible' : 'Hors ligne : photo pas encore téléchargée'}</span>}
     </button>
   )
 }
 
-/** Une photo de la visionneuse : nette dès qu'elle est déchiffrée */
-function Slide({ photo }: { photo: PhotoRef | undefined }) {
+/** Une photo de la visionneuse : nette dès qu'elle est déchiffrée. Vidéo : chargée et lue seulement quand elle est affichée */
+function Slide({ photo, active }: { photo: PhotoRef | undefined; active: boolean }) {
   const [url, setUrl] = useState<string | null>(() => (photo ? cachedPhoto(photo) ?? null : null))
+  const load = !!photo && (!photo.v || active)
   useEffect(() => {
-    if (!photo) return
+    if (!photo || !load) return
     let alive = true
     setUrl(cachedPhoto(photo) ?? null)
     photoUrl(photo).then((u) => alive && setUrl(u)).catch(() => {})
     return () => { alive = false }
-  }, [photo?.path]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [photo?.path, load]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (photo?.v) return <div className="lb-slide">
+    {active && url
+      ? <video src={url} poster={photo.po} controls autoPlay playsInline onClick={(e) => e.stopPropagation()} onTouchStart={(e) => { if (e.touches[0].clientY > window.innerHeight - 90) e.stopPropagation() }} />
+      : <div className="lb-video-wait"><img src={photo.po ?? photo.th} alt="" draggable={false} />{active && <span className="spinner" aria-label="Chargement de la vidéo" />}</div>}
+  </div>
   return <div className="lb-slide">{photo && <img src={url ?? photo.th} className={url ? '' : 'blur'} alt="" draggable={false} onClick={(e) => e.stopPropagation()} />}</div>
 }
 
@@ -124,10 +133,10 @@ export function Lightbox({ photo, photos, onClose, dateOf }: { photo: PhotoRef |
   return (
     <div className="lightbox" style={{ background: `rgba(0,0,0,${(0.93 * fade).toFixed(3)})` }} onClick={onClose} onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={onTouchEnd}>
       <div className="lb-track" style={track} onTransitionEnd={done}>
-        {[idx - 1, idx, idx + 1].map((i) => <Slide key={list[i]?.path ?? `vide${i - idx}`} photo={list[i]} />)}
+        {[idx - 1, idx, idx + 1].map((i) => <Slide key={list[i]?.path ?? `vide${i - idx}`} photo={list[i]} active={i === idx && !anim} />)}
       </div>
       <button className="pe-btn lb-close" onClick={onClose} aria-label="Fermer"><IconClose size={22} /></button>
-      <button className="pe-btn lb-save" aria-label="Télécharger la photo" onClick={(e) => {
+      <button className="pe-btn lb-save" aria-label={list[idx]?.v ? 'Télécharger la vidéo' : 'Télécharger la photo'} onClick={(e) => {
         e.stopPropagation()
         const p = list[idx]
         if (p) downloadPhoto(p, dateOf?.(p)).catch((err: Error) => notify(err.message))

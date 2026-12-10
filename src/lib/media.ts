@@ -1,11 +1,16 @@
 /** Photos chiffrées de bout en bout : compression, chiffrement, envoi dans Supabase Storage, lecture */
 import { supabase } from './supabase'
-import { ready, sealFile, openFile, type PhotoRef } from './crypto/core'
+import { ready, sealFile, openFile, type PhotoRef, type FileRef } from './crypto/core'
+import { detectType, cleanName, downloadName } from './eventFiles'
 
-export type { PhotoRef }
+export type { PhotoRef, FileRef }
 const BUCKET = 'media'
 const MAX = 1600       // côté le plus long, en pixels
 const QUALITY = 0.8
+/** Plafond d'une vidéo (le bucket accepte 50 Mo, chiffrement compris) */
+export const VIDEO_MAX = 45 * 1024 * 1024
+/** Plafond d'un fichier joint */
+export const FILE_MAX = 20 * 1024 * 1024
 
 const toBlob = (c: HTMLCanvasElement, q: number) =>
   new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('Image illisible'))), 'image/jpeg', q))
@@ -139,7 +144,7 @@ async function sealedBytes(path: string): Promise<Uint8Array | null> {
   const { data, error } = await supabase.storage.from(BUCKET).download(path)
   if (error || !data) return null
   const bytes = new Uint8Array(await data.arrayBuffer())
-  if (cache) {
+  if (cache && bytes.length < 12 * 1024 * 1024) {  // grosses vidéos : pas gardées sur le téléphone
     cache.put(cacheKey(path), new Response(bytes as BlobPart))
       .then(async () => { const keys = await cache.keys(); for (const k of keys.slice(0, Math.max(0, keys.length - MEDIA_MAX))) await cache.delete(k) })
       .catch(() => { /* stockage plein */ })
@@ -165,7 +170,7 @@ export function photoUrl(ref: PhotoRef): Promise<string | null> {
       if (!sealed) return null
       const plain = openFile(sealed, ref.k)
       if (!plain) return null
-      const url = URL.createObjectURL(new Blob([plain as BlobPart], { type: 'image/jpeg' }))
+      const url = URL.createObjectURL(new Blob([plain as BlobPart], { type: ref.v ? safeVideoType(ref.v.m) : 'image/jpeg' }))
       urls.set(ref.path, url)
       return url
     })().finally(() => loading.delete(ref.path))
@@ -186,7 +191,7 @@ export function photoName(ref: PhotoRef, at?: string) {
   const d = at ? new Date(at) : null
   const p = (n: number) => String(n).padStart(2, '0')
   const when = d ? `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}h${p(d.getMinutes())}` : 'photo'
-  return `LePtiGrp-${when}-${ref.path.slice(-4)}.jpg`
+  return `LePtiGrp-${when}-${ref.path.slice(-4)}.${ref.v ? (ref.v.m.includes('webm') ? 'webm' : ref.v.m.includes('quicktime') ? 'mov' : 'mp4') : 'jpg'}`
 }
 
 /** Enregistre un fichier (Téléchargements du téléphone) */
@@ -201,6 +206,91 @@ export function saveFile(blob: Blob, name: string) {
 /** Télécharge une photo déchiffrée */
 export async function downloadPhoto(ref: PhotoRef, at?: string) {
   const bytes = await photoBytes(ref)
-  if (!bytes) throw new Error('Photo indisponible.')
-  saveFile(new Blob([bytes as BlobPart], { type: 'image/jpeg' }), photoName(ref, at))
+  if (!bytes) throw new Error(ref.v ? 'Vidéo indisponible.' : 'Photo indisponible.')
+  saveFile(new Blob([bytes as BlobPart], { type: ref.v ? safeVideoType(ref.v.m) : 'image/jpeg' }), photoName(ref, at))
+}
+
+// ---------- Vidéos ----------
+
+const VIDEO_TYPES = ['video/mp4', 'video/webm', 'video/quicktime', 'video/3gpp']
+/** Type de vidéo lisible ; tout le reste est traité comme du mp4 (jamais de type choisi par l'expéditeur tel quel) */
+const safeVideoType = (m: string) => VIDEO_TYPES.includes(m) ? m : 'video/mp4'
+
+/** Durée, taille et image d'aperçu d'une vidéo du téléphone */
+async function probeVideo(file: Blob): Promise<{ w: number; h: number; d: number; th: string; po: string }> {
+  const url = URL.createObjectURL(file)
+  const v = document.createElement('video')
+  v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url
+  try {
+    await new Promise<void>((res, rej) => { v.onloadeddata = () => res(); v.onerror = () => rej(new Error('Vidéo illisible sur ce téléphone.')); setTimeout(() => rej(new Error('Vidéo illisible sur ce téléphone.')), 15000) })
+    // une image un peu après le début (souvent noire à 0 s)
+    await new Promise<void>((res) => { v.onseeked = () => res(); v.currentTime = Math.min(0.5, (v.duration || 1) / 3); setTimeout(res, 3000) })
+    const w = v.videoWidth || 320, h = v.videoHeight || 240
+    const snap = (max: number, q: number) => {
+      const t = fitSize(w, h, max)
+      const c = document.createElement('canvas'); c.width = t.w; c.height = t.h
+      c.getContext('2d')!.drawImage(v, 0, 0, t.w, t.h)
+      return c.toDataURL('image/jpeg', q)
+    }
+    return { w, h, d: Math.round(isFinite(v.duration) ? v.duration : 0), th: snap(24, 0.5), po: snap(240, 0.55) }
+  } finally { v.removeAttribute('src'); v.load(); URL.revokeObjectURL(url) }
+}
+
+/** Chiffre la vidéo telle quelle (pas de recompression) et l'envoie ; renvoie la référence à mettre dans le message */
+export async function uploadVideo(conv: string, clientId: string, file: File): Promise<PhotoRef> {
+  if (!navigator.onLine) throw new Error('Il faut du réseau pour envoyer une vidéo.')
+  if (file.size > VIDEO_MAX) throw new Error(`Vidéo trop lourde (${Math.round(file.size / 1048576)} Mo) : 45 Mo maximum. Coupe-la ou filme en 720p.`)
+  const info = await probeVideo(file)
+  await ready()
+  const plain = new Uint8Array(await file.arrayBuffer())
+  const { key, data } = sealFile(plain)
+  const path = `${conv}/${clientId}`
+  const { error } = await supabase.storage.from(BUCKET).upload(path, new Blob([data as BlobPart]), { contentType: 'application/octet-stream', upsert: true })
+  if (error) throw error
+  const m = safeVideoType(file.type)
+  urls.set(path, URL.createObjectURL(new Blob([plain as BlobPart], { type: m })))
+  return { path, k: key, w: info.w, h: info.h, th: info.th, po: info.po, v: { m, d: info.d, s: file.size } }
+}
+
+export const isVideoFile = (f: File) => f.type.startsWith('video/') || /\.(mp4|mov|webm|3gp|m4v)$/i.test(f.name)
+
+/** 1:05 */
+export const duration = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`
+
+// ---------- Fichiers joints (PDF, billets…) ----------
+
+const fileBlobs = new Map<string, Blob>()
+
+/** Vérifie le type (liste blanche des pièces jointes d'événements), chiffre et envoie le fichier */
+export async function uploadChatFile(conv: string, clientId: string, file: File): Promise<FileRef> {
+  if (!navigator.onLine) throw new Error('Il faut du réseau pour envoyer un fichier.')
+  if (file.size > FILE_MAX) throw new Error('Fichier trop lourd : 20 Mo maximum.')
+  const mime = await detectType(file)
+  if (!mime) throw new Error('Type de fichier non accepté. Formats possibles : PDF, image, billet Wallet (.pkpass) ou texte.')
+  await ready()
+  const plain = new Uint8Array(await file.arrayBuffer())
+  const { key, data } = sealFile(plain)
+  const path = `${conv}/${clientId}`
+  const { error } = await supabase.storage.from(BUCKET).upload(path, new Blob([data as BlobPart]), { contentType: 'application/octet-stream', upsert: true })
+  if (error) throw error
+  fileBlobs.set(path, new Blob([plain as BlobPart], { type: mime }))
+  return { path, k: key, n: cleanName(file.name), m: mime, s: file.size }
+}
+
+/** Fichier joint déchiffré */
+export async function chatFileBlob(f: FileRef): Promise<Blob> {
+  const hit = fileBlobs.get(f.path)
+  if (hit) return hit
+  await ready()
+  const sealed = await sealedBytes(f.path)
+  if (!sealed) throw new Error(navigator.onLine ? 'Fichier indisponible.' : 'Hors ligne : fichier pas encore téléchargé.')
+  const plain = openFile(sealed, f.k)
+  if (!plain) throw new Error('Fichier illisible.')
+  const blob = new Blob([plain as BlobPart], { type: f.m })
+  fileBlobs.set(f.path, blob)
+  return blob
+}
+
+export async function saveChatFile(f: FileRef) {
+  saveFile(await chatFileBlob(f), downloadName({ name: f.n, mime: f.m }))
 }

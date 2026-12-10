@@ -8,7 +8,9 @@ import { useMe } from '../lib/auth'
 import { norm, shortDate } from '../lib/format'
 import { Screen } from '../components/Layout'
 import { Avatar } from '../components/Avatar'
-import { IconGear, IconPlus, IconUser, IconStar, IconSearch, IconChat, IconUserPlus } from '../components/Icons'
+import { IconGear, IconPlus, IconUser, IconStar, IconSearch, IconChat, IconUserPlus, IconImage, IconPlay } from '../components/Icons'
+import { useUnseen, markSnapsSeen } from '../lib/snaps'
+import { SnapViewer, type Snap } from '../components/SnapViewer'
 import { EmptyState } from '../components/EmptyState'
 import { readCache } from '../lib/network'
 import { Sheet, SheetButton } from '../components/Sheet'
@@ -28,11 +30,27 @@ export default function Conversations() {
   const [loaded, setLoaded] = useState(false)
   const [selected, setSelected] = useState<ConvSummary | null>(null)
 
+  // Photos / vidéos pas encore ouvertes : bouton sur la ligne de la conv (façon Snap)
+  const unseen = useUnseen()
+  const reloadUnseen = unseen.reload
   const load = useCallback(async () => {
     const data = await fetchConversations()
     if (data) setConvs(data)
     setLoaded(true)
-  }, [])
+    reloadUnseen()
+  }, [reloadUnseen])
+  const plainSnap = useDecrypted(unseen.rows)
+  const [snaps, setSnaps] = useState<Snap[] | null>(null)
+  const snapsOf = (c: ConvSummary): Snap[] => unseen.rows.filter((m) => m.conversation_id === c.id).flatMap((m) => {
+    const p = plainSnap(m)
+    return p?.photo ? [{ id: m.id, photo: p.photo, at: m.created_at, text: p.text || undefined,
+      who: c.is_group ? unseen.names[m.author_id ?? ''] ?? c.name ?? '' : c.name ?? '' }] : []
+  })
+  // illisibles (clé manquante, message altéré) : rien à montrer, on ne garde pas le bouton pour elles
+  useEffect(() => {
+    const bad = unseen.rows.filter((m) => { const p = plainSnap(m); return !!p && (p.status === 'locked' || p.status === 'invalid' || !p.photo) })
+    if (bad.length) markSnapsSeen(bad.map((m) => m.id))
+  })
 
   useOnResume(load)
 
@@ -60,13 +78,17 @@ export default function Conversations() {
     if (!r || (!r.content && !r.ciphertext)) return null
     if (c.last_kind === 'activity') return (c.last_content ?? '').split('\n').pop() ?? ''
     const p = plainOf(r)
-    return !p ? '🔒' : p.status === 'locked' ? '🔒 Message chiffré' : p.status === 'invalid' ? '⚠️ Message illisible' : (p.text || (p.photo ? '📷 Photo' : ''))
+    return !p ? '🔒' : p.status === 'locked' ? '🔒 Message chiffré' : p.status === 'invalid' ? '⚠️ Message illisible' : (p.text || (p.photo ? (p.photo.v ? '🎬 Vidéo' : '📷 Photo') : p.file ? `📎 ${p.file.n}` : ''))
   }
   const [q, setQ] = useState('')
   const shown = convs.filter((c) => !q.trim() || norm(c.name ?? '').includes(norm(q.trim())))
   const favs = shown.filter((c) => c.is_favorite)
   const others = shown.filter((c) => !c.is_favorite)
-  const row = (c: ConvSummary) => <ConvRow key={c.id} c={c} last={lastText(c)} me={me} onMenu={() => setSelected(c)} crowd={isCrowd(sizes, c)} />
+  const row = (c: ConvSummary) => {
+    const s = snapsOf(c)
+    return <ConvRow key={c.id} c={c} last={lastText(c)} me={me} onMenu={() => setSelected(c)} crowd={isCrowd(sizes, c)}
+      snaps={s.length} snapVideo={s.length > 0 && s.every((x) => x.photo.v)} onSnaps={() => setSnaps(s)} />
+  }
 
   const updateMember = async (patch: Partial<ConvSummary> & { hidden_at?: string }) => {
     if (!selected) return
@@ -110,6 +132,7 @@ export default function Conversations() {
       </section>}
       {q && shown.length === 0 && <p className="empty">Aucune discussion trouvée.</p>}
       <Link to="/new" className="fab" aria-label="Nouveau groupe"><IconPlus size={32} /></Link>
+      <SnapViewer snaps={snaps} onClose={() => setSnaps(null)} />
 
       <Sheet open={!!selected} onClose={() => setSelected(null)} title={selected?.name ?? ''}>
         {selected && <>
@@ -136,7 +159,9 @@ export default function Conversations() {
   )
 }
 
-function ConvRow({ c, last, me, onMenu, crowd }: { c: ConvSummary; last: string | null; me: string; onMenu: () => void; crowd: boolean }) {
+function ConvRow({ c, last, me, onMenu, crowd, snaps, snapVideo, onSnaps }: {
+  c: ConvSummary; last: string | null; me: string; onMenu: () => void; crowd: boolean; snaps: number; snapVideo: boolean; onSnaps: () => void
+}) {
   const nav = useNavigate()
   const press = useLongPress(onMenu, () => nav(`/c/${c.id}`))
   const name = c.name ?? 'Discussion'
@@ -157,9 +182,13 @@ function ConvRow({ c, last, me, onMenu, crowd }: { c: ConvSummary; last: string 
         </div>
         <div className="conv-bottom">
           <span className="conv-last">{draft ? <><b className="conv-draft">Brouillon : </b>{draft}</> : last ? <>{who && <b>{who} : </b>}{last}</> : <i>Aucun message</i>}</span>
-          {unread && <span className="badge">{c.unread > 99 ? '99+' : c.unread}</span>}
+          {unread && !snaps && <span className="badge">{c.unread > 99 ? '99+' : c.unread}</span>}
         </div>
       </div>
+      {snaps > 0 && <button className="snap-btn pop-in" onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}
+        onClick={onSnaps} aria-label={`Voir ${snaps} ${snapVideo ? 'vidéo' : 'photo'}${snaps > 1 ? 's' : ''}`}>
+        {snapVideo ? <IconPlay size={20} /> : <IconImage size={20} />}{snaps > 1 && <small>{snaps}</small>}
+      </button>}
     </div>
   )
 }
