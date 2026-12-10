@@ -16,6 +16,8 @@ import { useMe } from '../lib/auth'
 import { cachedConversations, fetchConversations } from '../lib/myConversations'
 import { createTool, nextOccurrence, occurrenceEnd, occurrenceStart, occursOn, spanOf, type Share } from '../lib/tools'
 import { EmptyState } from '../components/EmptyState'
+import { WeatherIcon } from '../components/WeatherIcon'
+import { useWeather } from '../lib/weather'
 
 type Row = CalEvent & { event_replies: { user_id: string; going: boolean }[]; event_files?: { id: string }[] }
 const DOW = ['L', 'M', 'M', 'J', 'V', 'S', 'D']
@@ -37,6 +39,7 @@ export default function CalendarPage() {
   const dayParam = !isNew && /^\d{4}-\d{2}-\d{2}$/.test(params.get('day') ?? '') ? params.get('day') : null
   const [month, setMonth] = useState(() => { const d = dayParam ? new Date(`${dayParam}T12:00:00`) : new Date(); return new Date(d.getFullYear(), d.getMonth(), 1) })
   const [picked, setPicked] = useState<string | null>(dayParam)
+  const wx = useWeather()
   const [past, setPast] = useState(false)
   const [monthOnly, setMonthOnly] = useState(false)
   // création (pop-up) : ouverte par le +, ou par /calendar/new?day&q&conv (depuis un sondage de dates)
@@ -153,6 +156,8 @@ export default function CalendarPage() {
       </div>}
       {picked && <div className="section-title cal-picked">
         {new Date(`${picked}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}
+        {wx[picked] && <button className="cal-wx" onClick={() => nav(`/meteo/${picked}`, { state: { from: `/calendar?day=${picked}` } })} aria-label="Météo du jour">
+          <WeatherIcon w={wx[picked]} size={30} /></button>}
         <button className="link-btn" onClick={() => setPicked(null)}>Tout voir</button>
       </div>}
 

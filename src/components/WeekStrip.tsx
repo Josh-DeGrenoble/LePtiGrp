@@ -6,6 +6,7 @@ import { occursOn, ymdOf } from '../lib/tools'
 import { useWeather } from '../lib/weather'
 import { WeatherIcon } from './WeatherIcon'
 import { IconBack } from './Icons'
+import { useLongPress } from './useLongPress'
 
 type Row = CalEvent & { event_replies?: { user_id: string; going: boolean }[]; event_files?: { id: string }[] }
 const DAYS = 60
@@ -46,8 +47,10 @@ export function WeekStrip() {
           const first = dt.getDate() === 1
           const wx = weather[d]
           const label = first ? dt.toLocaleDateString('fr-FR', { month: 'short' }).replace('.', '') : dt.toLocaleDateString('fr-FR', { weekday: 'narrow' })
-          return <button key={d} className={`day-dot${i === 0 ? ' today' : ''}${wx ? ' wx' : ''}`} onClick={() => nav(`/calendar?day=${d}`, { state: { from: '/' } })}
-            aria-label={`${dt.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}${wx ? `, ${wx.max}° / ${wx.min}°` : ''}${evs.length ? `, ${evs.length} événement${evs.length > 1 ? 's' : ''}` : ''}`}>
+          return <DayDot key={d} className={`day-dot${i === 0 ? ' today' : ''}${wx ? ' wx' : ''}`}
+            onOpen={() => nav(`/calendar?day=${d}`, { state: { from: '/' } })}
+            onWeather={() => { if (wx) nav(`/meteo/${d}`, { state: { from: '/' } }) }}
+            label={`${dt.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}${wx ? `, ${wx.max}° / ${wx.min}°` : ''}${evs.length ? `, ${evs.length} événement${evs.length > 1 ? 's' : ''}` : ''}`}>
             {/* météo : le jour passe au-dessus, l'icône remplace le rond, max / min en dessous */}
             {wx ? <>
               <small>{label} {dt.getDate()}</small>
@@ -59,10 +62,16 @@ export function WeekStrip() {
               {hasWx && <span className="day-temp" />}
             </>}
             <span className="day-marks">{evs.slice(0, 3).map((e) => <i key={e.id} className={scope(e)} />)}</span>
-          </button>
+          </DayDot>
         })}
       </div>
       {away && <button className="day-today" onClick={toToday} aria-label="Revenir à aujourd'hui"><IconBack size={22} /></button>}
     </div>
   )
+}
+
+/** Un jour : toucher = calendrier sur ce jour, appui long = météo détaillée */
+function DayDot({ className, label, onOpen, onWeather, children }: { className: string; label: string; onOpen: () => void; onWeather: () => void; children: React.ReactNode }) {
+  const press = useLongPress(onWeather, () => onOpen())
+  return <button className={className} aria-label={label} {...press}>{children}</button>
 }
