@@ -4,6 +4,7 @@ import { useMe } from '../lib/auth'
 import { AVATAR_BGS, DEFAULT_BG, LOGO_CATEGORIES, emojiAvatar, parseEmojiAvatar, uploadAvatar } from '../lib/avatars'
 import { Avatar } from './Avatar'
 import { ImageCropper } from './ImageCropper'
+import { AvatarViewer } from './AvatarViewer'
 import { IconCheck } from './Icons'
 import { notify } from './Dialog'
 
@@ -14,6 +15,7 @@ import { notify } from './Dialog'
 export function AvatarChooser({ name, value, group, onChange, children }: {
   name: string; value: string | null; group?: boolean; onChange: (url: string | null) => void | Promise<void>; children?: ReactNode
 }) {
+  const [view, setView] = useState(false)
   const me = useMe()
   const current = parseEmojiAvatar(value)
   const [file, setFile] = useState<File | null>(null)
@@ -39,8 +41,11 @@ export function AvatarChooser({ name, value, group, onChange, children }: {
   const emojis = LOGO_CATEGORIES.find((c) => c.key === cat)?.emojis ?? []
 
   return <>
+    {view && <AvatarViewer name={name} url={recolor ?? value} group={group} onClose={() => setView(false)} />}
     <div className="profile-head">
-      <Avatar name={name} url={recolor ?? value} size={88} group={group} />
+      <button className="avatar-zoom" style={group ? { borderRadius: 26 } : undefined} onClick={() => setView(true)} aria-label="Voir en grand">
+        <Avatar name={name} url={recolor ?? value} size={88} group={group} />
+      </button>
       <div className="avatar-actions">
         {recolor
           ? <button className="btn primary" onClick={() => onChange(recolor)}>Appliquer ce fond</button>

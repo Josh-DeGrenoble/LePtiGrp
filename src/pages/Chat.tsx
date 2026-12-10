@@ -447,7 +447,7 @@ export default function Chat() {
         {seenSheet && <div className="sgroup-card who-list">
           {seenSheet.map((r) => <div key={r.user_id} className="srow">
             <Avatar name={r.profiles!.display_name} url={r.profiles!.avatar_url} size={32} />
-            <span className="srow-text">{r.profiles!.display_name}<small>{seenLabel(r.last_read_at!)}</small></span>
+            <span className="srow-text">{r.profiles!.display_name}</span>
           </div>)}
         </div>}
       </Sheet>
@@ -634,12 +634,6 @@ function SeenRow({ who, onOpen }: { who: Member[]; onOpen: () => void }) {
       {who.length > MAX && <small>+{who.length - MAX}</small>}
     </button>
   )
-}
-
-/** « Vu à 14h32 », « Vu hier à 9h05 », « Vu le 24 nov. à 18h00 » */
-function seenLabel(iso: string) {
-  const d = new Date(iso), day = dayLabel(iso)
-  return `Vu ${day === "Aujourd'hui" ? '' : day === 'Hier' ? 'hier ' : `le ${d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} `}à ${hhmm(d)}`
 }
 
 /** Une ligne d'une bulle = un message (appui long : épingler, supprimer…) ; petite coche quand il est arrivé */
