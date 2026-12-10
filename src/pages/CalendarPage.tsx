@@ -4,7 +4,7 @@ import { Screen } from '../components/Layout'
 import { BackButton, goBack } from '../components/BackButton'
 import { HeaderMenu } from '../components/HeaderMenu'
 import { IconBack, IconPlus, IconUser, IconUsers, IconUserPlus, IconCalendar, IconClip } from '../components/Icons'
-import { Sheet } from '../components/Sheet'
+import { Sheet, SheetAction } from '../components/Sheet'
 import { ShareChooser } from '../components/ShareChooser'
 import { EventForm, type EventFields } from '../components/EventForm'
 import { notify } from '../components/Dialog'
@@ -195,7 +195,7 @@ export default function CalendarPage() {
           <EventForm value={form} onChange={setForm} />
           <div className="section-title">Partagé avec</div>
           <ShareChooser value={share} onChange={setShare} />
-          <button className="btn primary wide event-create" disabled={busy || !form.title.trim() || !form.day || (share.mode === 'conv' && !share.conv)} onClick={create}>Créer</button>
+          <SheetAction disabled={busy || !form.title.trim() || !form.day || (share.mode === 'conv' && !share.conv)} onClick={create}>Créer</SheetAction>
         </>}
       </Sheet>
     </Screen>

@@ -4,7 +4,7 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Screen } from '../components/Layout'
 import { BackButton, goBack, toolBack } from '../components/BackButton'
 import { HeaderMenu } from '../components/HeaderMenu'
-import { Sheet } from '../components/Sheet'
+import { Sheet, SheetAction } from '../components/Sheet'
 import { Avatar } from '../components/Avatar'
 import { EventForm, type EventFields } from '../components/EventForm'
 import { ask, notify } from '../components/Dialog'
@@ -159,7 +159,7 @@ export default function EventPage() {
 
       <Sheet open={editing} onClose={() => setEditing(false)} title="Modifier l'événement" form>
         <EventForm value={form} onChange={setForm} />
-        <button className="btn primary wide" disabled={!form.title.trim() || !form.day} onClick={save}>Enregistrer</button>
+        <SheetAction disabled={!form.title.trim() || !form.day} onClick={save}>Enregistrer</SheetAction>
       </Sheet>
     </Screen>
   )

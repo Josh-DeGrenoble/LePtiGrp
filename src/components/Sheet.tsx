@@ -35,10 +35,20 @@ export function Sheet({ open, onClose, title, children, tall, form, autoFocus, t
   const onTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     // pas de balayage si le contenu est défilé ou si on manipule un élément qui gère son propre glisser
     const noSwipe = (e.target as HTMLElement).closest('[data-no-swipe], input[type=range]')
-    start.current = e.currentTarget.scrollTop <= 0 && !noSwipe ? e.touches[0].clientY : null
+    // bas : fermer en tirant vers le bas seulement si le contenu est tout en haut ;
+    // haut (form) : si le contenu défile, on ne ferme qu'en poussant la poignée du bas (sinon on veut juste défiler)
+    const el = e.currentTarget
+    const atEdge = fromTop
+      ? el.scrollHeight <= el.clientHeight + 2 || !!(e.target as HTMLElement).closest('.sheet-handle')
+      : el.scrollTop <= 0
+    start.current = atEdge && !noSwipe ? e.touches[0].clientY : null
   }
-  const onTouchMove = (e: React.TouchEvent) => {
-    if (start.current !== null) setDy(Math.max(0, dir * (e.touches[0].clientY - start.current)))
+  const onTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (start.current === null) return
+    const d = dir * (e.touches[0].clientY - start.current)
+    // geste dans l'autre sens (on défile le contenu) : ce n'est pas une fermeture
+    if (d < 0 && !dy) { start.current = null; return }
+    setDy(Math.max(0, d))
   }
   const onTouchEnd = () => {
     if (dy > 90) onClose()
@@ -57,6 +67,11 @@ export function Sheet({ open, onClose, title, children, tall, form, autoFocus, t
       </div>
     </div>
   )
+}
+
+/** Bouton principal collé en bas de la pop-up, toujours visible même quand le contenu défile */
+export function SheetAction({ children, onClick, disabled }: { children: ReactNode; onClick: () => void; disabled?: boolean }) {
+  return <div className="sheet-action"><button className="btn primary wide" disabled={disabled} onClick={onClick}>{children}</button></div>
 }
 
 export function SheetButton({ children, onClick, danger, disabled, icon }: { children: ReactNode; onClick: () => void; danger?: boolean; disabled?: boolean; icon?: ReactNode }) {
