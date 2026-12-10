@@ -3,7 +3,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { supabase } from './supabase'
 import {
   ready, b64, deriveIdentity, randomEntropy, passwordKeys, sealBackup, openBackup, makeEpoch, epochSigOk, openEpoch, sealKeyFor, openSharedKey,
-  sealMessage, openMessage, sigOk, local, type Identity, type EpochRow, type Pins, type Backup, type PhotoRef, type ReplyRef,
+  sealMessage, openMessage, sigOk, local, type Identity, type EpochRow, type Pins, type Backup, type PhotoRef, type FileRef, type ReplyRef,
 } from './crypto/core'
 
 export { parsePhrase, safetyCode } from './crypto/core'
@@ -392,21 +392,21 @@ async function sendEpoch(conv: string): Promise<{ epoch: number; key: Uint8Array
   throw new Error('Impossible de préparer la clé de la conversation, réessaie.')
 }
 
-export async function encryptMessage(p: { conversation_id: string; client_id: string; content: string; mentions: string[]; mention_all: boolean; photo?: PhotoRef; reply?: ReplyRef }) {
+export async function encryptMessage(p: { conversation_id: string; client_id: string; content: string; mentions: string[]; mention_all: boolean; photo?: PhotoRef; file?: FileRef; reply?: ReplyRef }) {
   if (p.content.length > 4000) throw new Error('Message trop long (4000 caractères max).')
   await ready()
   const { epoch, key } = await sendEpoch(p.conversation_id)
   // Mon propre message : déjà connu en clair, pas besoin de le déchiffrer à son retour (pas de « Déchiffrement… » qui clignote)
   plainCache.set(cacheKey({ conversation_id: p.conversation_id, client_id: p.client_id, epoch, author_id: null, content: null }),
-    { status: 'ok', text: p.content, mentions: p.mentions, mention_all: p.mention_all, photo: p.photo, reply: p.reply })
-  return { epoch, ciphertext: sealMessage(me!, key, p.conversation_id, epoch, p.client_id, { t: p.content, m: p.mentions, a: p.mention_all, ...(p.photo ? { p: p.photo } : {}), ...(p.reply ? { r: p.reply } : {}) }) }
+    { status: 'ok', text: p.content, mentions: p.mentions, mention_all: p.mention_all, photo: p.photo, file: p.file, reply: p.reply })
+  return { epoch, ciphertext: sealMessage(me!, key, p.conversation_id, epoch, p.client_id, { t: p.content, m: p.mentions, a: p.mention_all, ...(p.photo ? { p: p.photo } : {}), ...(p.file ? { f: p.file } : {}), ...(p.reply ? { r: p.reply } : {}) }) }
 }
 
 // ---------- Déchiffrement ----------
 
 /** ok : chiffré et signé par une clé de confiance · unverified : signature valide mais clé non confirmée
  *  legacy : ancien message en clair · locked : clé indisponible · invalid : altéré ou signature fausse */
-export type Plain = { status: 'ok' | 'unverified' | 'legacy' | 'locked' | 'invalid'; text: string; mentions: string[]; mention_all: boolean; photo?: PhotoRef; reply?: ReplyRef }
+export type Plain = { status: 'ok' | 'unverified' | 'legacy' | 'locked' | 'invalid'; text: string; mentions: string[]; mention_all: boolean; photo?: PhotoRef; file?: FileRef; reply?: ReplyRef }
 export type CipherRow = {
   conversation_id: string; author_id: string | null; content: string | null
   ciphertext?: string | null; epoch?: number | null; client_id?: string | null; mentions?: string[]; mention_all?: boolean
@@ -450,7 +450,7 @@ export async function decryptRows(rows: CipherRow[]) {
       continue
     }
     const status = signer && trusted(author, signer.sign_pk) ? 'ok' : 'unverified'
-    plainCache.set(cacheKey(r), { status, text: opened.body.t, mentions: opened.body.m, mention_all: opened.body.a, photo: opened.body.p, reply: opened.body.r })
+    plainCache.set(cacheKey(r), { status, text: opened.body.t, mentions: opened.body.m, mention_all: opened.body.a, photo: opened.body.p, file: opened.body.f, reply: opened.body.r })
   }
 }
 

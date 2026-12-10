@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { supabase, type Message } from './supabase'
 import { encryptMessage, forgetDevice } from './e2ee'
-import type { PhotoRef, ReplyRef } from './crypto/core'
+import type { PhotoRef, FileRef, ReplyRef } from './crypto/core'
 
 // ---------- État de la connexion ----------
 
@@ -33,7 +33,7 @@ export function writeCache(key: string, value: unknown) {
 // ---------- File d'attente des messages (envoi hors-ligne) ----------
 
 export type Pending = Pick<Message, 'conversation_id' | 'author_id' | 'mentions' | 'mention_all' | 'created_at'>
-  & { content: string; client_id: string; failed?: string; photo?: PhotoRef; reply?: ReplyRef }
+  & { content: string; client_id: string; failed?: string; photo?: PhotoRef; file?: FileRef; reply?: ReplyRef }
 
 const KEY = 'outbox'
 const listeners = new Set<() => void>()
@@ -69,13 +69,19 @@ export async function flushOutbox() {
   flushing = true
   try {
     for (const p of outbox.filter((x) => !x.failed)) {
-      const { failed: _f, created_at: _c, photo, reply: _r, ...row } = p
+      const { failed: _f, created_at: _c, photo, file, reply: _r, ...row } = p
+      // photo / vidéo : cachée chez les autres tant qu'ils ne l'ont pas ouverte (snap.sql) ; fichier : toujours visible
+      const media_kind = photo ? (photo.v ? 'video' : 'photo') : file ? 'file' : null
       // Chiffré juste avant l'envoi, avec la clé à jour de la conversation
       let error: { message: string } | null
       try {
         const enc = await encryptMessage(p)
         let data: Message[] | null
-        ;({ data, error } = await supabase.from('messages').upsert({ ...row, ...enc, content: null, has_media: !!photo }, { onConflict: 'client_id', ignoreDuplicates: true }).select())
+        const base = { ...row, ...enc, content: null, has_media: !!(photo || file) }
+        const up = (r: object) => supabase.from('messages').upsert(r, { onConflict: 'client_id', ignoreDuplicates: true }).select()
+        ;({ data, error } = await up(media_kind ? { ...base, media_kind } : base))
+        // snap.sql pas encore lancé : on envoie quand même (la photo restera visible tout de suite chez les autres)
+        if (error && media_kind && /media_kind/.test(error.message)) ({ data, error } = await up(base))
         if (!error) data?.forEach((m) => sentListeners.forEach((l) => l(m)))
       } catch (e) {
         error = { message: (e as Error)?.message ?? String(e) }

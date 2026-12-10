@@ -157,7 +157,10 @@ with c(ordre, fichier, type, a, b) as (values
   (32, 'security2.sql',     'src',    'set_member_role', 'ne fais pas partie'),
   (32, 'security2.sql',     'fn',     'valid_avatar', null), (32, 'security2.sql', 'trg', 'profile_guard', null),
   (32, 'security2.sql',     'trg',    'zz_conv_avatar_guard', null), (32, 'security2.sql', 'con', 'push_endpoint_check', 'googleapis'),
-  (32, 'security2.sql',     'mime',   'media', 'application/octet-stream'), (32, 'security2.sql', 'noanon', 'public', null)
+  (32, 'security2.sql',     'mime',   'media', 'application/octet-stream'), (32, 'security2.sql', 'noanon', 'public', null),
+
+  (33, 'snap.sql',          'col',    'messages', 'media_kind'), (33, 'snap.sql', 'table', 'media_views', null),
+  (33, 'snap.sql',          'fn',     'mark_media_seen', null), (33, 'snap.sql', 'fn', 'unseen_media', null)
 ),
 r as (
   select ordre, fichier, type, a, b, case type
