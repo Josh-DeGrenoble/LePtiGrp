@@ -14,9 +14,10 @@ import { useConversation } from '../lib/conversation'
 import { eventLabel, hhmm, remaining } from '../lib/format'
 import { Screen } from '../components/Layout'
 import { Avatar, colorOf } from '../components/Avatar'
-import { IconCheck, IconClose, IconFilter, IconPin, IconPoll, IconBell, IconSend, IconCamera, IconImage, IconCopy, IconTrash, IconMore, IconReply, IconChat, IconArrowDown } from '../components/Icons'
+import { IconCheck, IconClose, IconFilter, IconPin, IconPoll, IconBell, IconSend, IconCamera, IconImage, IconCopy, IconTrash, IconMore, IconSmilePlus, IconReply, IconChat, IconArrowDown } from '../components/Icons'
 import { ToolIcon } from '../components/ToolIcon'
 import { Sheet, SheetButton } from '../components/Sheet'
+import { EmojiPicker } from '../components/EmojiPicker'
 import { useLongPress, swallowNextClick } from '../components/useLongPress'
 import { Photo, Lightbox } from '../components/Photo'
 import { PhotoEditor } from '../components/PhotoEditor'
@@ -67,6 +68,7 @@ export default function Chat() {
   const [selected, setSelected] = useState<Message | null>(null)
   // appui court : réagir avec un smiley ou épingler
   const [quick, setQuick] = useState<Message | null>(null)
+  const [emojiFor, setEmojiFor] = useState<Message | null>(null)  // sélecteur de tous les smileys
   const [reactions, setReactions] = useState<Reaction[]>([])
   useBackClose(!!quick, () => setQuick(null))
   const bubbleTap = useRef<{ x: number; y: number; t: number } | null>(null)
@@ -399,7 +401,8 @@ export default function Chat() {
               {quick && g.some((it) => it.m?.id === quick.id) && <QuickBar mine={mine} indent={showWho}
                 picked={reactions.find((r) => r.message_id === quick.id && r.user_id === me)?.emoji}
                 pinned={isPinned(quick)} canPin={c.can('pin')}
-                onReact={(e) => react(quick, e)} onPin={() => quickPin(quick)} onMore={() => { const m = quick; setQuick(null); setSelected(m) }} />}
+                onReact={(e) => react(quick, e)} onPin={() => quickPin(quick)} onMore={() => { const m = quick; setQuick(null); setSelected(m) }}
+                onAll={() => { const m = quick; setQuick(null); setEmojiFor(m) }} />}
               {seenRow(g[g.length - 1].m)}
             </Fold>
           </div>
@@ -476,6 +479,10 @@ export default function Chat() {
           </div>
         </Sheet>
       })()}
+
+      <EmojiPicker open={!!emojiFor} onClose={() => setEmojiFor(null)}
+        picked={emojiFor ? reactions.find((r) => r.message_id === emojiFor.id && r.user_id === me)?.emoji : undefined}
+        onPick={(e) => { const m = emojiFor; setEmojiFor(null); if (m) react(m, e) }} />
 
       <Sheet open={!!selected} onClose={() => { setSelected(null); setPinDate('') }} title="Message">
         {selected && <>
@@ -602,10 +609,12 @@ const follows = (prev: Item, it: Item) =>
   !!it.author && prev.author === it.author && Date.parse(it.created_at) - Date.parse(prev.created_at) < 5 * 60_000
 
 /** Appui court sur un message : rangée de smileys + épingler, juste sous la bulle (les touches des 350 premières ms sont ignorées) */
-function QuickBar({ mine, indent, picked, pinned, canPin, onReact, onPin, onMore }: {
+function QuickBar({ mine, indent, picked, pinned, canPin, onReact, onPin, onMore, onAll }: {
   mine: boolean; indent: boolean; picked?: string; pinned: boolean; canPin: boolean
-  onReact: (e: string) => void; onPin: () => void; onMore: () => void
+  onReact: (e: string) => void; onPin: () => void; onMore: () => void; onAll: () => void
 }) {
+  // smiley choisi hors des réactions rapides : affiché en premier pour pouvoir le retirer
+  const list = picked && !EMOJIS.includes(picked) ? [picked, ...EMOJIS] : EMOJIS
   const [ready, setReady] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -616,7 +625,8 @@ function QuickBar({ mine, indent, picked, pinned, canPin, onReact, onPin, onMore
   return (
     <div ref={ref} className={`quick-bar${mine ? ' mine' : ''}${indent ? ' indent' : ''}`} style={ready ? undefined : { pointerEvents: 'none' }}>
       <div className="quick-emojis">
-        {EMOJIS.map((e) => <button key={e} className={`react-pick${picked === e ? ' on' : ''}`} onClick={() => onReact(e)} aria-label={`Réagir ${e}`}>{e}</button>)}
+        {list.map((e) => <button key={e} className={`react-pick${picked === e ? ' on' : ''}`} onClick={() => onReact(e)} aria-label={`Réagir ${e}`}>{e}</button>)}
+        <button className="react-pick more" onClick={onAll} aria-label="Tous les smileys"><IconSmilePlus size={24} /></button>
         <button className="react-pick more" onClick={onMore} aria-label="Plus d'options"><IconMore size={22} /></button>
       </div>
       {canPin && <button className="quick-pin" onClick={onPin}><IconPin size={16} filled={pinned} /> {pinned ? 'Désépingler' : 'Épingler'}</button>}
