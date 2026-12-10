@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { SGroup, SRow } from './SettingsRow'
 import { Sheet } from './Sheet'
-import { IconPinMap, IconSun } from './Icons'
+import { IconCalendar, IconPinMap, IconSun } from './Icons'
+import { setHomeCalendar, useHomeCalendar } from '../lib/homeStrip'
 import { getWeatherSettings, searchCities, setWeatherSettings, type City } from '../lib/weather'
 import { useOnline } from '../lib/network'
 
@@ -10,8 +11,17 @@ export function WeatherSettings() {
   const [s, setS] = useState(getWeatherSettings)
   const [picking, setPicking] = useState(false)
   const save = (next: typeof s) => { setS(next); setWeatherSettings(next) }
+  const cal = useHomeCalendar()
   return <>
-    <SGroup title="Météo" note="Sur les 7 premiers jours de la barre de l'accueil. Données Open-Meteo, demandées par ce téléphone pour la ville choisie.">
+    <SGroup title="Accueil">
+      <label className="srow toggle-row">
+        <span className="srow-icon"><IconCalendar /></span>
+        <span className="srow-text">Afficher le calendrier</span>
+        <input type="checkbox" checked={cal} onChange={(e) => setHomeCalendar(e.target.checked)} />
+        <span className="toggle" />
+      </label>
+    </SGroup>
+    <SGroup title="Météo" note="Sur les 7 premiers jours du calendrier de l'accueil, et dans le calendrier. Données Open-Meteo, demandées par ce téléphone pour la ville choisie.">
       <label className="srow toggle-row">
         <span className="srow-icon"><IconSun /></span>
         <span className="srow-text">Afficher la météo</span>
