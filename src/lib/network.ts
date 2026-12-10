@@ -102,7 +102,8 @@ export function startOutbox() {
 export function clearCache() {
   try { Object.keys(localStorage).filter((k) => k.startsWith('cache:')).forEach((k) => localStorage.removeItem(k)) } catch { /* rien */ }
   outbox = []
-  // Photos gardées hors ligne (profils, groupes, photos chiffrées des convs) et pièces jointes des événements
-  try { ['avatars-v1', 'media-v1', 'event-files-v1'].forEach((c) => caches.delete(c).catch(() => {})) } catch { /* Cache API absente */ }
+  // Photos gardées hors ligne (profils, groupes, photos chiffrées des convs), pièces jointes des événements,
+  // et côté service worker : historique des notifs reçues (titres) et « lu jusqu'à » par conv
+  try { ['avatars-v1', 'media-v1', 'event-files-v1', 'push-log-v1', 'notif-read-v1'].forEach((c) => caches.delete(c).catch(() => {})) } catch { /* Cache API absente */ }
   forgetDevice()
 }

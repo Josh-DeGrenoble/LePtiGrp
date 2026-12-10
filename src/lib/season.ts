@@ -1,7 +1,7 @@
 /**
  * Logos de saison : le logo de l'appli change tout seul selon la date (Noël, Halloween…).
  * Fichiers dans public/logo/<clé>.svg et <clé>-192.png (générés par scripts/season-logos.mjs à partir de SEASON_SVG).
- * ⚠ Les dates sont recopiées dans le petit script de index.html (écran de démarrage) : garder les deux pareils.
+ * ⚠ Les dates sont recopiées dans public/splash-season.js (écran de démarrage) : garder les deux pareils.
  * L'icône de l'écran d'accueil du téléphone, elle, ne change pas (Android ne relit le manifeste que rarement, iOS jamais).
  */
 export type Season = 'noel' | 'nouvelan' | 'valentin' | 'avril' | 'paques' | 'halloween'
