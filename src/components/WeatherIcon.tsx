@@ -34,6 +34,9 @@ export function WeatherIcon({ w, size = 36 }: { w: DayWeather; size?: number }) 
         <radialGradient id={`s${id}`} cx=".4" cy=".35" r=".7"><stop offset="0" stopColor="#fde68a" /><stop offset=".6" stopColor="#fbbf24" /><stop offset="1" stopColor="#f59e0b" /></radialGradient>
         <linearGradient id={`c${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff" /><stop offset="1" stopColor="#cfd8e3" /></linearGradient>
         <linearGradient id={`g${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#c3cad5" /><stop offset="1" stopColor="#7c8797" /></linearGradient>
+        {/* nuage de pluie : gris moyen à 2 gouttes, gris foncé à 3 (sans éclair) */}
+        <linearGradient id={`m${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#a3acb9" /><stop offset="1" stopColor="#5f6b7c" /></linearGradient>
+        <linearGradient id={`n${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#8892a0" /><stop offset="1" stopColor="#3f4a5a" /></linearGradient>
         <linearGradient id={`k${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#64748b" /><stop offset="1" stopColor="#1e293b" /></linearGradient>
         <linearGradient id={`d${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#7dd3fc" /><stop offset="1" stopColor="#2563eb" /></linearGradient>
         <linearGradient id={`b${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fef08a" /><stop offset="1" stopColor="#f59e0b" /></linearGradient>
@@ -41,7 +44,7 @@ export function WeatherIcon({ w, size = 36 }: { w: DayWeather; size?: number }) 
       </defs>
       {w.kind === 'sun' && sun(20, 20, 6.5, 2.2)}
       {w.kind === 'part' && <>{sun(14, 13 + up * 0.5, 4.3, 1.8)}<path d={cloudPath(22, 22 + up, 1)} fill={u('c')} filter={u('f')} /></>}
-      {w.kind === 'cloud' && <path d={cloudPath(20, 20 + up, 1.2)} fill={u('g')} filter={u('f')} />}
+      {w.kind === 'cloud' && <path d={cloudPath(20, 20 + up, 1.2)} fill={u(w.drops >= 3 ? 'n' : w.drops === 2 ? 'm' : 'g')} filter={u('f')} />}
       {w.kind === 'storm' && <>
         <path d={cloudPath(20, 17 + up * 0.4, 1.2)} fill={u('k')} filter={u('f')} />
         <path d={boltPath(w.drops ? 14 : 20, 29 + up * 0.3)} fill={u('b')} filter={u('f')} />

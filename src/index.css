@@ -867,9 +867,9 @@ h1, .chat-title-text > span, .conv-name, .me-name, .sheet-title, .sgroup-title, 
 
 /* Accueil : barre des jours qui arrivent (WeekStrip) — défile dans la barre seulement, jamais la page */
 .day-strip { position: relative; width: 100%; min-width: 0; max-width: 100%; overflow: hidden; contain: inline-size; margin-bottom: 12px; }
-.day-bar { display: flex; gap: 6px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; padding: 2px 2px 4px; touch-action: pan-x pan-y; }
+.day-bar { display: flex; gap: 6px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; padding: 2px 0 4px; touch-action: pan-x pan-y; }
 .day-bar::-webkit-scrollbar { display: none; }
-.day-dot { flex: none; scroll-snap-align: start; display: flex; flex-direction: column; align-items: center; gap: 2px; width: 40px; color: var(--text); }
+.day-dot { flex: none; scroll-snap-align: start; display: flex; flex-direction: column; align-items: center; gap: 2px; width: calc((100% - 36px) / 7); color: var(--text); }
 .day-dot small { font-size: 11px; color: var(--muted); text-transform: capitalize; line-height: 1; }
 .day-dot > b { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--surface); font-size: 15px; font-family: var(--font-title); transition: transform .1s; }
 .day-dot:active > b { transform: scale(.9); }
@@ -880,7 +880,7 @@ h1, .chat-title-text > span, .conv-name, .me-name, .sheet-title, .sgroup-title, 
 .day-marks i.friends { background: #16a34a; }
 .day-marks i.solo { background: var(--muted); }
 .day-dot.wx small { white-space: nowrap; }
-.day-wx { display: grid; place-items: center; width: 40px; height: 36px; border-radius: 12px; }
+.day-wx { display: grid; place-items: center; width: 100%; max-width: 44px; height: 36px; border-radius: 12px; }
 .day-dot.today.wx small { color: var(--primary); }
 .day-dot.today .day-wx { background: color-mix(in srgb, var(--primary) 14%, transparent); }
 .day-dot:active .day-wx { transform: scale(.92); }
@@ -888,7 +888,7 @@ h1, .chat-title-text > span, .conv-name, .me-name, .sheet-title, .sgroup-title, 
 .day-temp b { color: var(--text); font-weight: 700; }
 .city-list { margin-top: 8px; }
 .city-row small { font-weight: 400; }
-.day-today { position: absolute; right: 0; top: 50%; transform: translateY(-50%); padding: 6px 12px; border-radius: 999px; background: var(--primary); color: var(--primary-text); font-size: 13px; font-weight: 600; box-shadow: 0 2px 8px #0003; animation: fade .15s; }
+.day-today { position: absolute; left: calc(((100% - 36px) / 7 - 36px) / 2); top: 15px; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--primary); color: var(--primary-text); box-shadow: 0 2px 8px #0004; animation: fade .15s; }
 .link-btn.with-icon { display: inline-flex; align-items: center; gap: 4px; }
 
 /* Photo de profil / de groupe en grand */
