@@ -1256,3 +1256,13 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
 /* Cadre aux couleurs de l'appli sur tout champ actif (comme la recherche de la page Amis) ; en fin de fichier pour passer devant les règles locales */
 :is(input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea, select):focus { border-color: var(--primary); }
 input, textarea, select { transition: border-color .2s; }
+/* Sélecteur de tous les smileys (réactions) */
+.emoji-head { position: sticky; top: -14px; z-index: 2; background: var(--bg); margin: 0 -16px; padding: 0 16px 6px; }
+.emoji-tabs { display: flex; justify-content: space-between; margin-top: 6px; }
+.emoji-tabs button { font-size: 20px; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; }
+.emoji-tabs button:active { background: var(--surface); }
+.emoji-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(42px, 1fr)); }
+.emoji-cell { font-size: 28px; height: 46px; border-radius: 12px; display: grid; place-items: center; }
+.emoji-cell:active { background: var(--surface); transform: scale(1.15); }
+.emoji-cell.on { background: var(--mention); }
+.emoji-picker section { scroll-margin-top: 90px; }

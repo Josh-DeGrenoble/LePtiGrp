@@ -11,7 +11,7 @@ export type WxKind = 'sun' | 'part' | 'cloud' | 'storm'
 export type DayWeather = { kind: WxKind; drops: 0 | 1 | 2 | 3; max: number; min: number }
 
 const KEY = 'weather'
-const CACHE = 'cache:weather'
+const CACHE = 'cache:weather-v2'  // v2 : 16 jours (avant 7)
 const TTL = 3 * 3600e3
 const EVENT = 'weather-change'
 
@@ -53,7 +53,7 @@ const cityKey = (c: City) => `${c.lat},${c.lon}`
 let inflight: Promise<void> | null = null
 async function refresh(city: City) {
   const url = `https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}`
-    + '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum&timezone=auto&forecast_days=7'
+    + '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum&timezone=auto&forecast_days=16'
   const res = await fetch(url)
   if (!res.ok) return
   const d = (await res.json()).daily as { time: string[]; weather_code: number[]; temperature_2m_max: number[]; temperature_2m_min: number[]; precipitation_sum: number[] }

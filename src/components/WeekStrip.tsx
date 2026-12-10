@@ -35,7 +35,7 @@ export function WeekStrip() {
   useOnResume(load)
 
   const days = Array.from({ length: DAYS }, (_, i) => { const d = new Date(); d.setDate(d.getDate() + i); return ymdOf(d) })
-  const hasWx = days.some((d) => weather[d])
+  const hasWx = days.slice(0, 7).some((d) => weather[d])
   const toToday = () => bar.current?.scrollTo({ left: 0, behavior: 'smooth' })
 
   return (
@@ -45,7 +45,7 @@ export function WeekStrip() {
           const dt = new Date(`${d}T12:00:00`)
           const evs = events.filter((e) => occursOn(e, d))
           const first = dt.getDate() === 1
-          const wx = weather[d]
+          const wx = i < 7 ? weather[d] : undefined  // accueil : météo sur les 7 premiers jours seulement
           const label = first ? dt.toLocaleDateString('fr-FR', { month: 'short' }).replace('.', '') : dt.toLocaleDateString('fr-FR', { weekday: 'narrow' })
           return <DayDot key={d} className={`day-dot${i === 0 ? ' today' : ''}${wx ? ' wx' : ''}`}
             onOpen={() => nav(`/calendar?day=${d}`, { state: { from: '/' } })}
