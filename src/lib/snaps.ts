@@ -2,7 +2,7 @@
  * Photos et vidéos « façon Snap » (snap.sql) : celles des autres restent cachées dans le chat tant que je ne les ai
  * pas ouvertes (bouton sur la liste des discussions, ou la vignette « à voir » du chat). Une fois vues, elles restent.
  */
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { supabase, type Message } from './supabase'
 import { readCache, writeCache } from './network'
 
@@ -75,6 +75,8 @@ export function useUnseen(convId?: string) {
     if (ps) setNames((n) => { const x = { ...n }; for (const p of ps as { id: string; display_name: string }[]) x[p.id] = p.display_name; writeCache('snap-names', x); return x })
   }, [convId, key])
   useEffect(() => { load() }, [load])
-  useSnapVersion()
-  return { rows: rows.filter((m) => !seen.has(m.id)), names, reload: load }
+  const v = useSnapVersion()
+  // tableau stable : useDecrypted relance un déchiffrement (puis un rendu) à chaque nouveau tableau, sinon boucle sans fin
+  const visible = useMemo(() => rows.filter((m) => !seen.has(m.id)), [rows, v])  // eslint-disable-line react-hooks/exhaustive-deps
+  return { rows: visible, names, reload: load }
 }
