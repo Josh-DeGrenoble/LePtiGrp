@@ -109,7 +109,7 @@ with c(ordre, fichier, type, a, b) as (values
   (22, 'deleted.sql',       'con',    'messages_content_check', 'deleted_at'),
   (22, 'deleted.sql',       'src',    'delete_message', 'deleted_at = now()'),
 
-  (23, 'share.sql',         'fn',     'share_tool', null),
+  (23, 'share.sql',         'fn',     'share_tool', null), (23, 'share.sql', 'fn', 'set_tool_conv', null),
 
   (24, 'friends.sql',       'fn',     'is_admin_user', null), (24, 'friends.sql', 'fn', 'app_admin_ids', null),
   (24, 'friends.sql',       'fn',     'befriend_admins', null), (24, 'friends.sql', 'fn', 'friend_suggestions', null),

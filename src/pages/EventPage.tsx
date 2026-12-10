@@ -151,7 +151,7 @@ export default function EventPage() {
 
         {ev.conversation_id && <button className="btn wide" onClick={() => nav(`/c/${ev.conversation_id}`)}>Voir dans la conversation</button>}
         {!ro && <>
-          <ShareTool kind="calendar" item={ev} people={people} me={me} onShared={(participants) => setEv((e) => { const n = e && { ...e, participants }; if (n) writeCache(`event:${id}`, n); return n })} />
+          <ShareTool kind="calendar" item={ev} me={me} onShared={(patch) => setEv((e) => { const n = e && { ...e, ...patch }; if (n) writeCache(`event:${id}`, n); return n })} />
           <button className="settings-row danger note-delete" onClick={destroy}><IconTrash /><span>Supprimer l'événement</span></button>
         </>}
       </>}
