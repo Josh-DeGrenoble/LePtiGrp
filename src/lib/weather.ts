@@ -87,3 +87,66 @@ export function useWeather(): Record<string, DayWeather> {
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return days
 }
+
+/** Détail d'un jour : heure par heure + infos du jour (page météo) */
+export type HourWeather = { time: string; temp: number; feels: number; rainPct: number; mm: number; wind: number; humidity: number; w: DayWeather }
+export type DayDetail = {
+  day: string; w: DayWeather; hours: HourWeather[]
+  sunrise: string | null; sunset: string | null; uv: number | null; windMax: number | null; gustMax: number | null
+  rainPctMax: number | null; mm: number; feelsMax: number | null; feelsMin: number | null
+}
+type DetailCache = { key: string; at: number; days: Record<string, DayDetail> }
+const DETAIL = 'cache:weather-detail'
+const DETAIL_TTL = 3600e3
+
+async function fetchDetail(city: City): Promise<Record<string, DayDetail>> {
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}&timezone=auto&forecast_days=7`
+    + '&hourly=temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_speed_10m,relative_humidity_2m'
+    + '&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,precipitation_sum,'
+    + 'precipitation_probability_max,sunrise,sunset,uv_index_max,wind_speed_10m_max,wind_gusts_10m_max'
+  const res = await fetch(url)
+  if (!res.ok) throw new Error('Météo indisponible')
+  const j = await res.json()
+  const h = j.hourly, d = j.daily
+  const days: Record<string, DayDetail> = {}
+  ;(d.time as string[]).forEach((t, i) => {
+    const hours: HourWeather[] = []
+    ;(h.time as string[]).forEach((ht, k) => {
+      if (!ht.startsWith(t)) return
+      const mm = h.precipitation[k] ?? 0, temp = h.temperature_2m[k]
+      hours.push({ time: ht.slice(11, 16), temp, feels: h.apparent_temperature[k], rainPct: h.precipitation_probability[k] ?? 0, mm,
+        wind: h.wind_speed_10m[k], humidity: h.relative_humidity_2m[k], w: toWeather(h.weather_code[k], mm * 6, temp, temp) })
+    })
+    days[t] = {
+      day: t, w: toWeather(d.weather_code[i], d.precipitation_sum[i] ?? 0, d.temperature_2m_max[i], d.temperature_2m_min[i]), hours,
+      sunrise: d.sunrise[i]?.slice(11, 16) ?? null, sunset: d.sunset[i]?.slice(11, 16) ?? null, uv: d.uv_index_max[i] ?? null,
+      windMax: d.wind_speed_10m_max[i] ?? null, gustMax: d.wind_gusts_10m_max[i] ?? null, rainPctMax: d.precipitation_probability_max[i] ?? null,
+      mm: d.precipitation_sum[i] ?? 0, feelsMax: d.apparent_temperature_max[i] ?? null, feelsMin: d.apparent_temperature_min[i] ?? null,
+    }
+  })
+  return days
+}
+
+/** Détail des 7 jours (cache 1 h, hors ligne : dernier cache). `error` si rien à montrer. */
+export function useWeatherDetail() {
+  const s = getWeatherSettings()
+  const key = s.city ? cityKey(s.city) : ''
+  const read = (): DetailCache | null => { try { const c = JSON.parse(localStorage.getItem(DETAIL) ?? 'null') as DetailCache | null; return c?.key === key ? c : null } catch { return null } }
+  const [data, setData] = useState(() => read()?.days ?? null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    if (!s.city) return
+    const c = read()
+    if (c && Date.now() - c.at < DETAIL_TTL) return
+    if (!navigator.onLine) { if (!c) setError('Hors ligne : la météo détaillée reviendra avec le réseau.'); return }
+    fetchDetail(s.city).then((days) => { localStorage.setItem(DETAIL, JSON.stringify({ key, at: Date.now(), days })); setData(days); setError('') })
+      .catch(() => { if (!c) setError('Météo indisponible pour le moment.') })
+  }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
+  return { city: s.on ? s.city : null, days: data, error }
+}
+
+/** Petite description en mots */
+export function describe(w: DayWeather) {
+  const base = { sun: 'Ensoleillé', part: 'Éclaircies', cloud: 'Nuageux', storm: 'Orageux' }[w.kind]
+  return w.drops === 0 ? base : `${base}, ${['', 'quelques gouttes', 'pluie', 'forte pluie'][w.drops]}`
+}
