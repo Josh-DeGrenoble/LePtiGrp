@@ -1,3 +1,4 @@
+import { linkify } from '../lib/linkify'
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Screen } from '../components/Layout'
@@ -121,7 +122,7 @@ export default function EventPage() {
             <b>{ev.title}</b>
             <span className="muted">{eventWhen(ev.day, ev.at_time, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }, ev.end_day)}</span>
             {ev.repeat && <span className="muted">🔁 {repeatLabel(ev)}</span>}
-            {ev.place && <span className="muted">📍 {ev.place}</span>}
+            {ev.place && <span className="muted">📍 {linkify(ev.place, 'p', true)}</span>}
           </span>
         </button>
 
