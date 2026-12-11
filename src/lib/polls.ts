@@ -61,3 +61,10 @@ export function usePollEmoji(id: string | null | undefined): string {
 }
 /** « 📊 Sondage : … » (écrit par le serveur) avec le logo du type */
 export const withPollEmoji = (text: string, emoji: string) => text.replace(/^📊/u, emoji)
+
+/**
+ * Heure à envoyer pour « clôturer maintenant ». L'horloge du téléphone peut avancer de quelques secondes
+ * ou minutes sur celle du serveur : avec l'heure exacte, le serveur croyait le sondage encore ouvert
+ * (« Le vote commence à la clôture des réponses »). On recule donc de 2 minutes.
+ */
+export const closeNow = () => new Date(Date.now() - 120_000).toISOString()

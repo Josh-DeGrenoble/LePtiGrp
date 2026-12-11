@@ -7,6 +7,7 @@ import { PollCard } from '../components/PollCard'
 import { LimitedInput } from '../components/LimitedInput'
 import { Sheet, SheetButton, Toggle } from '../components/Sheet'
 import { WeekPicker } from '../components/WeekPicker'
+import { closeNow } from '../lib/polls'
 import { ask, notify } from '../components/Dialog'
 import { ShareTool } from '../components/ShareTool'
 import { useMe } from '../lib/auth'
@@ -129,11 +130,11 @@ export default function PollPage() {
           {!closed && <button className="settings-row" onClick={startEdit}><IconPencil size={18} /><span>Modifier le sondage</span></button>}
           {closed && poll.vote_after && (voteClosed
             ? <button className="settings-row" onClick={() => closeVote(null)}><IconLock size={18} /><span>Rouvrir le vote</span></button>
-            : <button className="settings-row" onClick={async () => (await ask('Clôturer le vote maintenant ?')) && closeVote(new Date().toISOString())}><IconLock size={18} /><span>Clôturer le vote</span></button>)}
+            : <button className="settings-row" onClick={async () => (await ask('Clôturer le vote maintenant ?')) && closeVote(closeNow())}><IconLock size={18} /><span>Clôturer le vote</span></button>)}
           {closed
             ? <button className="settings-row" onClick={() => close(null)}><IconLock size={18} /><span>{poll.vote_after ? 'Rouvrir les réponses' : 'Rouvrir les votes'}</span></button>
             : <>
-              <button className="settings-row" onClick={async () => (await ask(poll.vote_after ? 'Clôturer les réponses et passer au vote ?' : 'Clôturer les votes maintenant ?')) && close(new Date().toISOString())}><IconLock size={18} /><span>{poll.vote_after ? 'Clôturer les réponses et passer au vote' : 'Clôturer maintenant'}</span></button>
+              <button className="settings-row" onClick={async () => (await ask(poll.vote_after ? 'Clôturer les réponses et passer au vote ?' : 'Clôturer les votes maintenant ?')) && close(closeNow())}><IconLock size={18} /><span>{poll.vote_after ? 'Clôturer les réponses et passer au vote' : 'Clôturer maintenant'}</span></button>
               <button className="settings-row" onClick={() => { setPlanDay(poll.closes_at ? [new Date(poll.closes_at)] : []); setPlanning(true) }}>
                 <IconCalendar size={18} /><span>{poll.closes_at ? 'Changer la date de clôture' : 'Programmer la clôture'}</span></button>
             </>}

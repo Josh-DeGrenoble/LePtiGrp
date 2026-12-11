@@ -53,7 +53,7 @@ export function PollCard({ pollId, compact, version = 0 }: { pollId: string; com
 
   if (!poll) return <div className="poll muted small">Sondage indisponible</div>
   // étoiles, note, %, nombre, texte : une réponse par personne
-  if (poll.kind && poll.kind !== 'choice') return <PollAnswers poll={poll} compact={compact} version={version} />
+  if (poll.kind && poll.kind !== 'choice') return <PollAnswers poll={poll} compact={compact} version={version} onChanged={() => setReload((n) => n + 1)} />
 
   const closed = !!poll.closes_at && Date.parse(poll.closes_at) <= Date.now()
   const closesLabel = poll.closes_at && new Date(poll.closes_at).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
