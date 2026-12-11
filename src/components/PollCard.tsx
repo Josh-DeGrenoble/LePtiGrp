@@ -6,6 +6,7 @@ import { useMe } from '../lib/auth'
 import { usePeople } from '../lib/tools'
 import { notify } from './Dialog'
 import { IconCheck, IconPencil } from './Icons'
+import { PollAnswers } from './PollAnswers'
 
 const MAX = 5
 
@@ -42,6 +43,8 @@ export function PollCard({ pollId, compact, version = 0 }: { pollId: string; com
   }, [pollId, version, reload])
 
   if (!poll) return <div className="poll muted small">Sondage indisponible</div>
+  // étoiles, note, %, nombre, texte : une réponse par personne
+  if (poll.kind && poll.kind !== 'choice') return <PollAnswers poll={poll} compact={compact} version={version} />
 
   const closed = !!poll.closes_at && Date.parse(poll.closes_at) <= Date.now()
   const closesLabel = poll.closes_at && new Date(poll.closes_at).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
