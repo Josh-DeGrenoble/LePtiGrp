@@ -70,3 +70,11 @@ export function setAccent(v: string) {
   try { localStorage.setItem(KEY, v) } catch { /* rien */ }
   applyAccent(v)
 }
+
+/** Couleurs des tags sans celles trop proches de la couleur de l'appli (pour colorer à côté de --primary) */
+export function tagColorsBesideAccent(): string[] {
+  const acc = getAccent(), a = appColor(acc)
+  const grey = (c: string) => hsl(c).s < 0.2 // gris : pas de teinte à comparer
+  const far = TAG_COLORS.filter((c) => c !== acc && (grey(c) || grey(a) || hueGap(c, a) >= 30))
+  return far.length >= 3 ? far : TAG_COLORS.filter((c) => c !== acc)
+}
