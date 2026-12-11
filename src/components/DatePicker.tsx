@@ -1,3 +1,4 @@
+import { useSwipeX } from '../lib/swipeX'
 import { useState } from 'react'
 import { IconBack } from './Icons'
 
@@ -40,15 +41,17 @@ export function DatePicker({ value, onChange, max, single }: { value: Date[]; on
   const count = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()
   const cells = [...Array(first).fill(null), ...Array.from({ length: count }, (_, i) => new Date(month.getFullYear(), month.getMonth(), i + 1))]
   const shift = (n: number) => setMonth(new Date(month.getFullYear(), month.getMonth() + n, 1))
+  const canPrev = month > new Date(today.getFullYear(), today.getMonth(), 1)
+  const swipe = useSwipeX(() => shift(-1), () => shift(1), { canPrev })
 
   return (
-    <div className="datepicker">
+    <div className="datepicker" {...swipe}>
       {!single && <div className="segmented share-modes">
         <button className={!range ? 'on' : ''} onClick={() => { setRange(false); setStart(null) }}>Jours choisis</button>
         <button className={range ? 'on' : ''} onClick={() => { setRange(true); setStart(null); onChange([]) }}>Plage</button>
       </div>}
       <div className="dp-head">
-        <button className="icon-btn" onClick={() => shift(-1)} disabled={month <= new Date(today.getFullYear(), today.getMonth(), 1)} aria-label="Mois précédent"><IconBack size={20} /></button>
+        <button className="icon-btn" onClick={() => shift(-1)} disabled={!canPrev} aria-label="Mois précédent"><IconBack size={20} /></button>
         <b>{month.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}</b>
         <button className="icon-btn dp-next" onClick={() => shift(1)} aria-label="Mois suivant"><IconBack size={20} /></button>
       </div>

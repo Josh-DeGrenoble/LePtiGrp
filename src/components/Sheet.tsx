@@ -36,10 +36,10 @@ export function Sheet({ open, onClose, title, children, tall, form, autoFocus, t
     // pas de balayage si le contenu est défilé ou si on manipule un élément qui gère son propre glisser
     const noSwipe = (e.target as HTMLElement).closest('[data-no-swipe], input[type=range]')
     // bas : fermer en tirant vers le bas seulement si le contenu est tout en haut ;
-    // haut (form) : si le contenu défile, on ne ferme qu'en poussant la poignée du bas (sinon on veut juste défiler)
+    // haut : fermer en poussant vers le haut quand le contenu est tout en bas (ou depuis la poignée du bas)
     const el = e.currentTarget
     const atEdge = fromTop
-      ? el.scrollHeight <= el.clientHeight + 2 || !!(e.target as HTMLElement).closest('.sheet-handle')
+      ? el.scrollTop + el.clientHeight >= el.scrollHeight - 2 || !!(e.target as HTMLElement).closest('.sheet-handle')
       : el.scrollTop <= 0
     start.current = atEdge && !noSwipe ? e.touches[0].clientY : null
   }

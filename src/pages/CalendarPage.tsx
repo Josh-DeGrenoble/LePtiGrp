@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useSwipeX } from '../lib/swipeX'
 import { Link, useLocation, useMatch, useNavigate, useSearchParams } from 'react-router-dom'
 import { Screen } from '../components/Layout'
 import { BackButton, goBack } from '../components/BackButton'
@@ -101,6 +102,7 @@ export default function CalendarPage() {
   const shift = (n: number) => { const m = new Date(month.getFullYear(), month.getMonth() + n, 1); setMonth(m); setPicked(null); follow(m) }
   const now = new Date()
   const atToday = month.getFullYear() === now.getFullYear() && month.getMonth() === now.getMonth() && !picked
+  const swipe = useSwipeX(() => shift(-1), () => shift(1))
   const goToday = () => { setMonth(new Date(now.getFullYear(), now.getMonth(), 1)); setPicked(null); setPast(false) }
   // événements de chaque jour du mois affiché (récurrences comprises)
   const byDay = new Map<string, Row[]>()
@@ -129,7 +131,7 @@ export default function CalendarPage() {
 
   return (
     <Screen header={<><BackButton to={st?.from ?? '/'} /><h1>Calendrier</h1><HeaderMenu /></>}>
-      <div className="card cal-month">
+      <div className="card cal-month" {...swipe}>
         <div className="dp-head">
           <button className="icon-btn" onClick={() => shift(-1)} aria-label="Mois précédent"><IconBack size={20} /></button>
           <b>{month.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}</b>
