@@ -160,7 +160,10 @@ with c(ordre, fichier, type, a, b) as (values
   (32, 'security2.sql',     'mime',   'media', 'application/octet-stream'), (32, 'security2.sql', 'noanon', 'public', null),
 
   (33, 'snap.sql',          'col',    'messages', 'media_kind'), (33, 'snap.sql', 'table', 'media_views', null),
-  (33, 'snap.sql',          'fn',     'mark_media_seen', null), (33, 'snap.sql', 'fn', 'unseen_media', null)
+  (33, 'snap.sql',          'fn',     'mark_media_seen', null), (33, 'snap.sql', 'fn', 'unseen_media', null),
+
+  (34, 'scheduled.sql',     'table',  'scheduled_messages', null), (34, 'scheduled.sql', 'fn', 'send_scheduled_messages', null),
+  (34, 'scheduled.sql',     'cron',   'send-scheduled', null), (34, 'scheduled.sql', 'noexec', 'public.send_scheduled_messages()', null)
 ),
 r as (
   select ordre, fichier, type, a, b, case type

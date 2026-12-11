@@ -44,6 +44,7 @@ let flushing = false
 // (sinon il disparaît un instant entre la fin de l'envoi et son retour)
 const sentListeners = new Set<(m: Message) => void>()
 export function onSent(cb: (m: Message) => void) { sentListeners.add(cb); return () => { sentListeners.delete(cb) } }
+export const onSentEmit = (m: Message) => sentListeners.forEach((l) => l(m))
 
 function set(next: Pending[]) { outbox = next; writeCache(KEY, next); listeners.forEach((l) => l()) }
 
@@ -51,6 +52,13 @@ export function usePending(convId: string) {
   const [, force] = useState(0)
   useEffect(() => { const l = () => force((n) => n + 1); listeners.add(l); return () => { listeners.delete(l) } }, [])
   return outbox.filter((p) => p.conversation_id === convId)
+}
+
+/** Tous les envois en attente (liste des discussions : « en cours d'envoi ») */
+export function useAllPending() {
+  const [, force] = useState(0)
+  useEffect(() => { const l = () => force((n) => n + 1); listeners.add(l); return () => { listeners.delete(l) } }, [])
+  return outbox
 }
 
 export function queueMessage(m: Omit<Pending, 'client_id' | 'created_at'> & { client_id?: string }) {
