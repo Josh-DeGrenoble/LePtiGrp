@@ -8,7 +8,8 @@ import { Sheet } from '../components/Sheet'
 import { Avatar } from '../components/Avatar'
 import { ask, notify } from '../components/Dialog'
 import { ShareTool } from '../components/ShareTool'
-import { IconClose, IconTrash } from '../components/Icons'
+import { IconClose, IconTrash, IconUsers } from '../components/Icons'
+import { FriendPicker } from '../components/FriendPicker'
 import { supabase, errMsg, type Expense, type Ledger, liveChannel } from '../lib/supabase'
 import { readCache, writeCache, useOnResume, useOnline } from '../lib/network'
 import { dbWrite, flushWrites, tempId } from '../lib/offlineDb'
@@ -100,6 +101,7 @@ export default function LedgerPage() {
   const [editing, setEditing] = useState<Expense | 'new' | null>(null)
   const [filter, setFilter] = useState<{ period: Period; payer: string | null; concerned: string | null }>({ period: 'all', payer: null, concerned: null })
   const [filtering, setFiltering] = useState(false)
+  const [editingPeople, setEditingPeople] = useState(false)
   const people = usePeople(ledger)
   const ghosts = useGhosts(people, expenses.flatMap((e) => [e.paid_by, ...e.split]))
   const everyone = [...people, ...ghosts]
@@ -211,6 +213,12 @@ export default function LedgerPage() {
         </div>
       </>}
       {withOthers && <IbanSection ledgerId={id} people={people} me={me} ibans={ibans} ro={ro} />}
+      {!ro && ledger && !ledger.conversation_id && ledger.participants.length > 1 && (
+        <button className="settings-row share-tool" onClick={() => online ? setEditingPeople(true) : notify('Pas de réseau : il faut être connecté pour modifier les participants.')}>
+          <IconUsers size={20} />
+          <span><b>Modifier les participants</b><small className="muted">{ledger.participants.length} personnes · ajouter ou retirer</small></span>
+        </button>
+      )}
       {!ro && <ShareTool kind="accounts" item={ledger} me={me} onShared={(patch) => setLedger((l) => l && { ...l, ...patch })} />}
       {ledger && !ro && <button className="settings-row danger note-delete" onClick={destroy}><IconTrash /><span>Supprimer les comptes</span></button>}
 
@@ -233,10 +241,74 @@ export default function LedgerPage() {
         </div>
       </Sheet>
 
+      {editingPeople && ledger && <PeopleSheet ledger={ledger} people={people} me={me} balanceOf={(uid) => bal.get(uid) ?? 0}
+        onClose={() => setEditingPeople(false)}
+        onSaved={(participants) => {
+          setLedger((l) => { const n = l && { ...l, participants }; if (n) writeCache(`ledger:${id}`, n); return n })
+          writeCache('tools:accounts', cachedTools('accounts').map((t) => t.id === id ? { ...t, participants } : t))
+        }} />}
       {editing && <ExpenseSheet expense={editing === 'new' ? null : editing} onClose={() => setEditing(null)} ledgerId={id}
         people={people.map((p) => ({ id: p.id, name: nameOf(p.id) }))} me={me}
         onSaved={(e) => setExpenses((xs) => [e, ...xs.filter((x) => x.id !== e.id)].sort((a, b) => (b.spent_at ?? b.created_at).localeCompare(a.spent_at ?? a.created_at)))} />}
     </Screen>
+  )
+}
+
+/**
+ * Participants de Comptes non liés à une conv : ajouter des amis, retirer quelqu'un dont le solde est à 0.
+ * Le serveur (edit_ledger_participants) recalcule le solde et refuse le retrait sinon.
+ */
+function PeopleSheet({ ledger, people, me, balanceOf, onClose, onSaved }: {
+  ledger: Ledger; people: { id: string; display_name: string; avatar_url: string | null }[]; me: string
+  balanceOf: (uid: string) => number; onClose: () => void; onSaved: (participants: string[]) => void
+}) {
+  const [removed, setRemoved] = useState<string[]>([])
+  const [added, setAdded] = useState<string[]>([])
+  const [busy, setBusy] = useState(false)
+  const current = ledger.participants
+    .map((uid) => people.find((p) => p.id === uid) ?? { id: uid, display_name: '?', avatar_url: null })
+    .sort((a, b) => Number(b.id === me) - Number(a.id === me))
+  const changed = removed.length + added.length > 0
+  const left = ledger.participants.length - removed.length + added.length
+
+  const save = async () => {
+    if (!changed || busy) return
+    setBusy(true)
+    const { data, error } = await supabase.rpc('edit_ledger_participants', { ledger: ledger.id, add: added, remove: removed })
+    setBusy(false)
+    if (error) return notify(errMsg(error))
+    onSaved((data as string[] | null) ?? ledger.participants.filter((p) => !removed.includes(p)).concat(added))
+    onClose()
+    notify([added.length && `${added.length} ajouté${added.length > 1 ? 's' : ''}`, removed.length && `${removed.length} retiré${removed.length > 1 ? 's' : ''}`].filter(Boolean).join(' · '))
+  }
+
+  return (
+    <Sheet open onClose={onClose} title="Participants" form tall>
+      <div className="list-card">
+        {current.map((p) => {
+          const b = balanceOf(p.id)
+          const out = removed.includes(p.id)
+          return (
+            <div key={p.id} className={`settings-row ledger-member${out ? ' out' : ''}`}>
+              <Avatar name={p.display_name} url={p.avatar_url} size={32} />
+              <span className="ledger-member-name"><b>{p.id === me ? 'Moi' : p.display_name}</b>
+                <small className="muted">{out ? 'Sera retiré' : b === 0 ? 'Quitte' : `Solde ${b > 0 ? '+' : ''}${euro(b / 100)}`}</small></span>
+              {p.id !== me && (out
+                ? <button className="link-btn" onClick={() => setRemoved((r) => r.filter((x) => x !== p.id))}>Annuler</button>
+                : b === 0
+                  ? <button className="link-btn danger" onClick={() => setRemoved((r) => [...r, p.id])}>Retirer</button>
+                  : <small className="muted ledger-member-lock">Pas quitte</small>)}
+            </div>
+          )
+        })}
+      </div>
+      <p className="muted small share-hint">On ne peut retirer que quelqu'un dont le solde est à 0.</p>
+      <div className="sheet-section">Ajouter des amis</div>
+      <FriendPicker selected={added} onChange={setAdded} exclude={ledger.participants} />
+      <button className="btn primary wide share-tool-go" disabled={!changed || busy || left < 1} onClick={save}>
+        {busy ? 'Enregistrement…' : changed ? 'Enregistrer' : 'Aucun changement'}
+      </button>
+    </Sheet>
   )
 }
 
