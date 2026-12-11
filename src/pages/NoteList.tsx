@@ -70,20 +70,30 @@ export default function NoteList() {
   useOnResume(load)
   // l'état local (modifs hors ligne comprises) reste affiché au prochain lancement sans réseau
   useEffect(() => { writeCache(`items:${id}`, items) }, [id, items])
+  // Dernière modif faite ici : l'écho temps réel de mes propres coches ne recharge pas la liste en plein clic
+  // (sinon une coche rapide peut revenir en arrière une fraction de seconde, puis se remettre)
+  const lastLocal = useRef(0)
   useEffect(() => {
     load()
-    // les autres membres voient les changements en direct
+    // les autres membres voient les changements en direct ; une rafale d'événements = un seul rechargement,
+    // repoussé tant que je coche (mes envois en cours sont attendus par load via flushWrites)
+    let t = 0
+    const soon = () => {
+      clearTimeout(t)
+      t = window.setTimeout(load, Math.max(300, lastLocal.current + 1200 - Date.now()))
+    }
     const ch = supabase.channel(`list-${id}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'list_items', filter: `list_id=eq.${id}` }, load)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'list_claims' }, load)
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'lists', filter: `id=eq.${id}` }, load)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'list_items', filter: `list_id=eq.${id}` }, soon)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'list_claims' }, soon)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'lists', filter: `id=eq.${id}` }, soon)
       .subscribe()
-    return () => { supabase.removeChannel(ch) }
+    return () => { clearTimeout(t); supabase.removeChannel(ch) }
   }, [id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Toute modification s'affiche tout de suite, puis part au serveur (rechargement si refus)
   const run = async (q: PromiseLike<{ error: unknown }>) => { const { error } = await q; if (error) { notify(errMsg(error)); load() } }
   const updateItem = (item: ListItem, changes: Partial<ListItem>) => {
+    lastLocal.current = Date.now()
     setItems((its) => its.map((i) => (i.id === item.id ? { ...i, ...changes } : i)))
     return run(dbWrite({ table: 'list_items', op: 'update', values: changes, match: { id: item.id } }))
   }
@@ -132,8 +142,10 @@ export default function NoteList() {
   }
 
   // ---- Mode normal : cocher
-  const setClaims = (item: ListItem, claims: ListItem['list_claims']) =>
+  const setClaims = (item: ListItem, claims: ListItem['list_claims']) => {
+    lastLocal.current = Date.now()
     setItems((its) => its.map((i) => (i.id === item.id ? { ...i, list_claims: claims } : i)))
+  }
   // Je coche : je prends ce qui reste (modifiable) ; je décoche : je retire ma prise
   const toggleClaim = (item: ListItem) => {
     const mine = item.list_claims.some((c) => c.user_id === me)

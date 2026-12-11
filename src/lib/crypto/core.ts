@@ -9,12 +9,19 @@
  * - Clé de conversation (« epoch ») : 32 octets aléatoires, scellée pour chaque membre (crypto_box_seal).
  * - Message : XChaCha20-Poly1305 avec la clé de l'epoch, signé Ed25519 par son auteur.
  */
-import sodium from 'libsodium-wrappers-sumo'
+import type Sodium from 'libsodium-wrappers-sumo'
+import { loadSodium } from './sodiumLoader'
 import { generateMnemonic, entropyToMnemonic, mnemonicToEntropy } from '@scure/bip39'
 import { wordlist } from '@scure/bip39/wordlists/french.js'
 import { createStore, get, set, del, clear } from 'idb-keyval'
 
-export const ready = () => sodium.ready
+// libsodium (≈ 530 Ko) est chargé à part, après le 1er affichage : l'accueil s'ouvre sans l'attendre.
+// Toute fonction de ce fichier qui s'en sert doit être appelée après `await ready()`.
+let sodium: typeof Sodium
+let loading: Promise<void> | null = null
+export const ready = () => loading ??= loadSodium()
+  .then(async (s) => { await s.ready; sodium = s })
+  .catch((e) => { loading = null; throw e })  // fichier pas encore téléchargé (réseau coupé) : on retentera
 export const b64 = (u: Uint8Array) => sodium.to_base64(u)
 export const unb64 = (s: string) => sodium.from_base64(s)
 const utf8 = (s: string) => sodium.from_string(s)
@@ -215,6 +222,8 @@ export const local = {
     const v = await get<{ uid: string; entropy: Uint8Array }>('ident', store)
     return v ? deriveIdentity(v.uid, v.entropy) : null
   },
+  /** Compte dont la clé est sur ce téléphone, sans calcul (lisible avant le chargement de libsodium) */
+  identityUid: async () => (await get<{ uid: string }>('ident', store))?.uid ?? null,
   saveIdentity: (id: Identity) => set('ident', { uid: id.uid, entropy: id.entropy }, store),
   pins: async () => (await get<Pins>('pins', store)) ?? {},
   savePins: (p: Pins) => set('pins', p, store),

@@ -2,6 +2,7 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import { execSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 
 // Version affichée dans /admin : Vercel fournit le commit déployé ; en local, on lit git
 const git = (cmd: string) => { try { return execSync(`git ${cmd}`, { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() } catch { return '' } }
@@ -52,6 +53,17 @@ export default defineConfig({
           vite: [{
             name: 'sw-no-import-meta',
             transform: (code: string) => (code.includes('import.meta.url') ? code.replaceAll('import.meta.url', 'self.location.href') : null),
+          }, {
+            // L'appli charge libsodium à part (import dynamique) ; le service worker l'inclut directement
+            name: 'sw-static-sodium',
+            enforce: 'pre' as const,
+            resolveId: (src: string) => (src === './sodiumLoader' ? fileURLToPath(new URL('./src/lib/crypto/sodiumLoader.sw.ts', import.meta.url)) : null),
+          }, {
+            // Garde-fou : un `import.meta` dans sw.js casserait toute mise à jour de l'appli
+            name: 'sw-check-import-meta',
+            generateBundle(_: unknown, bundle: Record<string, { type: string; code?: string }>) {
+              for (const [name, out] of Object.entries(bundle)) if (out.type === 'chunk' && out.code?.includes('import.meta')) throw new Error(`${name} contient import.meta : le service worker ne démarrerait pas`)
+            },
           }],
         },
       },
