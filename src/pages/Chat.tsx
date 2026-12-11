@@ -7,7 +7,7 @@ import { clearNotifs } from '../lib/push'
 import { useBackClose } from '../lib/backClose'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { supabase, errMsg, isPinned, type Member, type Message } from '../lib/supabase'
+import { supabase, errMsg, isPinned, type Member, type Message, liveChannel } from '../lib/supabase'
 import { useAuth, useMe } from '../lib/auth'
 import { queueMessage, readCache, writeCache, useOnResume, usePending, dropPending, retryPending, onSent, type Pending } from '../lib/network'
 import { useConversation } from '../lib/conversation'
@@ -210,7 +210,7 @@ export default function Chat() {
     loadReactions()
     let t = 0
     const soon = () => { clearTimeout(t); t = window.setTimeout(loadReactions, 250) }
-    const ch = supabase.channel(`reacts-${id}`).on('postgres_changes', { event: '*', schema: 'public', table: 'message_reactions' }, soon).subscribe()
+    const ch = liveChannel(`reacts-${id}`).on('postgres_changes', { event: '*', schema: 'public', table: 'message_reactions' }, soon).subscribe()
     return () => { clearTimeout(t); supabase.removeChannel(ch) }
   }, [id, loadReactions])
   useOnResume(loadReactions)
@@ -228,7 +228,7 @@ export default function Chat() {
 
   useEffect(() => {
     load()
-    const ch = supabase.channel(`msgs-${id}`)
+    const ch = liveChannel(`msgs-${id}`)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `conversation_id=eq.${id}` },
         (p) => { setMessages((ms) => ms.some((m) => m.id === p.new.id) ? ms : [...ms, p.new as Message]); markRead((p.new as Message).created_at) })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages', filter: `conversation_id=eq.${id}` },

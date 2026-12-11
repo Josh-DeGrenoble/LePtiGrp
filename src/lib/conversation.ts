@@ -1,6 +1,6 @@
 import { notify } from '../components/Dialog'
 import { useCallback, useEffect, useState } from 'react'
-import { supabase, type Conversation, type Member, type Role } from './supabase'
+import { supabase, type Conversation, type Member, type Role, liveChannel } from './supabase'
 import { canDo, type Action } from './permissions'
 import { readCache, writeCache } from './network'
 
@@ -26,7 +26,7 @@ export function useConversation(id: string, me: string) {
 
   useEffect(() => {
     load()
-    const ch = supabase.channel(`conv-meta-${id}`)
+    const ch = liveChannel(`conv-meta-${id}`)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'members', filter: `conversation_id=eq.${id}` }, load)
       // DELETE ne se filtre pas côté serveur : on ne garde que ceux de cette conv
       .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'members' },

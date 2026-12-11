@@ -7,7 +7,7 @@ import { ZoomImage } from './ZoomImage'
 
 // pdf.js (~1 Mo) chargé seulement à l'ouverture d'un PDF
 const PdfViewer = lazy(() => import('./PdfViewer'))
-import { supabase, errMsg, type Profile } from '../lib/supabase'
+import { supabase, errMsg, type Profile, liveChannel } from '../lib/supabase'
 import { readCache, writeCache, useOnline } from '../lib/network'
 import {
   MAX_SIZE, VIEWABLE, type EventFile, cleanName, deleteEventFile, fileBlob, fileSize, isKept,
@@ -45,7 +45,7 @@ export function EventFiles({ eventId, me, people, shared, offline }: { eventId: 
   useEffect(() => {
     if (offline) return
     load()
-    const ch = supabase.channel(`event-files-${eventId}`)
+    const ch = liveChannel(`event-files-${eventId}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'event_files', filter: `event_id=eq.${eventId}` }, load)
       .subscribe()
     return () => { supabase.removeChannel(ch) }

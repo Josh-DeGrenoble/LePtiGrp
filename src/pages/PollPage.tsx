@@ -11,7 +11,7 @@ import { ask, notify } from '../components/Dialog'
 import { ShareTool } from '../components/ShareTool'
 import { useMe } from '../lib/auth'
 import { IconCalendar, IconClose, IconLock, IconPencil, IconPlus, IconTrash } from '../components/Icons'
-import { supabase, errMsg, type Poll, type Vote } from '../lib/supabase'
+import { supabase, errMsg, type Poll, type Vote, liveChannel } from '../lib/supabase'
 import { OfflineBanner, OfflineLocked } from '../components/OfflineLocked'
 import { forgetTool, isShared } from '../lib/tools'
 import { readCache, writeCache, useOnline } from '../lib/network'
@@ -58,7 +58,7 @@ export default function PollPage() {
   }
   useEffect(() => {
     load()
-    const ch = supabase.channel(`pollpage-${id}`)
+    const ch = liveChannel(`pollpage-${id}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'poll_votes', filter: `poll_id=eq.${id}` }, load)
       .subscribe()
     return () => { supabase.removeChannel(ch) }

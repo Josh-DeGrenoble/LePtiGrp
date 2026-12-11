@@ -111,3 +111,11 @@ export type Answer = { poll_id: string; user_id: string; n: number; value: numbe
 export type AnswerVote = { poll_id: string; voter: string; author: string; n: number }
 export type Vote = { poll_id: string; user_id: string; option: number }
 export type Reminder = { id: number; conversation_id: string | null; message: string; remind_at: string; sent_at: string | null }
+
+/**
+ * Canal temps réel à nom unique. supabase.channel(nom) renvoie le canal existant s'il porte le même nom :
+ * un effet relancé (ou deux composants sur le même élément) retombait sur l'ancien canal, déjà abonné et pas
+ * encore retiré (removeChannel est asynchrone), et `.on()` plantait (« cannot add postgres_changes callbacks after subscribe »).
+ */
+let chanSeq = 0
+export const liveChannel = (name: string) => supabase.channel(`${name}:${++chanSeq}`)

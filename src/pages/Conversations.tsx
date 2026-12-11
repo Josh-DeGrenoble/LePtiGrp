@@ -3,7 +3,7 @@ import { HeaderMenu } from '../components/HeaderMenu'
 import { ask, notify } from '../components/Dialog'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { supabase, errMsg, type ConvSummary } from '../lib/supabase'
+import { supabase, errMsg, type ConvSummary, liveChannel } from '../lib/supabase'
 import { useMe } from '../lib/auth'
 import { norm, shortDate, deletedLabel } from '../lib/format'
 import { Screen } from '../components/Layout'
@@ -60,7 +60,7 @@ export default function Conversations() {
     // une rafale d'événements (plusieurs messages, lecture…) = un seul rechargement
     let t = 0
     const soon = () => { clearTimeout(t); t = window.setTimeout(load, 400) }
-    const ch = supabase.channel('convs-list')
+    const ch = liveChannel('convs-list')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, soon)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'members', filter: `user_id=eq.${me}` }, soon)
       .subscribe()

@@ -10,7 +10,7 @@ import { IconBack, IconMoney, IconNext, IconPencil, IconTrash, IconCheck } from 
 import { ShareTool } from '../components/ShareTool'
 import { Sheet, SheetButton } from '../components/Sheet'
 import { ExpenseSheet } from './LedgerPage'
-import { supabase, errMsg, type Ledger, type List, type ListItem } from '../lib/supabase'
+import { supabase, errMsg, type Ledger, type List, type ListItem, liveChannel } from '../lib/supabase'
 import { readCache, writeCache, useOnResume, useOnline } from '../lib/network'
 import { cachedTools, itemStatus, useGhosts, usePeople, forgetTool } from '../lib/tools'
 import { between, sections } from '../lib/notes'
@@ -82,7 +82,7 @@ export default function NoteList() {
       clearTimeout(t)
       t = window.setTimeout(load, Math.max(300, lastLocal.current + 1200 - Date.now()))
     }
-    const ch = supabase.channel(`list-${id}`)
+    const ch = liveChannel(`list-${id}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'list_items', filter: `list_id=eq.${id}` }, soon)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'list_claims' }, soon)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'lists', filter: `id=eq.${id}` }, soon)

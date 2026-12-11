@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { supabase, errMsg, type Poll, type Vote } from '../lib/supabase'
+import { supabase, errMsg, type Poll, type Vote, liveChannel } from '../lib/supabase'
 import { readCache, writeCache } from '../lib/network'
 import { dbWrite, flushWrites } from '../lib/offlineDb'
 import { useMe } from '../lib/auth'
@@ -44,7 +44,7 @@ export function PollCard({ pollId, compact, version = 0 }: { pollId: string; com
     }
     const soon = () => { clearTimeout(t); t = window.setTimeout(load, Math.max(300, lastLocal.current + 1200 - Date.now())) }
     load()
-    const ch = supabase.channel(`poll-${pollId}`)
+    const ch = liveChannel(`poll-${pollId}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'poll_votes', filter: `poll_id=eq.${pollId}` }, soon)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'polls', filter: `id=eq.${pollId}` }, soon)
       .subscribe()
