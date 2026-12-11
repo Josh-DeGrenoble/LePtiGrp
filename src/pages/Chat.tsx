@@ -24,7 +24,7 @@ import { EmojiPicker } from '../components/EmojiPicker'
 import { useLongPress, swallowNextClick } from '../components/useLongPress'
 import { Photo, Lightbox } from '../components/Photo'
 import { PhotoEditor } from '../components/PhotoEditor'
-import { uploadPhoto, uploadVideo, uploadChatFile, orientedPhoto, isVideoFile, type PhotoRef } from '../lib/media'
+import { downloadPhoto, downloadPhotosZip, saveChatFile, uploadPhoto, uploadVideo, uploadChatFile, orientedPhoto, isVideoFile, type PhotoRef } from '../lib/media'
 import { isHiddenSnap, loadSeen, useSnapVersion } from '../lib/snaps'
 import { SnapViewer, type Snap } from '../components/SnapViewer'
 import { FileCard } from '../components/FileCard'
@@ -66,6 +66,7 @@ export default function Chat() {
   }
   const [filterOpen, setFilterOpen] = useState(false)
   const [selected, setSelected] = useState<Message | null>(null)
+  const [selGroup, setSelGroup] = useState<Message[] | null>(null)  // grille de photos touchée (Tout télécharger)
   // appui court : réagir avec un smiley ou épingler
   const [quick, setQuick] = useState<Message | null>(null)
   const [emojiFor, setEmojiFor] = useState<Message | null>(null)  // sélecteur de tous les smileys
@@ -418,7 +419,7 @@ export default function Chat() {
                     </Fold>
                     if (kind === 'grid') return <Fold key={it.key} line hidden={!its.some(keep)} dataKey={it.key} mid={it.m?.id} arrive={j > 0 && !mine && recent(it.created_at)}>
                       <PhotoGrid ms={its.map((x) => x.m!)} plainOf={plainOf} mine={mine} last={j + its.length === g.length}
-                        onPhoto={setViewPhoto} onMenu={(m) => setSelected(m)} at={lastIt.created_at} />
+                        onPhoto={setViewPhoto} onMenu={(m) => { setSelected(m); setSelGroup(its.map((x) => x.m!)) }} at={lastIt.created_at} />
                     </Fold>
                     return <Fold key={it.key} line hidden={!keep(it)} dataKey={it.key} mid={it.m?.id} arrive={j > 0 && !mine && recent(it.created_at)}>
                     {it.m ? <Line m={it.m} plain={plainOf(it.m)} mine={mine} names={names} last={j === g.length - 1} onPhoto={setViewPhoto}
@@ -539,7 +540,16 @@ export default function Chat() {
           onCopy={pl?.text ? () => { navigator.clipboard?.writeText(pl.text); setSelected(null) } : undefined}
           pin={m && c.can('pin') ? { pinned: isPinned(m), until: m.pinned_until, onPin: pin, onUnpin: () => act(() => supabase.rpc('unpin_message', { msg: m.id })) } : undefined}
           onDelete={m && (mineSel || c.can('delete_others')) ? async () => { if (await ask('Supprimer ce message ?')) act(() => supabase.rpc('delete_message', { msg: m.id })) } : undefined}
-          readers={mineSel || c.conv?.is_group ? readers : null} />
+          readers={mineSel || c.conv?.is_group ? readers : null}
+          download={(() => {
+            if (!m || !pl) return undefined
+            const close = () => setSelected(null)
+            const fail = (e: unknown) => notify(errMsg(e))
+            const grid = selGroup?.some((x) => x.id === m.id) ? selGroup.flatMap((x) => { const p = plainOf(x)?.photo; return p ? [{ p, at: x.created_at }] : [] }) : []
+            const all = grid.length > 1 ? { n: grid.length, run: () => { close(); downloadPhotosZip(grid).then((k) => { if (k) notify(`${k} photo${k > 1 ? 's' : ''} indisponible${k > 1 ? 's' : ''} (pas dans l'archive).`) }).catch(fail) } } : undefined
+            if (pl.photo) { const ph = pl.photo; return { label: ph.v ? 'Télécharger la vidéo' : 'Télécharger la photo', run: () => { close(); downloadPhoto(ph, m.created_at).catch(fail) }, all } }
+            if (pl.file) { const f = pl.file; return { label: 'Télécharger le fichier', run: () => { close(); saveChatFile(f).catch(fail) } } }
+          })()} />
       })()}
     </Screen>
   )
