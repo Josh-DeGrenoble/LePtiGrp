@@ -66,6 +66,7 @@ export default function PollPage() {
   const refresh = () => { load(); setVersion((v) => v + 1) }
 
   const closed = !!poll?.closes_at && Date.parse(poll.closes_at) <= Date.now()
+  const voteClosed = !!poll?.vote_closes_at && Date.parse(poll.vote_closes_at) <= Date.now()
   const choice = !poll?.kind || poll.kind === 'choice'
   const isDates = !!poll && choice && (!!poll.dates || poll.options.every((_, i) => optionDate(poll, i)))
   const count = (i: number) => votes.filter((v) => v.option === i).length
@@ -94,6 +95,11 @@ export default function PollPage() {
     if (error) return notify(errMsg(error))
     setPlanning(false); refresh()
   }
+  const closeVote = async (at: string | null) => {
+    const { error } = await supabase.rpc('close_poll_vote', { p: id, at_: at })
+    if (error) return notify(errMsg(error))
+    refresh()
+  }
   const destroy = async () => {
     if (!(await ask('Supprimer ce sondage et tous ses votes ?'))) return
     const { error } = await supabase.from('polls').delete().eq('id', id)
@@ -121,10 +127,13 @@ export default function PollPage() {
         {poll && !ro && <div className="list-card">
           {closed && isDates && <button className="settings-row" onClick={() => setMaking(true)}><IconCalendar size={20} /><span>Créer l'événement dans le calendrier</span></button>}
           {!closed && <button className="settings-row" onClick={startEdit}><IconPencil size={18} /><span>Modifier le sondage</span></button>}
+          {closed && poll.vote_after && (voteClosed
+            ? <button className="settings-row" onClick={() => closeVote(null)}><IconLock size={18} /><span>Rouvrir le vote</span></button>
+            : <button className="settings-row" onClick={async () => (await ask('Clôturer le vote maintenant ?')) && closeVote(new Date().toISOString())}><IconLock size={18} /><span>Clôturer le vote</span></button>)}
           {closed
-            ? <button className="settings-row" onClick={() => close(null)}><IconLock size={18} /><span>Rouvrir les votes</span></button>
+            ? <button className="settings-row" onClick={() => close(null)}><IconLock size={18} /><span>{poll.vote_after ? 'Rouvrir les réponses' : 'Rouvrir les votes'}</span></button>
             : <>
-              <button className="settings-row" onClick={async () => (await ask('Clôturer les votes maintenant ?')) && close(new Date().toISOString())}><IconLock size={18} /><span>Clôturer maintenant</span></button>
+              <button className="settings-row" onClick={async () => (await ask(poll.vote_after ? 'Clôturer les réponses et passer au vote ?' : 'Clôturer les votes maintenant ?')) && close(new Date().toISOString())}><IconLock size={18} /><span>{poll.vote_after ? 'Clôturer les réponses et passer au vote' : 'Clôturer maintenant'}</span></button>
               <button className="settings-row" onClick={() => { setPlanDay(poll.closes_at ? [new Date(poll.closes_at)] : []); setPlanning(true) }}>
                 <IconCalendar size={18} /><span>{poll.closes_at ? 'Changer la date de clôture' : 'Programmer la clôture'}</span></button>
             </>}

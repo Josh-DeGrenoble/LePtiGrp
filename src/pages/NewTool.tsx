@@ -4,7 +4,7 @@ import { Screen } from '../components/Layout'
 import { BackButton, goBack } from '../components/BackButton'
 import { LimitedInput } from '../components/LimitedInput'
 import { ShareChooser } from '../components/ShareChooser'
-import { Toggle } from '../components/Sheet'
+import { Sheet, Toggle } from '../components/Sheet'
 import { notify } from '../components/Dialog'
 import { IconClose } from '../components/Icons'
 import { DatePicker, dateLabel } from '../components/DatePicker'
@@ -31,6 +31,19 @@ export default function NewTool({ kind }: { kind: ToolKind }) {
   const byDates = pollType === 'dates'
   const free = pollType !== 'choice' && pollType !== 'dates'  // étoiles, note, %, nombre, texte : pas de réponses à écrire
   const [dates, setDates] = useState<Date[]>([])
+  // Options avancées des sondages : vote sur les réponses (texte), votes par personne, clôture programmée
+  const [advanced, setAdvanced] = useState(false)
+  const [voteAfter, setVoteAfter] = useState(false)
+  const [votesPer, setVotesPer] = useState(1)
+  const [closeDay, setCloseDay] = useState<Date[]>([])
+  const [closeTime, setCloseTime] = useState('20:00')
+  const isText = pollType === 'text'
+  const canMulti = pollType === 'choice' || pollType === 'dates' || isText
+  const closesAt = (() => {
+    if (closeDay.length !== 1 || !closeTime) return null
+    const [h, m] = closeTime.split(':').map(Number); const d = new Date(closeDay[0]); d.setHours(h, m, 0, 0); return d
+  })()
+  const advCount = (isText && voteAfter ? 1 : 0) + (closesAt ? 1 : 0)
   const [busy, setBusy] = useState(false)
   const filled = byDates ? dates.map(dateLabel) : options.map((o) => o.trim()).filter(Boolean)
   // Père Noël secret : au moins 3 personnes (moi + 2 amis), ou une conv
@@ -41,8 +54,9 @@ export default function NewTool({ kind }: { kind: ToolKind }) {
     setBusy(true)
     try {
       const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-      const fields = kind === 'polls' ? free ? { question: title.trim(), options: [], multiple: false, kind: pollType }
-        : { question: title.trim(), options: filled, multiple, ...(byDates && { dates: dates.map(ymd) }) }
+      const adv = { ...(closesAt && { closes_at: closesAt.toISOString() }), ...(isText && voteAfter && { vote_after: true, votes_per_person: votesPer }) }
+      const fields = kind === 'polls' ? free ? { question: title.trim(), options: [], multiple: isText && multiple, kind: pollType, ...adv }
+        : { question: title.trim(), options: filled, multiple, ...(byDates && { dates: dates.map(ymd) }), ...adv }
         : kind === 'santa' ? { title: title.trim(), budget: budget.trim() || null, exchange_day: exchange && ymd(exchange) }
         : { name: title.trim() }
       const item = await createTool(kind, fields, share, me)
@@ -79,6 +93,9 @@ export default function NewTool({ kind }: { kind: ToolKind }) {
               <span>{pt.emoji}</span>{pt.label}
             </button>
           ))}
+          <button className={`poll-adv${advCount ? ' on' : ''}`} onClick={() => setAdvanced(true)}>
+            <span>⚙️</span>Options avancées{advCount > 0 && <i>{advCount}</i>}
+          </button>
         </div>
         <p className="muted small poll-type-hint">{POLL_TYPES.find((pt) => pt.key === pollType)?.hint}</p>
         {free ? null : byDates ? <DatePicker value={dates} onChange={setDates} max={31} /> : <div className="poll-options-edit">
@@ -89,7 +106,29 @@ export default function NewTool({ kind }: { kind: ToolKind }) {
             </div>
           ))}
         </div>}
-        {!free && <Toggle label="Plusieurs réponses possibles" checked={multiple} onChange={setMultiple} />}
+        {canMulti && <Toggle label={isText ? 'Plusieurs réponses par personne' : 'Plusieurs réponses possibles'} checked={multiple} onChange={setMultiple} />}
+        {advCount > 0 && <p className="muted small poll-type-hint">
+          {[isText && voteAfter && `🗳️ Vote sur les réponses à la clôture (${votesPer} vote${votesPer > 1 ? 's' : ''} chacun)`,
+            closesAt && `🔒 Clôture ${closesAt.toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`].filter(Boolean).join(' · ')}
+        </p>}
+        <Sheet open={advanced} onClose={() => setAdvanced(false)} title="Options avancées">
+          {canMulti && <Toggle label={isText ? 'Plusieurs réponses par personne' : 'Plusieurs réponses possibles'} checked={multiple} onChange={setMultiple} />}
+          {isText ? <>
+            <Toggle label="Voter ensuite pour les réponses" checked={voteAfter} onChange={setVoteAfter} />
+            <p className="muted small">À la clôture, les réponses de chacun deviennent des choix et tout le monde vote.</p>
+            {voteAfter && <div className="poll-stepper">
+              <span>Votes par personne</span>
+              <button className="icon-btn" disabled={votesPer <= 1} onClick={() => setVotesPer(votesPer - 1)} aria-label="Moins">−</button>
+              <b>{votesPer}</b>
+              <button className="icon-btn" disabled={votesPer >= 10} onClick={() => setVotesPer(votesPer + 1)} aria-label="Plus">+</button>
+            </div>}
+          </> : <p className="muted small">Le vote sur les réponses existe pour les sondages ✍️ Texte.</p>}
+          <div className="section-title">Clôture programmée {closesAt ? '' : '(facultatif)'}</div>
+          <DatePicker value={closeDay} onChange={setCloseDay} max={1} single />
+          {closeDay.length === 1 && <input type="time" value={closeTime} onChange={(e) => setCloseTime(e.target.value)} aria-label="Heure de clôture" />}
+          {closeDay.length === 1 && <button className="link-btn" onClick={() => setCloseDay([])}>Pas de clôture programmée</button>}
+          <button className="btn primary wide" onClick={() => setAdvanced(false)}>OK</button>
+        </Sheet>
       </>}
       {kind === 'santa' && <>
         <div className="card form">
