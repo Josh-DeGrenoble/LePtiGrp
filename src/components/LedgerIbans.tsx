@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Avatar } from './Avatar'
 import { Toggle } from './Sheet'
 import { notify } from './Dialog'
 import { IconCheck, IconCopy } from './Icons'
 import { ProfileEditor } from './ProfileEditor'
 import { supabase, errMsg, type Profile, liveChannel } from '../lib/supabase'
 import { useE2EE } from '../lib/e2ee'
-import { loadLedgerIbans, loadMyBank, setSharing, syncSharing, formatIban, maskIban, copyIban, type LedgerIbans, type SharedIban } from '../lib/iban'
+import { loadLedgerIbans, loadMyBank, setSharing, syncSharing, formatIban, copyIban, type LedgerIbans, type SharedIban } from '../lib/iban'
 
 /** IBAN affichés dans des Comptes (chiffrés, gardés en mémoire seulement) */
 export function useLedgerIbans(ledgerId: string, people: string[], enabled: boolean) {
@@ -32,29 +31,24 @@ export function useLedgerIbans(ledgerId: string, people: string[], enabled: bool
   return { ...data, reload: load }
 }
 
-/** Une ligne : avatar, nom, IBAN masqué (toucher pour tout voir), bouton copier */
-function IbanRow({ person, iban, mine }: { person?: Profile; iban: SharedIban; mine: boolean }) {
-  const [shown, setShown] = useState(false)
+/** IBAN d'une personne, déplié sous sa ligne quand on touche « IBAN » : titulaire, numéro complet, copier */
+export function IbanDetails({ iban }: { iban: SharedIban }) {
   const [copied, setCopied] = useState(false)
   const copy = async () => { await copyIban(iban.iban); setCopied(true); setTimeout(() => setCopied(false), 2000) }
-  const name = mine ? 'Moi' : person?.display_name ?? '?'
   return (
-    <div className="settings-row iban-row">
-      <Avatar name={person?.display_name ?? '?'} url={person?.avatar_url ?? null} size={32} />
+    <div className="iban-details fade-in">
       <div className="iban-main">
-        <b>{name}{iban.holder && <small> · {iban.holder}</small>}</b>
-        <button className="iban-num" onClick={() => setShown(!shown)} aria-label={shown ? 'Masquer l\'IBAN' : 'Voir tout l\'IBAN'}>
-          {shown ? formatIban(iban.iban) : maskIban(iban.iban)}
-        </button>
+        {iban.holder && <small>Titulaire : {iban.holder}</small>}
+        <span className="iban-num">{formatIban(iban.iban)}</span>
         {!iban.verified && <small className="iban-warn">⚠️ Signature non vérifiée : demande-lui de confirmer avant de virer.</small>}
       </div>
-      {iban.verified && <button className="icon-btn" onClick={copy} aria-label="Copier l'IBAN">{copied ? <IconCheck /> : <IconCopy />}</button>}
+      {iban.verified && <button className="iban-copy" onClick={copy}>{copied ? <><IconCheck size={16} /> Copié</> : <><IconCopy size={16} /> Copier</>}</button>}
     </div>
   )
 }
 
-/** Bloc « IBAN pour se rembourser » des Comptes partagés */
-export function IbanSection({ ledgerId, people, me, ibans, ro }: {
+/** Mon IBAN dans ces Comptes : interrupteur « Afficher mon IBAN » (ou lien pour l'ajouter au profil) */
+export function MyIbanSwitch({ ledgerId, people, me, ibans, ro }: {
   ledgerId: string; people: Profile[]; me: string; ibans: ReturnType<typeof useLedgerIbans>; ro: boolean
 }) {
   const { me: id } = useE2EE()
@@ -69,18 +63,11 @@ export function IbanSection({ ledgerId, people, me, ibans, ro }: {
     catch (e) { notify(errMsg(e)) }
     setBusy(false)
   }
-  // les autres d'abord, le mien à la fin
-  const list = [...ibans.list].sort((a, b) => Number(a.owner === me) - Number(b.owner === me))
 
   return <>
-    <div className="section-title">IBAN pour se rembourser</div>
-    <div className="list-card">
-      {list.map((i) => <IbanRow key={i.owner} iban={i} mine={i.owner === me} person={people.find((p) => p.id === i.owner)} />)}
-      {!id ? <p className="muted small share-hint">Déverrouille le chiffrement pour voir les IBAN.</p>
-        : hasBank === false ? <button className="settings-row" onClick={() => setEditProfile(true)} disabled={ro}><span>➕ Ajouter mon IBAN dans mon profil</span></button>
-        : <div className="iban-toggle"><Toggle label="Afficher mon IBAN ici" checked={ibans.sharing} disabled={busy || ro || hasBank === null} onChange={toggle} /></div>}
-    </div>
-    <p className="muted small share-hint">🔒 Chiffré de bout en bout : seuls les participants de ces Comptes le voient, et seulement si tu l'affiches.</p>
+    {!id ? <p className="muted small ledger-note">Déverrouille le chiffrement pour voir les IBAN.</p>
+      : hasBank === false ? <button className="ledger-action" onClick={() => setEditProfile(true)} disabled={ro}><span>➕ Ajouter mon IBAN à mon profil</span></button>
+      : <div className="iban-toggle"><Toggle label="Montrer mon IBAN aux autres" checked={ibans.sharing} disabled={busy || ro || hasBank === null} onChange={toggle} /></div>}
     <ProfileEditor open={editProfile} onClose={() => setEditProfile(false)} />
   </>
 }
