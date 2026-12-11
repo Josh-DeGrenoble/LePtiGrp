@@ -21,7 +21,7 @@ export function WeatherSettings() {
         <span className="toggle" />
       </label>
     </SGroup>
-    <SGroup title="Météo" note="Sur les 7 premiers jours du calendrier de l'accueil, et dans le calendrier. Données Open-Meteo, demandées par ce téléphone pour la ville choisie.">
+    <SGroup title="Météo" note="Sur les 7 premiers jours du calendrier de l'accueil, et dans le calendrier.">
       <label className="srow toggle-row">
         <span className="srow-icon"><IconSun /></span>
         <span className="srow-text">Afficher la météo</span>
