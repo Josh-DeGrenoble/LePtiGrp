@@ -37,7 +37,6 @@ export function applyAccent(v = getAccent()) {
   const cal = calendarColors(appColor(v))
   root.style.setProperty('--cal-conv', cal.conv)
   root.style.setProperty('--cal-friends', cal.friends)
-  root.style.setProperty('--cal-group', cal.group)
 }
 
 /** Teinte (0-360) et saturation (0-1) d'une couleur #rrggbb */
@@ -65,9 +64,7 @@ export function calendarColors(primary: string) {
   const conv = hsl(primary).s >= 0.3 && hueGap(primary, RED) >= 40 ? primary
     : CAL_POOL.find((c) => hueGap(c, RED) >= 40 && c !== '#16a34a') ?? CAL_POOL[1]
   const friends = CAL_POOL.find((c) => c !== conv && hueGap(c, conv) >= 60 && hueGap(c, RED) >= 50) ?? CAL_POOL[0]
-  const group = CAL_POOL.find((c) => c !== conv && c !== friends && hueGap(c, conv) >= 50 && hueGap(c, friends) >= 50 && hueGap(c, RED) >= 40)
-    ?? CAL_POOL.find((c) => c !== conv && c !== friends) ?? CAL_POOL[3]
-  return { conv, friends, group }
+  return { conv, friends }
 }
 export function setAccent(v: string) {
   try { localStorage.setItem(KEY, v) } catch { /* rien */ }
