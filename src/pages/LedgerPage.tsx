@@ -243,6 +243,7 @@ export default function LedgerPage() {
 
       {editingPeople && ledger && <PeopleSheet ledger={ledger} people={people} me={me} balanceOf={(uid) => bal.get(uid) ?? 0}
         onClose={() => setEditingPeople(false)}
+        onLeft={() => { forgetTool('accounts', id); goBack(nav, backTo) }}
         onSaved={(participants) => {
           setLedger((l) => { const n = l && { ...l, participants }; if (n) writeCache(`ledger:${id}`, n); return n })
           writeCache('tools:accounts', cachedTools('accounts').map((t) => t.id === id ? { ...t, participants } : t))
@@ -258,9 +259,9 @@ export default function LedgerPage() {
  * Participants de Comptes non liés à une conv : ajouter des amis, retirer quelqu'un dont le solde est à 0.
  * Le serveur (edit_ledger_participants) recalcule le solde et refuse le retrait sinon.
  */
-function PeopleSheet({ ledger, people, me, balanceOf, onClose, onSaved }: {
+function PeopleSheet({ ledger, people, me, balanceOf, onClose, onSaved, onLeft }: {
   ledger: Ledger; people: { id: string; display_name: string; avatar_url: string | null }[]; me: string
-  balanceOf: (uid: string) => number; onClose: () => void; onSaved: (participants: string[]) => void
+  balanceOf: (uid: string) => number; onClose: () => void; onSaved: (participants: string[]) => void; onLeft: () => void
 }) {
   const [removed, setRemoved] = useState<string[]>([])
   const [added, setAdded] = useState<string[]>([])
@@ -282,6 +283,16 @@ function PeopleSheet({ ledger, people, me, balanceOf, onClose, onSaved }: {
     notify([added.length && `${added.length} ajouté${added.length > 1 ? 's' : ''}`, removed.length && `${removed.length} retiré${removed.length > 1 ? 's' : ''}`].filter(Boolean).join(' · '))
   }
 
+  // quitter les comptes soi-même : même règle, il faut être quitte (vérifié aussi par le serveur)
+  const leave = async () => {
+    if (busy || !(await ask(`Quitter les comptes « ${ledger.name} » ? Tu n'y auras plus accès.`))) return
+    setBusy(true)
+    const { error } = await supabase.rpc('edit_ledger_participants', { ledger: ledger.id, add: [], remove: [me] })
+    setBusy(false)
+    if (error) return notify(errMsg(error))
+    onClose(); onLeft(); notify('Tu as quitté les comptes')
+  }
+
   return (
     <Sheet open onClose={onClose} title="Participants" form tall>
       <div className="list-card">
@@ -293,6 +304,9 @@ function PeopleSheet({ ledger, people, me, balanceOf, onClose, onSaved }: {
               <Avatar name={p.display_name} url={p.avatar_url} size={32} />
               <span className="ledger-member-name"><b>{p.id === me ? 'Moi' : p.display_name}</b>
                 <small className="muted">{out ? 'Sera retiré' : b === 0 ? 'Quitte' : `Solde ${b > 0 ? '+' : ''}${euro(b / 100)}`}</small></span>
+              {p.id === me && (b === 0
+                ? <button className="link-btn danger" onClick={leave} disabled={busy}>Quitter</button>
+                : <small className="muted ledger-member-lock">Pas quitte</small>)}
               {p.id !== me && (out
                 ? <button className="link-btn" onClick={() => setRemoved((r) => r.filter((x) => x !== p.id))}>Annuler</button>
                 : b === 0
@@ -302,7 +316,7 @@ function PeopleSheet({ ledger, people, me, balanceOf, onClose, onSaved }: {
           )
         })}
       </div>
-      <p className="muted small share-hint">On ne peut retirer que quelqu'un dont le solde est à 0.</p>
+      <p className="muted small share-hint">On ne peut retirer quelqu'un (ou quitter) que si son solde est à 0.</p>
       <div className="sheet-section">Ajouter des amis</div>
       <FriendPicker selected={added} onChange={setAdded} exclude={ledger.participants} />
       <button className="btn primary wide share-tool-go" disabled={!changed || busy || left < 1} onClick={save}>
