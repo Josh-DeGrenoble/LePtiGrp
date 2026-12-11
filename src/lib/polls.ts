@@ -1,4 +1,5 @@
-import type { PollKind } from './supabase'
+import { useSyncExternalStore } from 'react'
+import type { Poll, PollKind } from './supabase'
 
 /** Types de réponses proposés à la création d'un sondage ('dates' = choix dont les réponses sont des jours) */
 export type PollType = PollKind | 'dates'
@@ -32,3 +33,31 @@ export function averageLabel(kind: PollKind, avg: number): string {
   return num(Math.round(avg * 100) / 100)
 }
 export const fmtNum = num
+
+/** Logo du sondage selon son type (dates = choix avec des jours) */
+export function pollEmoji(p: Pick<Poll, 'kind' | 'dates'> | null | undefined): string {
+  if (!p) return '📊'
+  const key: PollType = (!p.kind || p.kind === 'choice') && p.dates ? 'dates' : p.kind ?? 'choice'
+  return POLL_TYPES.find((t) => t.key === key)?.emoji ?? '📊'
+}
+
+// Type des sondages déjà chargés (PollCard les note) : le titre du message dans le chat prend le bon logo
+const known = new Map<string, string>()
+const subs = new Set<() => void>()
+function cached(id: string): string | undefined {
+  if (!known.has(id)) {
+    try { const v = localStorage.getItem(`cache:poll:${id}`); if (v) known.set(id, pollEmoji(JSON.parse(v))) } catch { /* rien */ }
+  }
+  return known.get(id)
+}
+export function notePoll(p: Poll) {
+  const e = pollEmoji(p)
+  if (known.get(p.id) === e) return
+  known.set(p.id, e); subs.forEach((f) => f())
+}
+export const pollEmojiOf = (id: string) => cached(id) ?? '📊'
+export function usePollEmoji(id: string | null | undefined): string {
+  return useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f) } }, () => (id ? pollEmojiOf(id) : '📊'))
+}
+/** « 📊 Sondage : … » (écrit par le serveur) avec le logo du type */
+export const withPollEmoji = (text: string, emoji: string) => text.replace(/^📊/u, emoji)

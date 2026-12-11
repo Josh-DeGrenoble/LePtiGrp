@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { supabase, errMsg, type Answer, type AnswerVote, type Poll, type PollKind } from '../lib/supabase'
 import { readCache, writeCache } from '../lib/network'
 import { dbWrite, flushWrites } from '../lib/offlineDb'
@@ -37,22 +37,28 @@ export function PollAnswers({ poll, compact, version = 0 }: { poll: Poll; compac
     setDraft(mine && !multi ? (kind === 'text' ? mine.body ?? '' : String(mine.value ?? '')) : kind === 'percent' ? '50' : '')
   }, [mine?.value, mine?.body]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Pas de rechargement en plein clic : les échos temps réel attendent 1,2 s après ma dernière réponse / mon dernier vote
+  const lastLocal = useRef(0)
   useEffect(() => {
+    let t = 0
+    const soon = () => { clearTimeout(t); t = window.setTimeout(load, Math.max(300, lastLocal.current + 1200 - Date.now())) }
     const load = async () => {
+      const started = Date.now()
       await flushWrites()
       const [{ data }, { data: v }] = await Promise.all([
         supabase.from('poll_answers').select('*').eq('poll_id', poll.id),
         poll.vote_after ? supabase.from('poll_answer_votes').select('*').eq('poll_id', poll.id) : Promise.resolve({ data: null }),
       ])
+      if (lastLocal.current > started) return soon()  // réponse dépassée par mes clics
       if (data) { setAnswers(data); writeCache(`answers:${poll.id}`, data) }
       if (v) { setAvotes(v); writeCache(`avotes:${poll.id}`, v) }
     }
     load()
     let ch = supabase.channel(`answers-${poll.id}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'poll_answers', filter: `poll_id=eq.${poll.id}` }, load)
-    if (poll.vote_after) ch = ch.on('postgres_changes', { event: '*', schema: 'public', table: 'poll_answer_votes', filter: `poll_id=eq.${poll.id}` }, load)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'poll_answers', filter: `poll_id=eq.${poll.id}` }, soon)
+    if (poll.vote_after) ch = ch.on('postgres_changes', { event: '*', schema: 'public', table: 'poll_answer_votes', filter: `poll_id=eq.${poll.id}` }, soon)
     ch.subscribe()
-    return () => { supabase.removeChannel(ch) }
+    return () => { clearTimeout(t); supabase.removeChannel(ch) }
   }, [poll.id, poll.vote_after, version, reload])
 
   const now = Date.now()
@@ -66,7 +72,7 @@ export function PollAnswers({ poll, compact, version = 0 }: { poll: Poll; compac
   const locked = !!compact && !unlocked && (voting || !closed)
   const canAnswer = !closed && !locked
 
-  const set = (next: Answer[]) => { setAnswers(next); writeCache(`answers:${poll.id}`, next) }
+  const set = (next: Answer[]) => { lastLocal.current = Date.now(); setAnswers(next); writeCache(`answers:${poll.id}`, next) }
   const submit = async (value: number | null, body: string | null, n = 0) => {
     if (closed) return notify('Ce sondage est clôturé.')
     if (compact && !multi) setUnlocked(false)
@@ -101,6 +107,7 @@ export function PollAnswers({ poll, compact, version = 0 }: { poll: Poll; compac
     if (!had && left <= 0) return notify(perPerson > 1 ? `Tu as déjà utilisé tes ${perPerson} votes : retire-en un d'abord.` : 'Tu as déjà voté : retire ton vote d\'abord.')
     const next = had ? avotes.filter((v) => !(v.voter === me && v.author === a.user_id && v.n === a.n))
       : [...avotes, { poll_id: poll.id, voter: me, author: a.user_id, n: a.n }]
+    lastLocal.current = Date.now()
     setAvotes(next); writeCache(`avotes:${poll.id}`, next)
     if (compact && !had && left === 1) setUnlocked(false)  // dernier vote utilisé : on referme
     const { error } = had

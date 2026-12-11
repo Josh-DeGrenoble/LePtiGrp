@@ -1573,3 +1573,4 @@ button.section-title { display: flex; }
 .logo-pick { aspect-ratio: 1; display: grid; place-items: center; font-size: 26px; border-radius: 50%; transition: transform .1s, background .15s; }
 .logo-pick:active { transform: scale(.9); }
 .logo-pick.on { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--primary); }
+.tool-emoji { display: inline-flex; align-items: center; justify-content: center; flex: none; line-height: 1; }
