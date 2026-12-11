@@ -97,8 +97,9 @@ export default function WeatherPage() {
           {error && !days && <p className="empty">{error}</p>}
           {!error && !days && <div className="wx-sk"><span className="sk" /><span className="sk" /></div>}
           {sel && <Hero d={sel} />}
-          {sel && <Snow d={sel} city={city.name} />}
           {hours.length > 1 && <Timeline hours={hours} nowIdx={nowIdx} scroller={scroller} onScroll={onScroll} />}
+          {/* sous la frise : la carte n'apparaît que certains jours, elle ne doit pas décaler les graphiques */}
+          {sel && <Snow d={sel} city={city.name} />}
           {sel && <Stats d={sel} />}
           <p className="wx-source">
             <a href={`https://www.windy.com/?${city.lat},${city.lon},10`} target="_blank" rel="noreferrer">Voir la météo de {city.name} sur Windy</a>
