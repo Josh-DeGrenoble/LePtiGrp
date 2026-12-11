@@ -9,7 +9,7 @@ import { IconBack, IconLock, IconPlus } from '../components/Icons'
 import type { ConvSummary } from '../lib/supabase'
 import { useOnResume, useOnline } from '../lib/network'
 import { cachedConversations, fetchConversations } from '../lib/myConversations'
-import { TAG_COLORS } from '../lib/friends'
+import { tagColorsBesideAccent } from '../lib/accent'
 import { TOOLS, cachedTools, isShared, loadTools, type ToolItem, type ToolKind } from '../lib/tools'
 
 /** Page d'un outil (pense-bêtes, comptes, sondages) : tous mes éléments, rangés par partage */
@@ -45,8 +45,9 @@ export default function ToolIndex({ kind }: { kind: ToolKind }) {
   const friends = items.filter((i) => !i.conversation_id && (i.participants?.length ?? 0) > 1)
   const groups = groupBy(items.filter((i) => i.conversation_id && !isDm(i)))
   const dms = groupBy(items.filter(isDm))
-  // couleurs des tags : les 3 premières fixes (Perso, Avec des amis, Amis), les suivantes tournent sur les groupes
-  const [cPerso, cFriends, cDm, ...cGroups] = TAG_COLORS
+  // Perso = couleur de l'appli ; puis couleurs des tags loin de celle-ci : Avec des amis, Amis (fixes), les suivantes tournent sur les groupes
+  const cPerso = 'var(--primary)'
+  const [cFriends, cDm, ...cGroups] = tagColorsBesideAccent()
   const families = [
     { key: 'perso', label: 'Perso', color: cPerso, count: perso.length, subs: [['', perso]] as [string, ToolItem[]][] },
     ...groups.map(([name, l], n) => ({ key: `g${n}`, label: name, conv: l[0].conversation_id, color: cGroups[n % cGroups.length], count: l.length, subs: [['', l]] as [string, ToolItem[]][] })),
