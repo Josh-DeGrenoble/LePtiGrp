@@ -283,6 +283,7 @@ function checkPins(uids: string[]) {
 
 export const keyChanged = (uid: string) => !!pins[uid]?.pending?.length
 const trusted = (uid: string, signPk: string) => !!pins[uid]?.signs.includes(signPk)
+export const isTrustedKey = trusted
 
 export function acceptKey(uid: string) {
   const p = pins[uid]

@@ -378,6 +378,17 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--primary); 
 .expense-label { font-weight: 600; }
 .expense small { color: var(--muted); }
 .amount-input { width: 110px; flex: none; text-align: right; }
+.iban-row { gap: 10px; padding: 10px 4px; }
+.iban-main { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.iban-main small { color: var(--muted); font-weight: 500; }
+.iban-num { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; letter-spacing: .3px; color: var(--primary); text-align: left; padding: 0; }
+.iban-warn { color: var(--danger) !important; }
+.iban-toggle { padding: 4px 0; }
+.iban-toggle .toggle-row { padding: 10px 4px; }
+.transfer-iban { margin-left: auto; flex: none; font-size: 13px; }
+.iban-input { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .3px; }
+.iban-fields { display: flex; flex-direction: column; gap: 8px; margin: 0 2px 6px; }
+.iban-fields + .sheet-section, .sheet-section.iban-head { margin-top: 14px; }
 
 /* Sondages */
 .poll { display: flex; flex-direction: column; gap: 6px; }

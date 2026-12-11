@@ -16,6 +16,8 @@ import { useMe } from '../lib/auth'
 import { OfflineBanner, OfflineLocked, offlineRefused } from '../components/OfflineLocked'
 import { isShared } from '../lib/tools'
 import { cachedTools, euro, useGhosts, usePeople, forgetTool } from '../lib/tools'
+import { IbanSection, useLedgerIbans } from '../components/LedgerIbans'
+import { copyIban } from '../lib/iban'
 
 /** Dates où une dépense a eu lieu jusqu'à maintenant (une seule, ou chaque semaine / mois / an jusqu'à son arrêt) */
 export function occurrences(e: Expense): Date[] {
@@ -102,6 +104,11 @@ export default function LedgerPage() {
   const ghosts = useGhosts(people, expenses.flatMap((e) => [e.paid_by, ...e.split]))
   const everyone = [...people, ...ghosts]
   const nameOf = (uid: string) => (uid === me ? 'Moi' : everyone.find((p) => p.id === uid)?.display_name ?? '?')
+  // IBAN : seulement dans des Comptes partagés avec d'autres
+  const withOthers = people.some((p) => p.id !== me)
+  const ibans = useLedgerIbans(id, people.map((p) => p.id).filter((p) => p !== me), withOthers)
+  const [copiedFor, setCopiedFor] = useState<string | null>(null)
+  const ibanOf = (uid: string) => ibans.list.find((i) => i.owner === uid && i.verified)
 
   const load = async () => {
     await flushWrites()
@@ -177,6 +184,9 @@ export default function LedgerPage() {
         : <div className="list-card">{transfers.map((t, i) => (
           <div key={i} className={`settings-row transfer${t.from === me || t.to === me ? ' mine' : ''}`}>
             <span><b>{nameOf(t.from)}</b> doit <b>{euro(t.cents / 100)}</b> à <b>{nameOf(t.to)}</b></span>
+            {t.from === me && ibanOf(t.to) && <button className="link-btn transfer-iban" onClick={async () => {
+              await copyIban(ibanOf(t.to)!.iban); setCopiedFor(t.to); setTimeout(() => setCopiedFor(null), 2000)
+            }}>{copiedFor === t.to ? 'IBAN copié ✓' : 'Copier son IBAN'}</button>}
           </div>
         ))}</div>}
 
@@ -200,6 +210,7 @@ export default function LedgerPage() {
           ))}
         </div>
       </>}
+      {withOthers && <IbanSection ledgerId={id} people={people} me={me} ibans={ibans} ro={ro} />}
       {!ro && <ShareTool kind="accounts" item={ledger} me={me} onShared={(patch) => setLedger((l) => l && { ...l, ...patch })} />}
       {ledger && !ro && <button className="settings-row danger note-delete" onClick={destroy}><IconTrash /><span>Supprimer les comptes</span></button>}
 
