@@ -1501,3 +1501,13 @@ button.section-title { display: flex; }
 
 /* Bande de couleur à gauche, fine et qui s'efface vers le bas (même style partout : outils, tags, refus du calendrier) */
 .fade-bar, .tool-fam, .event-row.refused, .tag-settings { background-image: linear-gradient(var(--bar, var(--primary)), color-mix(in srgb, var(--bar, var(--primary)) 0%, transparent)); background-size: 3px 100%; background-repeat: no-repeat; }
+.poll-types button.poll-adv { position: relative; border-style: dashed; color: var(--muted); }
+.poll-types button.poll-adv.on { border-style: solid; color: var(--primary); }
+.poll-adv i { position: absolute; top: 4px; right: 6px; min-width: 16px; height: 16px; border-radius: 8px; background: var(--primary); color: #fff; font-size: 10px; font-style: normal; line-height: 16px; }
+.poll-stepper { display: flex; align-items: center; gap: 10px; padding: 6px 2px; }
+.poll-stepper span { flex: 1; font-weight: 600; }
+.poll-stepper .icon-btn { width: 36px; height: 36px; border-radius: 50%; background: var(--surface); font-size: 20px; font-weight: 700; }
+.poll-stepper b { min-width: 20px; text-align: center; font-size: 18px; }
+.poll-left { margin: 2px 2px 0; font-size: 12px; font-weight: 700; opacity: .8; }
+.poll-text { position: relative; }
+.poll-text-del { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; opacity: .7; }
