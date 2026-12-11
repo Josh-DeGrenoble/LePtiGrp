@@ -1351,6 +1351,14 @@ input, textarea, select { transition: border-color .2s; }
 .wx-snow-row span { color: var(--muted); display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wx-snow-dot { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--primary); }
 
+/* Paramètres d'une conv / profil : grande photo centrée, nom dessous */
+.profile-hero { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 8px 16px 0; text-align: center; }
+.profile-hero .hero-avatar { border-radius: 50%; }
+.profile-hero .hero-avatar .avatar { box-shadow: 0 4px 18px rgb(0 0 0 / .12); }
+.hero-name { display: flex; flex-direction: column; align-items: center; gap: 6px; max-width: 100%; min-width: 0; }
+.hero-name > span, .hero-name .title-edit span { font-family: var(--font-title); font-size: 24px; font-weight: 700; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.hero-name .title-edit { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; }
+.hero-name .title-input { font-size: 22px; font-weight: 700; text-align: center; width: min(100%, 300px); }
 /* Liste des discussions : message pas encore parti (hors ligne) ou refusé */
 .conv-pending { color: var(--primary); font-weight: 600; }
 .conv-pending.failed, .conv-out.failed { color: var(--danger); }

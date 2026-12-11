@@ -121,29 +121,7 @@ export default function GroupSettings() {
   return (
     <Screen header={<>
       <BackButton to={backTo} />
-      <div className="chat-title">
-        <button className="avatar-btn" onClick={() => setZoom({ name: c.title, url: conv.is_group ? conv.avatar_url : c.other?.avatar_url, group: c.members.length > 2,
-          edit: conv.is_group && c.can('edit_info') })} aria-label="Voir la photo en grand">
-          <Avatar name={c.title} url={conv.is_group ? conv.avatar_url : c.other?.avatar_url} size={34} group={c.members.length > 2} />
-        </button>
-        <div className="title-stack">
-        {renaming ? (
-          <LimitedInput className="title-input" defaultValue={conv.name ?? ''} max={40} autoFocus
-            onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setRenaming(false) }}
-            onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== conv.name) updateInfo({ name: v }); setRenaming(false) }} />
-        ) : conv.is_group && c.can('edit_info') ? (
-          <button className="title-edit" onClick={() => setRenaming(true)} aria-label="Renommer le groupe">
-            <span>{c.title}</span><IconPencil />
-          </button>
-        ) : <span>{c.title}</span>}
-        {conv.is_group && (conv.event_date || c.can('edit_info')) && (
-          <button className={`event-chip${conv.event_date ? ' set' : ''}`} disabled={!c.can('edit_info')} onClick={() => setPickDate(true)}
-            aria-label="Date de l'événement">
-            <IconCalendar size={15} />{conv.event_date ? eventLabel(conv.event_date) : 'Date'}
-          </button>
-        )}
-        </div>
-      </div>
+      <div className="chat-title" />
       <HeaderMenu convId={id} />
       <button className="icon-btn star" onClick={toggleFav} aria-label="Favori"><IconStar size={24} filled={c.mine.is_favorite} /></button>
     </>}>
@@ -153,6 +131,29 @@ export default function GroupSettings() {
         {conv.event_date && <SheetButton danger onClick={() => { setEventDate(null); setPickDate(false) }}>Retirer la date</SheetButton>}
       </Sheet>
       <div className="settings-page">
+        <div className="profile-hero">
+          <button className="avatar-btn hero-avatar" onClick={() => setZoom({ name: c.title, url: conv.is_group ? conv.avatar_url : c.other?.avatar_url, group: c.members.length > 2,
+            edit: conv.is_group && c.can('edit_info') })} aria-label="Voir la photo en grand">
+            <Avatar name={c.title} url={conv.is_group ? conv.avatar_url : c.other?.avatar_url} size={132} group={c.members.length > 2} />
+          </button>
+          <div className="hero-name">
+          {renaming ? (
+            <LimitedInput className="title-input" defaultValue={conv.name ?? ''} max={40} autoFocus
+              onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setRenaming(false) }}
+              onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== conv.name) updateInfo({ name: v }); setRenaming(false) }} />
+          ) : conv.is_group && c.can('edit_info') ? (
+            <button className="title-edit" onClick={() => setRenaming(true)} aria-label="Renommer le groupe">
+              <span>{c.title}</span><IconPencil />
+            </button>
+          ) : <span>{c.title}</span>}
+          {conv.is_group && (conv.event_date || c.can('edit_info')) && (
+            <button className={`event-chip${conv.event_date ? ' set' : ''}`} disabled={!c.can('edit_info')} onClick={() => setPickDate(true)}
+              aria-label="Date de l'événement">
+              <IconCalendar size={15} />{conv.event_date ? eventLabel(conv.event_date) : 'Date'}
+            </button>
+          )}
+          </div>
+        </div>
       <SGroup>
         <SRow icon={<IconImages size={20} />} label="Médias" sub="Toutes les photos de la conversation" onClick={() => nav(`/c/${id}/media`)} />
         {other && <SRow icon={<IconUserPlus size={18} />} label="Code ami" onClick={copyCode} chevron={false}
