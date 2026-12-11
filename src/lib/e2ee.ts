@@ -245,7 +245,7 @@ export async function restore(uid: string, entropy: Uint8Array) {
 
 /** Déconnexion : on efface les clés de ce téléphone (elles reviennent au prochain login) */
 export async function forgetDevice() {
-  me = null; pins = {}; kekRoot = null; state = 'loading'; checked = false; epochs.clear(); plainCache.clear(); keyCache.clear()
+  me = null; pins = {}; kekRoot = null; state = 'loading'; checked = false; epochs.clear(); localKeys.clear(); plainCache.clear(); keyCache.clear()
   await local.clear(); emit()
 }
 
@@ -421,8 +421,15 @@ export function cachedPlain(r: CipherRow): Plain | undefined {
   return plainCache.get(cacheKey(r))
 }
 
+// Clés d'epoch lues sur le téléphone (IndexedDB) : gardées en mémoire, une seule lecture par clé et par session
+const localKeys = new Map<string, Uint8Array>()
 async function keyFor(conv: string, epoch: number) {
-  return epochs.get(ek(conv, epoch))?.key ?? await local.epochKey(conv, epoch)
+  const k = ek(conv, epoch)
+  const hit = epochs.get(k)?.key ?? localKeys.get(k)
+  if (hit) return hit
+  const key = await local.epochKey(conv, epoch)
+  if (key) localKeys.set(k, key)
+  return key
 }
 
 export async function decryptRows(rows: CipherRow[]) {
@@ -430,12 +437,30 @@ export async function decryptRows(rows: CipherRow[]) {
   const todo = rows.filter((r) => r.ciphertext && !plainCache.has(cacheKey(r)))
   if (!todo.length || !me) return
   // Clés manquantes : un seul aller-retour pour toutes les convs concernées
-  const missing: string[] = []
-  for (const r of todo) if (!(await keyFor(r.conversation_id, r.epoch!))) missing.push(r.conversation_id)
+  const found = await Promise.all(todo.map((r) => keyFor(r.conversation_id, r.epoch!)))
+  const missing = todo.filter((_, i) => !found[i]).map((r) => r.conversation_id)
   if (missing.length && navigator.onLine) await loadEpochs(missing).catch(() => {})
+  // Signature déjà vérifiable avec les clés connues sur le téléphone : pas d'aller-retour réseau avant l'affichage.
+  // Les auteurs sans clé connue sont chargés d'abord (un seul aller-retour), les autres rafraîchis en arrière-plan.
   const authors = [...new Set(todo.map((r) => r.author_id).filter(Boolean) as string[])]
-  if (navigator.onLine) await fetchKeys(authors).catch(() => {})
+  const unknown = authors.filter((a) => !keyCache.has(a) && !pins[a]?.signs.length)
+  if (navigator.onLine) {
+    if (unknown.length) await fetchKeys(unknown).catch(() => {})
+    const later = authors.filter((a) => !keyCache.has(a))
+    if (later.length) fetchKeys(later).catch(() => {})
+  }
+  const stale = await decryptNow(todo, true)
+  // signature qui ne correspond à aucune clé du téléphone (nouvelle clé) : on charge ses clés et on réessaie
+  if (stale.size) {
+    await fetchKeys([...stale], true).catch(() => {})
+    await decryptNow(todo.filter((r) => !plainCache.has(cacheKey(r))), false)
+  }
+}
 
+/** Déchiffre et vérifie. 1er passage (`early`) : un auteur dont les clés du serveur ne sont pas encore chargées
+ *  et dont la signature ne correspond à aucune clé du téléphone est mis de côté (renvoyé) au lieu d'être jugé. */
+async function decryptNow(todo: CipherRow[], early: boolean) {
+  const stale = new Set<string>()
   for (const r of todo) {
     const key = await keyFor(r.conversation_id, r.epoch!)
     const fail = (status: Plain['status']): Plain => ({ status, text: '', mentions: [], mention_all: false })
@@ -446,6 +471,7 @@ export async function decryptRows(rows: CipherRow[]) {
     const known = keyCache.get(author) ?? []
     const signer = known.find((k) => sigOk(opened.sig, opened.signed, k.sign_pk))
       ?? pins[author]?.signs.map((s) => ({ sign_pk: s })).find((k) => sigOk(opened.sig, opened.signed, k.sign_pk))
+    if (!signer && early && !keyCache.has(author) && navigator.onLine) { stale.add(author); continue }
     if (!signer && (known.length || !navigator.onLine)) {
       if (known.length) plainCache.set(cacheKey(r), fail('invalid'))
       continue
@@ -453,6 +479,7 @@ export async function decryptRows(rows: CipherRow[]) {
     const status = signer && trusted(author, signer.sign_pk) ? 'ok' : 'unverified'
     plainCache.set(cacheKey(r), { status, text: opened.body.t, mentions: opened.body.m, mention_all: opened.body.a, photo: opened.body.p, file: opened.body.f, reply: opened.body.r })
   }
+  return stale
 }
 
 /** Version déchiffrée des messages ; se met à jour au fur et à mesure */

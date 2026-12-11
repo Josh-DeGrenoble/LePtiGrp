@@ -18,6 +18,21 @@ const BUILD = {
 
 export default defineConfig({
   define: { __BUILD__: JSON.stringify(BUILD) },
+  build: {
+    rolldownOptions: {
+      output: {
+        // Bibliothèques dans des fichiers à part, au nom stable d'une version à l'autre : après une mise à jour
+        // de l'appli, le téléphone ne retélécharge (et ne recompile) que notre code, pas libsodium ni React.
+        codeSplitting: {
+          groups: [
+            { name: 'vendor-sodium', test: /node_modules[\\/]libsodium/ },
+            { name: 'vendor-react', test: /node_modules[\\/](react|react-dom|scheduler|react-router|react-router-dom)[\\/]/ },
+            { name: 'vendor-supabase', test: /node_modules[\\/](@supabase|iceberg-js)[\\/]/ },
+          ],
+        },
+      },
+    },
+  },
   plugins: [
     react(),
     VitePWA({
