@@ -28,12 +28,25 @@ export default function ToolIndex({ kind }: { kind: ToolKind }) {
   useEffect(load, [kind]) // eslint-disable-line react-hooks/exhaustive-deps
   useOnResume(load)
 
-  const convName = new Map(convs.map((c) => [c.id, c.name ?? 'Discussion']))
-  const sectionOf = (i: ToolItem) => i.conversation_id ? convName.get(i.conversation_id) ?? 'Conversation' : (i.participants?.length ?? 0) > 1 ? 'Partagés' : 'Perso'
-  const order = (s: string) => (s === 'Perso' ? 0 : s === 'Partagés' ? 1 : 2)
-  const sections = new Map<string, ToolItem[]>()
-  for (const i of items) sections.set(sectionOf(i), [...(sections.get(sectionOf(i)) ?? []), i])
-  const sorted = [...sections.entries()].sort(([a], [b]) => order(a) - order(b) || a.localeCompare(b, 'fr'))
+  const convOf = new Map(convs.map((c) => [c.id, c]))
+  // 4 familles, chacune avec sa couleur ; dans une famille de conv, un sous-titre par conversation
+  type Fam = 'perso' | 'friends' | 'dm' | 'group'
+  const FAMS: { key: Fam; label: string }[] = [
+    { key: 'perso', label: 'Perso' }, { key: 'friends', label: 'Avec des amis' },
+    { key: 'dm', label: 'Conversations à deux' }, { key: 'group', label: 'Groupes' },
+  ]
+  const famOf = (i: ToolItem): Fam => i.conversation_id
+    ? (convOf.get(i.conversation_id)?.is_group === false ? 'dm' : 'group')
+    : (i.participants?.length ?? 0) > 1 ? 'friends' : 'perso'
+  const families = FAMS.map((f) => {
+    const list = items.filter((i) => famOf(i) === f.key)
+    const subs = new Map<string, ToolItem[]>()
+    for (const i of list) {
+      const t = f.key === 'dm' || f.key === 'group' ? convOf.get(i.conversation_id!)?.name ?? 'Discussion' : ''
+      subs.set(t, [...(subs.get(t) ?? []), i])
+    }
+    return { ...f, count: list.length, subs: [...subs.entries()].sort(([x], [y]) => x.localeCompare(y, 'fr')) }
+  }).filter((f) => f.count > 0)
 
   return (
     <Screen header={<><BackButton to={backTo} /><h1>{TOOLS[kind].label}</h1><HeaderMenu /></>}>
@@ -43,20 +56,25 @@ export default function ToolIndex({ kind }: { kind: ToolKind }) {
       {loaded && items.length === 0 && <EmptyState icon={<ToolIcon kind={kind} size={34} />} title="Rien pour l'instant"
         text="Crée le premier, pour toi seul ou à partager."
         action={<Link to={`/${kind}/new`} state={{ root: st?.root }} className="btn primary with-icon"><IconPlus size={18} /> {TOOLS[kind].newTitle}</Link>} />}
-      {sorted.map(([title, list]) => (
-        <div key={title} className="fade-in">
-          <div className="section-title">{title}</div>
-          <div className="list-card">
-            {list.map((i) => (
-              <button key={i.id} className="settings-row note-row"
-                onClick={() => nav(`/${kind}/${i.id}`, { state: { from: `/${kind}`, root: st?.root } })}>
-                <ToolIcon kind={kind} /><span className="note-name">{i.title}</span>
-                <small>{!online && isShared(i) && <IconLock size={12} />} {i.summary}</small>
-                <span className="chevron"><IconBack size={18} /></span>
-              </button>
-            ))}
-          </div>
-        </div>
+      {families.map((f) => (
+        <section key={f.key} className={`tool-fam fam-${f.key} fade-in`}>
+          <h2 className="tool-fam-title"><span>{f.label}</span><small>{f.count}</small></h2>
+          {f.subs.map(([sub, list]) => (
+            <div key={sub}>
+              {sub && <div className="section-title">{sub}</div>}
+              <div className="list-card">
+                {list.map((i) => (
+                  <button key={i.id} className="settings-row note-row"
+                    onClick={() => nav(`/${kind}/${i.id}`, { state: { from: `/${kind}`, root: st?.root } })}>
+                    <ToolIcon kind={kind} /><span className="note-name">{i.title}</span>
+                    <small>{!online && isShared(i) && <IconLock size={12} />} {i.summary}</small>
+                    <span className="chevron"><IconBack size={18} /></span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </section>
       ))}
       <Link to={`/${kind}/new`} state={{ root: st?.root }} className="fab" aria-label={TOOLS[kind].newTitle}><IconPlus size={32} /></Link>
     </Screen>

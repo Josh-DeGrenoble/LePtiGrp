@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { IconClose, IconToolbox, IconDashboard } from './Icons'
+import { IconClose, IconToolbox } from './Icons'
 import { ToolIcon } from './ToolIcon'
 import { useBackClose } from '../lib/backClose'
 import { TOOLS, type ToolKind } from '../lib/tools'
@@ -10,15 +10,13 @@ const R = 118 // rayon de l'arc (px)
 const FROM = 0, TO = 128 // degrés : 0 = au-dessus, 90 = à gauche (s'arrête avant le + du dessous)
 
 /**
- * Bouton rond de l'accueil, au-dessus du + : déploie en arc de cercle un petit bouton par outil
- * et un pour le tableau de bord. Toucher à côté (ou retour) les fait rentrer.
+ * Bouton rond de l'accueil, au-dessus du + : déploie en arc de cercle un petit bouton par outil. Toucher à côté (ou retour) les fait rentrer.
  */
 export function ToolFan() {
   const nav = useNavigate()
   const [open, setOpen] = useState(false)
   useBackClose(open, () => setOpen(false))
   const items: { key: string; label: string; icon: React.ReactNode; to: string }[] = [
-    { key: 'dash', label: 'Tableau de bord', icon: <IconDashboard size={22} />, to: '/tableau' },
     ...KINDS.map((k) => ({ key: k, label: TOOLS[k].label, icon: <ToolIcon kind={k} size={22} />, to: `/${k}` })),
   ]
   const go = (to: string) => { setOpen(false); nav(to, { state: { from: '/', root: '/' } }) }
