@@ -8,10 +8,11 @@ import { useEffect, useState } from 'react'
 export type City = { name: string; detail?: string; lat: number; lon: number }
 export type WeatherSettings = { on: boolean; city: City | null }
 export type WxKind = 'sun' | 'part' | 'cloud' | 'storm'
-export type DayWeather = { kind: WxKind; drops: 0 | 1 | 2 | 3; max: number; min: number }
+/** drops = intensité des précipitations (0 à 3) ; snow = elles tombent en neige (flocons au lieu de gouttes) */
+export type DayWeather = { kind: WxKind; drops: 0 | 1 | 2 | 3; max: number; min: number; snow?: boolean }
 
 const KEY = 'weather'
-const CACHE = 'cache:weather-v2'  // v2 : 16 jours (avant 7)
+const CACHE = 'cache:weather-v3'  // v3 : + neige ; v2 : 16 jours (avant 7)
 const TTL = 3 * 3600e3
 const EVENT = 'weather-change'
 
@@ -35,15 +36,17 @@ export async function searchCities(q: string): Promise<City[]> {
   }))
 }
 
-/** Code météo WMO + pluie du jour (mm) → icône et nombre de gouttes */
-export function toWeather(code: number, mm: number, max: number, min: number): DayWeather {
+/** Code météo WMO + précipitations du jour (mm) + neige (cm) → icône et nombre de gouttes / flocons */
+export function toWeather(code: number, mm: number, max: number, min: number, snowCm = 0): DayWeather {
   const wet = (code >= 51 && code <= 67) || (code >= 71 && code <= 86)
   let kind: WxKind = code >= 95 ? 'storm' : code <= 1 ? 'sun' : code === 2 ? 'part' : 'cloud'
   let drops: DayWeather['drops'] = mm < 1 ? 0 : mm < 5 ? 1 : mm < 15 ? 2 : 3
   if (wet && !drops) drops = 1
   if (kind === 'sun' && drops) kind = 'part'  // soleil + pluie = mi-nuageux qui pleut
   if (kind === 'part' && drops >= 2) kind = 'cloud'  // grosse pluie : nuage gris moyen / foncé
-  return { kind, drops, max: Math.round(max), min: Math.round(min) }
+  // neige : code WMO neige, ou au moins la moitié de l'eau tombée en neige (1 cm de neige ≈ 0,7 mm d'eau)
+  const snow = drops > 0 && ((code >= 71 && code <= 77) || code === 85 || code === 86 || snowCm * 0.7 >= mm / 2)
+  return { kind, drops, max: Math.round(max), min: Math.round(min), ...(snow ? { snow } : {}) }
 }
 
 type Cache = { key: string; at: number; days: Record<string, DayWeather> }
@@ -53,12 +56,12 @@ const cityKey = (c: City) => `${c.lat},${c.lon}`
 let inflight: Promise<void> | null = null
 async function refresh(city: City) {
   const url = `https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}`
-    + '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum&timezone=auto&forecast_days=16'
+    + '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum&timezone=auto&forecast_days=16'
   const res = await fetch(url)
   if (!res.ok) return
-  const d = (await res.json()).daily as { time: string[]; weather_code: number[]; temperature_2m_max: number[]; temperature_2m_min: number[]; precipitation_sum: number[] }
+  const d = (await res.json()).daily as { time: string[]; weather_code: number[]; temperature_2m_max: number[]; temperature_2m_min: number[]; precipitation_sum: number[]; snowfall_sum?: number[] }
   const days: Record<string, DayWeather> = {}
-  d.time.forEach((t, i) => { days[t] = toWeather(d.weather_code[i], d.precipitation_sum[i] ?? 0, d.temperature_2m_max[i], d.temperature_2m_min[i]) })
+  d.time.forEach((t, i) => { days[t] = toWeather(d.weather_code[i], d.precipitation_sum[i] ?? 0, d.temperature_2m_max[i], d.temperature_2m_min[i], d.snowfall_sum?.[i] ?? 0) })
   localStorage.setItem(CACHE, JSON.stringify({ key: cityKey(city), at: Date.now(), days } satisfies Cache))
   window.dispatchEvent(new Event(EVENT))
 }
@@ -89,43 +92,55 @@ export function useWeather(): Record<string, DayWeather> {
 }
 
 /** Détail d'un jour : heure par heure + infos du jour (page météo) */
-export type HourWeather = { time: string; temp: number; feels: number; rainPct: number; mm: number; wind: number; humidity: number; w: DayWeather }
+/** snow = neige tombée (cm) ; snowLine = limite pluie-neige estimée (m), null si inconnue */
+export type HourWeather = { time: string; temp: number; feels: number; rainPct: number; mm: number; wind: number; humidity: number; snow: number; snowLine: number | null; w: DayWeather }
 export type DayDetail = {
   day: string; w: DayWeather; hours: HourWeather[]
   sunrise: string | null; sunset: string | null; uv: number | null; windMax: number | null; gustMax: number | null
   rainPctMax: number | null; mm: number; feelsMax: number | null; feelsMin: number | null
   sunshine: number | null; daylight: number | null; rainHours: number | null; windDir: number | null
+  /** neige : tombée sur la ville (cm), limite pluie-neige la plus basse pendant les précipitations (m),
+   *  neige estimée au-dessus de cette limite (cm), altitude de la ville (m) */
+  snowCm: number; snowLine: number | null; mountainCm: number; elevation: number | null
 }
 type DetailCache = { key: string; at: number; days: Record<string, DayDetail> }
-const DETAIL = 'cache:weather-detail-v2'
+const DETAIL = 'cache:weather-detail-v3'  // v3 : + neige
 const DETAIL_TTL = 3600e3
 
 async function fetchDetail(city: City): Promise<Record<string, DayDetail>> {
   const url = `https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}&timezone=auto&forecast_days=16`
-    + '&hourly=temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_speed_10m,relative_humidity_2m'
+    + '&hourly=temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_speed_10m,relative_humidity_2m,snowfall,freezing_level_height'
     + '&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,precipitation_sum,'
     + 'precipitation_probability_max,sunrise,sunset,uv_index_max,wind_speed_10m_max,wind_gusts_10m_max,'
-    + 'sunshine_duration,daylight_duration,precipitation_hours,wind_direction_10m_dominant'
+    + 'sunshine_duration,daylight_duration,precipitation_hours,wind_direction_10m_dominant,snowfall_sum'
   const res = await fetch(url)
   if (!res.ok) throw new Error('Météo indisponible')
   const j = await res.json()
   const h = j.hourly, d = j.daily
+  const elevation: number | null = typeof j.elevation === 'number' ? Math.round(j.elevation) : null
   const days: Record<string, DayDetail> = {}
   ;(d.time as string[]).forEach((t, i) => {
     const hours: HourWeather[] = []
     ;(h.time as string[]).forEach((ht, k) => {
       if (!ht.startsWith(t)) return
-      const mm = h.precipitation[k] ?? 0, temp = h.temperature_2m[k]
+      const mm = h.precipitation[k] ?? 0, temp = h.temperature_2m[k], snow = h.snowfall?.[k] ?? 0
       hours.push({ time: ht.slice(11, 16), temp, feels: h.apparent_temperature[k], rainPct: h.precipitation_probability[k] ?? 0, mm,
-        wind: h.wind_speed_10m[k], humidity: h.relative_humidity_2m[k], w: toWeather(h.weather_code[k], mm * 6, temp, temp) })
+        wind: h.wind_speed_10m[k], humidity: h.relative_humidity_2m[k], snow, snowLine: snowLineOf(h.freezing_level_height?.[k]),
+        w: toWeather(h.weather_code[k], mm * 6, temp, temp, snow * 6) })
     })
+    // limite pluie-neige : la plus basse pendant les heures où il tombe quelque chose
+    const wet = hours.filter((x) => x.mm >= 0.1 && x.snowLine != null)
+    const snowLine = wet.length ? Math.min(...wet.map((x) => x.snowLine!)) : null
+    // au-dessus de la limite tout tombe en neige : ~1 cm de neige fraîche par mm d'eau
+    const mountainCm = Math.round(wet.reduce((s, x) => s + x.mm, 0))
     days[t] = {
-      day: t, w: toWeather(d.weather_code[i], d.precipitation_sum[i] ?? 0, d.temperature_2m_max[i], d.temperature_2m_min[i]), hours,
+      day: t, w: toWeather(d.weather_code[i], d.precipitation_sum[i] ?? 0, d.temperature_2m_max[i], d.temperature_2m_min[i], d.snowfall_sum?.[i] ?? 0), hours,
       sunrise: d.sunrise[i]?.slice(11, 16) ?? null, sunset: d.sunset[i]?.slice(11, 16) ?? null, uv: d.uv_index_max[i] ?? null,
       windMax: d.wind_speed_10m_max[i] ?? null, gustMax: d.wind_gusts_10m_max[i] ?? null, rainPctMax: d.precipitation_probability_max[i] ?? null,
       mm: d.precipitation_sum[i] ?? 0, feelsMax: d.apparent_temperature_max[i] ?? null, feelsMin: d.apparent_temperature_min[i] ?? null,
       sunshine: d.sunshine_duration?.[i] ?? null, daylight: d.daylight_duration?.[i] ?? null,
       rainHours: d.precipitation_hours?.[i] ?? null, windDir: d.wind_direction_10m_dominant?.[i] ?? null,
+      snowCm: d.snowfall_sum?.[i] ?? 0, snowLine, mountainCm, elevation,
     }
   })
   return days
@@ -149,8 +164,13 @@ export function useWeatherDetail() {
   return { city: s.on ? s.city : null, days: data, error }
 }
 
+/** Limite pluie-neige ≈ isotherme 0 °C − 300 m, arrondie à 100 m */
+export function snowLineOf(freezing: number | null | undefined) {
+  return freezing == null ? null : Math.max(0, Math.round((freezing - 300) / 100) * 100)
+}
+
 /** Petite description en mots */
 export function describe(w: DayWeather) {
   const base = { sun: 'Ensoleillé', part: 'Éclaircies', cloud: 'Nuageux', storm: 'Orageux' }[w.kind]
-  return w.drops === 0 ? base : `${base}, ${['', 'quelques gouttes', 'pluie', 'forte pluie'][w.drops]}`
+  return w.drops === 0 ? base : `${base}, ${(w.snow ? ['', 'quelques flocons', 'neige', 'forte neige'] : ['', 'quelques gouttes', 'pluie', 'forte pluie'])[w.drops]}`
 }

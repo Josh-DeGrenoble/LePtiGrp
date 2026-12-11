@@ -8,6 +8,11 @@ const cloudPath = (x: number, y: number, s: number) => {
 }
 const dropPath = (x: number, y: number, s = 1) =>
   `M${x} ${y - 4 * s} C ${x + 3 * s} ${y}, ${x + 2.6 * s} ${y + 3 * s}, ${x} ${y + 3 * s} C ${x - 2.6 * s} ${y + 3 * s}, ${x - 3 * s} ${y}, ${x} ${y - 4 * s} Z`
+// flocon : 3 traits croisés (6 branches)
+const flakePath = (x: number, y: number, r: number) => [0, 60, 120].map((deg) => {
+  const a = (deg * Math.PI) / 180, c = Math.cos(a) * r, s = Math.sin(a) * r
+  return `M${(x - c).toFixed(2)} ${(y - s).toFixed(2)} L${(x + c).toFixed(2)} ${(y + s).toFixed(2)}`
+}).join(' ')
 const boltPath = (x: number, y: number) => `M${x + 1.5} ${y - 6} L${x - 3.5} ${y + 1} L${x} ${y + 1} L${x - 2} ${y + 7} L${x + 4} ${y - 1} L${x + 0.5} ${y - 1} Z`
 // gouttes en quinconce [x, y, taille] : 2 en diagonale, 3 en triangle ; à droite de l'éclair en cas d'orage
 const DROPS: Record<'storm' | 'rain', Record<number, [number, number, number][]>> = {
@@ -49,7 +54,9 @@ export function WeatherIcon({ w, size = 36 }: { w: DayWeather; size?: number }) 
         <path d={cloudPath(20, 17 + up * 0.4, 1.2)} fill={u('k')} filter={u('f')} />
         <path d={boltPath(w.drops ? 14 : 20, 29 + up * 0.3)} fill={u('b')} filter={u('f')} />
       </>}
-      {(DROPS[w.kind === 'storm' ? 'storm' : 'rain'][w.drops] ?? []).map(([x, y, k], i) => <g key={i}>
+      {(DROPS[w.kind === 'storm' ? 'storm' : 'rain'][w.drops] ?? []).map(([x, y, k], i) => w.snow
+        ? <path key={i} d={flakePath(x, y - 0.5, 3.6 * k)} stroke="#7cc4fa" strokeWidth={1.5} strokeLinecap="round" fill="none" />
+        : <g key={i}>
         <path d={dropPath(x, y, k)} fill={u('d')} />
         <ellipse cx={x - 0.9 * k} cy={y + 0.3} rx=".6" ry="1.1" fill="#fff" opacity=".7" />
       </g>)}

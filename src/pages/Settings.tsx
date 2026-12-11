@@ -139,7 +139,7 @@ export default function Settings() {
 /** Couleur principale de l'appli (sur cet appareil), parmi celles des tags */
 function AccentColor() {
   const [v, setV] = useState(getAccent)
-  return <SGroup title="Couleur de l'appli" note="Boutons, bulles de tes messages, liens… Sur cet appareil.">
+  return <SGroup title="Couleur de l'appli">
     <div className="accent-chips">
       {ACCENTS.map((c) => (
         <button key={c} className={`accent-dot${v === c ? ' on' : ''}`} style={{ background: appColor(c) }} aria-label={`Couleur ${c}`} aria-pressed={v === c}
@@ -152,7 +152,7 @@ function AccentColor() {
 /** Taille du texte des conversations (sur cet appareil) */
 function TextSize() {
   const [v, setV] = useState(getTextScale)
-  return <SGroup title="Mode Lucas" note="Pour les messages et la liste des conversations, sur cet appareil.">
+  return <SGroup title="Mode Lucas" note="Pour les messages et la liste des conversations.">
     <div className="ts-chips">
       {TEXT_SCALES.map((x) => (
         <button key={x} className={`pref-chip${v === x ? ' on' : ''}`} onClick={() => { setV(x); setTextScale(x) }}>
