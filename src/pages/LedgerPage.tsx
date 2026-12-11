@@ -9,7 +9,7 @@ import { Avatar } from '../components/Avatar'
 import { ask, notify } from '../components/Dialog'
 import { ShareTool } from '../components/ShareTool'
 import { IconClose, IconTrash } from '../components/Icons'
-import { supabase, errMsg, type Expense, type Ledger } from '../lib/supabase'
+import { supabase, errMsg, type Expense, type Ledger, liveChannel } from '../lib/supabase'
 import { readCache, writeCache, useOnResume, useOnline } from '../lib/network'
 import { dbWrite, flushWrites, tempId } from '../lib/offlineDb'
 import { useMe } from '../lib/auth'
@@ -123,7 +123,7 @@ export default function LedgerPage() {
   useEffect(() => { writeCache(`expenses:${id}`, expenses) }, [id, expenses])
   useEffect(() => {
     load()
-    const ch = supabase.channel(`ledger-${id}`)
+    const ch = liveChannel(`ledger-${id}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'expenses', filter: `ledger_id=eq.${id}` }, load)
       .subscribe()
     return () => { supabase.removeChannel(ch) }

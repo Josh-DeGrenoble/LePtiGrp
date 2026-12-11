@@ -10,7 +10,7 @@ import { DatePicker, dateLabel } from '../components/DatePicker'
 import { ask, notify } from '../components/Dialog'
 import { IconClose, IconGift, IconPlus, IconTrash } from '../components/Icons'
 import { OfflineBanner, OfflineLocked } from '../components/OfflineLocked'
-import { supabase, errMsg, type Profile, type Santa, type SantaPlayer } from '../lib/supabase'
+import { supabase, errMsg, type Profile, type Santa, type SantaPlayer, liveChannel } from '../lib/supabase'
 import { readCache, writeCache, useOnResume, useOnline } from '../lib/network'
 import { useMe } from '../lib/auth'
 import { eventWhen, forgetTool, usePeople, useGhosts } from '../lib/tools'
@@ -59,7 +59,7 @@ export default function SantaPage() {
   }
   useEffect(() => {
     load()
-    const ch = supabase.channel(`santa-${id}`)
+    const ch = liveChannel(`santa-${id}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'santa_players', filter: `santa_id=eq.${id}` }, load)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'santas', filter: `id=eq.${id}` }, load)
       .subscribe()

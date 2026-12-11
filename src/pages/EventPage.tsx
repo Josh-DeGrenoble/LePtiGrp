@@ -10,7 +10,7 @@ import { EventForm, type EventFields } from '../components/EventForm'
 import { ask, notify } from '../components/Dialog'
 import { ShareTool } from '../components/ShareTool'
 import { IconCalendar, IconTrash } from '../components/Icons'
-import { supabase, errMsg, type CalEvent, type EventReply } from '../lib/supabase'
+import { supabase, errMsg, type CalEvent, type EventReply, liveChannel } from '../lib/supabase'
 import { readCache, writeCache, useOnResume, useOnline } from '../lib/network'
 import { dbWrite, flushWrites } from '../lib/offlineDb'
 import { useMe } from '../lib/auth'
@@ -55,7 +55,7 @@ export default function EventPage() {
   }
   useEffect(() => {
     load()
-    const ch = supabase.channel(`event-${id}`)
+    const ch = liveChannel(`event-${id}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'event_replies', filter: `event_id=eq.${id}` }, load)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'events', filter: `id=eq.${id}` }, load)
       .subscribe()

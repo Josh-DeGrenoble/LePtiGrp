@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { supabase, errMsg, type Answer, type AnswerVote, type Poll, type PollKind } from '../lib/supabase'
+import { supabase, errMsg, type Answer, type AnswerVote, type Poll, type PollKind, liveChannel } from '../lib/supabase'
 import { readCache, writeCache } from '../lib/network'
 import { dbWrite, flushWrites } from '../lib/offlineDb'
 import { useMe } from '../lib/auth'
@@ -54,7 +54,7 @@ export function PollAnswers({ poll, compact, version = 0 }: { poll: Poll; compac
       if (v) { setAvotes(v); writeCache(`avotes:${poll.id}`, v) }
     }
     load()
-    let ch = supabase.channel(`answers-${poll.id}`)
+    let ch = liveChannel(`answers-${poll.id}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'poll_answers', filter: `poll_id=eq.${poll.id}` }, soon)
     if (poll.vote_after) ch = ch.on('postgres_changes', { event: '*', schema: 'public', table: 'poll_answer_votes', filter: `poll_id=eq.${poll.id}` }, soon)
     ch.subscribe()

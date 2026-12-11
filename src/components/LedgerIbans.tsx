@@ -4,7 +4,7 @@ import { Toggle } from './Sheet'
 import { notify } from './Dialog'
 import { IconCheck, IconCopy } from './Icons'
 import { ProfileEditor } from './ProfileEditor'
-import { supabase, errMsg, type Profile } from '../lib/supabase'
+import { supabase, errMsg, type Profile, liveChannel } from '../lib/supabase'
 import { useE2EE } from '../lib/e2ee'
 import { loadLedgerIbans, loadMyBank, setSharing, syncSharing, formatIban, maskIban, copyIban, type LedgerIbans, type SharedIban } from '../lib/iban'
 
@@ -24,7 +24,7 @@ export function useLedgerIbans(ledgerId: string, people: string[], enabled: bool
   useEffect(() => {
     if (!enabled || !me) return
     load()
-    const ch = supabase.channel(`ibans-${ledgerId}`)
+    const ch = liveChannel(`ibans-${ledgerId}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'ledger_ibans', filter: `ledger_id=eq.${ledgerId}` }, () => { loadLedgerIbans(ledgerId).then(setData).catch(() => null) })
       .subscribe()
     return () => { supabase.removeChannel(ch) }
