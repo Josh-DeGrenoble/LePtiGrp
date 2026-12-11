@@ -14,9 +14,12 @@ import { useConversation } from '../lib/conversation'
 import { eventLabel, hhmm, remaining } from '../lib/format'
 import { Screen } from '../components/Layout'
 import { Avatar, colorOf } from '../components/Avatar'
-import { IconCheck, IconClose, IconFilter, IconPin, IconPoll, IconBell, IconSend, IconCamera, IconImage, IconCopy, IconTrash, IconMore, IconSmilePlus, IconReply, IconChat, IconArrowDown, IconClip, IconPlay } from '../components/Icons'
+import { IconCheck, IconClose, IconFilter, IconPin, IconPoll, IconBell, IconSend, IconCamera, IconImage, IconTrash, IconMore, IconClock, IconSmilePlus, IconReply, IconChat, IconArrowDown, IconClip, IconPlay } from '../components/Icons'
 import { ToolIcon } from '../components/ToolIcon'
-import { Sheet, SheetButton } from '../components/Sheet'
+import { Sheet } from '../components/Sheet'
+import { MessageMenu } from '../components/MessageMenu'
+import { ScheduleSheet } from '../components/ScheduleSheet'
+import { scheduleMessage, useScheduled, cancelScheduled, rescheduleMessage, sendScheduledNow, whenLabel, type Scheduled } from '../lib/scheduled'
 import { EmojiPicker } from '../components/EmojiPicker'
 import { useLongPress, swallowNextClick } from '../components/useLongPress'
 import { Photo, Lightbox } from '../components/Photo'
@@ -28,13 +31,6 @@ import { FileCard } from '../components/FileCard'
 import { AttachSheet, type Attach } from '../components/AttachSheet'
 import { useDecrypted, shareHistory, type Plain, type ReplyRef } from '../lib/e2ee'
 import { EmptyState } from '../components/EmptyState'
-
-const PIN_DURATIONS: { label: string; ms: number | null }[] = [
-  { label: '1 heure', ms: 3600e3 },
-  { label: '1 jour', ms: 86400e3 },
-  { label: '1 semaine', ms: 7 * 86400e3 },
-  { label: 'Sans limite', ms: null },
-]
 
 /** Critères combinables : des types (épinglés, sondages, activité des outils) OU entre eux, ET des auteurs (OU entre eux) */
 type Kind = 'pinned' | 'polls' | 'photos' | 'files' | 'activity'
@@ -83,7 +79,6 @@ export default function Chat() {
     document.addEventListener('pointerdown', close, true)
     return () => document.removeEventListener('pointerdown', close, true)
   }, [quick])
-  const [pinDate, setPinDate] = useState('')
   const [viewPhoto, setViewPhoto] = useState<PhotoRef | null>(null)
   // photos / vidéos des autres pas encore ouvertes : cachées (vignette « à voir ») jusqu'à leur ouverture
   const [snaps, setSnaps] = useState<Snap[] | null>(null)
@@ -310,7 +305,7 @@ export default function Chat() {
   const act = async (fn: () => PromiseLike<{ error: unknown }>) => {
     const { error } = await fn()
     if (error) notify(errMsg(error))
-    setSelected(null); setPinDate('')
+    setSelected(null)
   }
   const pin = (until: Date | null) => selected && act(() => supabase.rpc('pin_message', { msg: selected.id, until: until?.toISOString() ?? null }))
   const quickPin = async (m: Message) => {
@@ -524,32 +519,28 @@ export default function Chat() {
         picked={emojiFor ? reactions.find((r) => r.message_id === emojiFor.id && r.user_id === me)?.emoji : undefined}
         onPick={(e) => { const m = emojiFor; setEmojiFor(null); if (m) react(m, e) }} />
 
-      <Sheet open={!!selected} onClose={() => { setSelected(null); setPinDate('') }} title="Message">
-        {selected && <>
-          {c.can('pin') && <>
-            {isPinned(selected) && <div className="pin-status">
-              <IconPin size={16} filled /> Épinglé {selected.pinned_until ? `jusqu'au ${new Date(selected.pinned_until).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}` : 'sans limite'}{selected.pinned_until && ` (encore ${remaining(selected.pinned_until)})`}
-            </div>}
-            <div className="sheet-section">{isPinned(selected) ? 'Changer la durée :' : 'Épingler pendant…'}</div>
-            <div className="pin-grid">
-              {PIN_DURATIONS.map((d) => (
-                <button key={d.label} className="btn" onClick={() => pin(d.ms ? new Date(Date.now() + d.ms) : null)}>{d.label}</button>
-              ))}
-            </div>
-            <div className="sheet-section">…ou jusqu'au</div>
-            <div className="inline-form">
-              <input type="datetime-local" value={pinDate} onChange={(e) => setPinDate(e.target.value)} />
-              <button className="btn" disabled={!pinDate || new Date(pinDate) <= new Date()} onClick={() => pin(new Date(pinDate))}>OK</button>
-            </div>
-            {isPinned(selected) && <SheetButton icon={<IconPin size={20} />} onClick={() => act(() => supabase.rpc('unpin_message', { msg: selected.id }))}>Désépingler</SheetButton>}
-          </>}
-          {selPlain?.text && <SheetButton icon={<IconCopy />} onClick={() => { navigator.clipboard?.writeText(selPlain.text); setSelected(null) }}>Copier</SheetButton>}
-          {(selected.author_id === me || c.can('delete_others')) && <>
-            <div className="sheet-sep" />
-            <SheetButton danger icon={<IconTrash />} onClick={async () => (await ask('Supprimer ce message ?')) && act(() => supabase.rpc('delete_message', { msg: selected.id }))}>Supprimer</SheetButton>
-          </>}
-        </>}
-      </Sheet>
+      {(() => {
+        const m = selected
+        const pl = m ? selPlain : undefined
+        const mineSel = !!m && m.author_id === me
+        // lu par : membres (ni moi ni l'auteur) dont la lecture va au-delà du message
+        const readers = m ? c.members.filter((r) => r.user_id !== me && r.user_id !== m.author_id && r.profiles && r.last_read_at && Date.parse(r.last_read_at) >= Date.parse(m.created_at))
+          .map((r) => ({ id: r.user_id, name: r.profiles!.display_name, avatar_url: r.profiles!.avatar_url })) : []
+        const canWrite = !!c.mine && c.can('write')
+        return <MessageMenu open={!!m} onClose={() => setSelected(null)} mine={mineSel} author={m ? whoName(m.author_id) : ''} at={m?.created_at ?? ''}
+          preview={m && <MenuPreview m={m} plain={pl ?? undefined} names={names} />}
+          emojis={EMOJIS} picked={m ? reactions.find((r) => r.message_id === m.id && r.user_id === me)?.emoji : undefined}
+          onReact={(e) => { if (m) { setSelected(null); react(m, e) } }}
+          onAllEmojis={() => { setEmojiFor(m); setSelected(null) }}
+          onReply={canWrite && m ? () => {
+            const x = pl?.text ? pl.text.slice(0, 140) : pl?.photo ? (pl.photo.v ? '🎬 Vidéo' : '📷 Photo') : pl?.file ? `📎 ${pl.file.n}` : m.poll_id ? '📊 Sondage' : '…'
+            setReply({ c: m.client_id ?? `m${m.id}`, a: m.author_id, x }); setSelected(null)
+          } : undefined}
+          onCopy={pl?.text ? () => { navigator.clipboard?.writeText(pl.text); setSelected(null) } : undefined}
+          pin={m && c.can('pin') ? { pinned: isPinned(m), until: m.pinned_until, onPin: pin, onUnpin: () => act(() => supabase.rpc('unpin_message', { msg: m.id })) } : undefined}
+          onDelete={m && (mineSel || c.can('delete_others')) ? async () => { if (await ask('Supprimer ce message ?')) act(() => supabase.rpc('delete_message', { msg: m.id })) } : undefined}
+          readers={mineSel || c.conv?.is_group ? readers : null} />
+      })()}
     </Screen>
   )
 }
@@ -560,6 +551,18 @@ function keepBig(old: Message, upd: Message): Message {
   if (upd.deleted_at) return { ...m, content: null, ciphertext: null, has_media: false, poll_id: null }
   for (const k of ['ciphertext', 'content', 'epoch', 'client_id'] as const) if (upd[k] == null && old[k] != null) (m as Record<string, unknown>)[k] = old[k]
   return m
+}
+
+/** Aperçu du message dans le menu d'appui long (texte limité à quelques lignes, photo en petit) */
+function MenuPreview({ m, plain, names }: { m: Message; plain: Plain | undefined; names: Map<string, string> }) {
+  if (!plain) return <i className="muted">🔒 Déchiffrement…</i>
+  if (plain.status === 'locked' || plain.status === 'invalid') return <i className="muted">{plain.status === 'locked' ? '🔒 Message illisible' : '⚠️ Message altéré'}</i>
+  return <>
+    {plain.photo && <div className="mm-photo"><Photo photo={plain.photo} square /></div>}
+    {plain.file && <div className="mm-file">📎 {plain.file.n}</div>}
+    {m.poll_id && !plain.text && <div>📊 Sondage</div>}
+    {plain.text && <div className="mm-text">{renderMentions(plain.text, names)}</div>}
+  </>
 }
 
 /** Photo ou vidéo (les anciens messages avec photo n'ont pas de media_kind) */
@@ -875,8 +878,29 @@ function Composer({ convId, members, me, canMentionAll, reply, replyName, onCanc
     input.current?.focus()
   }
 
+  // Appui long sur Envoyer : programmer l'envoi (chiffré maintenant, envoyé par le serveur à l'heure dite)
+  const [scheduling, setScheduling] = useState(false)
+  const sendPress = useLongPress(() => { if (text.trim()) setScheduling(true) }, () => send())
+  const schedule = async (at: Date) => {
+    const content = text.trim()
+    if (!content) return
+    try {
+      await scheduleMessage({ conversation_id: convId, author_id: me, content, ...mentionsOf(content), ...(reply ? { reply } : {}) }, at)
+    } catch (e) { return notify(errMsg(e)) }
+    setScheduling(false); setText(''); onCancelReply()
+    try { localStorage.removeItem(`cache:draft:${convId}`) } catch { /* rien */ }
+    scheduled.reload()
+  }
+  const scheduled = useScheduled(convId)
+  const [schedOpen, setSchedOpen] = useState(false)
+
   return (
     <div className="composer-wrap">
+      {scheduled.list.length > 0 && <button className="sched-bar pop-in" onClick={() => setSchedOpen(true)}>
+        <IconClock size={16} /><span>{scheduled.list.length > 1 ? `${scheduled.list.length} messages programmés` : 'Message programmé'} · {whenLabel(scheduled.list[0].send_at)}</span>
+      </button>}
+      <ScheduleSheet open={scheduling} onClose={() => setScheduling(false)} preview={text.trim()} onPick={schedule} />
+      <ScheduledList open={schedOpen} onClose={() => setSchedOpen(false)} list={scheduled.list} names={new Map(members.map((m) => [m.user_id, m.profiles?.display_name ?? '?']))} />
       {suggestions.length > 0 && (
         <div className="suggestions">
           {suggestions.map((s) => (
@@ -905,10 +929,40 @@ function Composer({ convId, members, me, canMentionAll, reply, replyName, onCanc
         <textarea ref={input} rows={1} placeholder="Message…" value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !('ontouchstart' in window)) { e.preventDefault(); send() } }} />
-        <button className="send" onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()} onClick={send} disabled={!text.trim()} aria-label="Envoyer"><IconSend /></button>
+        <button className="send" {...sendPress} onPointerDown={(e) => { e.preventDefault(); sendPress.onPointerDown(e) }} onMouseDown={(e) => e.preventDefault()}
+          disabled={!text.trim()} aria-label="Envoyer (appui long : programmer)"><IconSend /></button>
       </div>
     </div>
   )
+}
+
+/** Mes messages programmés dans la conv : envoyer maintenant, changer l'heure, supprimer */
+function ScheduledList({ open, onClose, list, names }: { open: boolean; onClose: () => void; list: Scheduled[]; names: Map<string, string> }) {
+  const plainOf = useDecrypted(list)
+  const [moving, setMoving] = useState<Scheduled | null>(null)
+  useEffect(() => { if (open && !list.length) onClose() }, [open, list.length, onClose])
+  const run = async (fn: () => Promise<unknown>) => { try { await fn() } catch (e) { notify(errMsg(e)) } }
+  return <>
+    <Sheet open={open && !moving} onClose={onClose} title="Messages programmés">
+      <div className="sched-list">
+        {list.map((s) => {
+          const p = plainOf(s)
+          return <div key={s.id} className="sched-item">
+            <div className="sched-when"><IconClock size={15} /> {whenLabel(s.send_at)}</div>
+            <div className="sched-text">{!p ? '🔒 Déchiffrement…' : p.text ? renderMentions(p.text, names) : '…'}</div>
+            <div className="sched-actions">
+              <button onClick={() => run(() => sendScheduledNow(s))}><IconSend size={16} /> Envoyer</button>
+              <button onClick={() => setMoving(s)}><IconClock size={16} /> Heure</button>
+              <button className="danger" onClick={async () => { if (await ask('Supprimer ce message programmé ?')) run(() => cancelScheduled(s)) }}><IconTrash size={16} /></button>
+            </div>
+          </div>
+        })}
+      </div>
+    </Sheet>
+    <ScheduleSheet open={!!moving} onClose={() => setMoving(null)} action="Déplacer" initial={moving?.send_at}
+      preview={moving ? plainOf(moving)?.text : undefined}
+      onPick={async (d) => { if (moving) await run(() => rescheduleMessage(moving, d)); setMoving(null) }} />
+  </>
 }
 
 /** Message en cours d'envoi : affiché tout de suite comme les autres (fondu doux). L'état « en attente de réseau »
