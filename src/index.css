@@ -1531,3 +1531,8 @@ button.section-title { display: flex; }
 @keyframes info-tip { from { opacity: 0; transform: translate(-50%, -4px); } }
 .toggle-info { display: flex; align-items: center; gap: 8px; }
 .toggle-info .toggle-row { flex: 1; }
+.mm-emo { font-size: 18px; letter-spacing: 1px; }
+.mm-reacts { gap: 8px; }
+.mm-reacts > span { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.mm-rname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mm-remo { font-size: 20px; }

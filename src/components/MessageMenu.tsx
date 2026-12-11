@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useBackClose } from '../lib/backClose'
 import { Avatar } from './Avatar'
-import { IconReply, IconCopy, IconPin, IconTrash, IconSmilePlus, IconCheck, IconEye, IconDown, IconDownload } from './Icons'
+import { IconReply, IconCopy, IconPin, IconTrash, IconSmilePlus, IconCheck, IconEye, IconDown, IconDownload, IconSmile } from './Icons'
 import { remaining } from '../lib/format'
 
 const PIN_DURATIONS: { label: string; ms: number | null }[] = [
@@ -18,7 +18,7 @@ export type Reader = { id: string; name: string; avatar_url?: string | null }
  * et en dessous les actions. Épingler déplie les durées sur place ; « Lu par » montre qui l'a vu.
  */
 export function MessageMenu({ open, onClose, mine, author, at, preview, emojis, picked, onReact, onAllEmojis,
-  onReply, onCopy, pin, onDelete, readers, download }: {
+  onReply, onCopy, pin, onDelete, readers, download, reacts = [] }: {
   open: boolean; onClose: () => void; mine: boolean; author: string; at: string; preview: ReactNode
   emojis: string[]; picked?: string; onReact: (e: string) => void; onAllEmojis: () => void
   onReply?: () => void; onCopy?: () => void
@@ -28,15 +28,18 @@ export function MessageMenu({ open, onClose, mine, author, at, preview, emojis, 
   download?: { label: string; run: () => void; all?: { n: number; run: () => void } }
   /** null = pas d'info de lecture (message des autres, filtre…) */
   readers: Reader[] | null
+  /** qui a mis quel smiley (moi en premier) */
+  reacts?: (Reader & { emoji: string })[]
 }) {
   useBackClose(open, onClose)
   const [pinOpen, setPinOpen] = useState(false)
   const [pinDate, setPinDate] = useState('')
   const [seenOpen, setSeenOpen] = useState(false)
+  const [reactOpen, setReactOpen] = useState(false)
   // le doigt qui a ouvert le menu se relève dessus : on ignore les touches des 350 premières ms
   const [ready, setReady] = useState(false)
   useEffect(() => {
-    if (!open) { setReady(false); setPinOpen(false); setSeenOpen(false); setPinDate(''); return }
+    if (!open) { setReady(false); setPinOpen(false); setSeenOpen(false); setReactOpen(false); setPinDate(''); return }
     const t = setTimeout(() => setReady(true), 350)
     return () => clearTimeout(t)
   }, [open])
@@ -78,6 +81,13 @@ export function MessageMenu({ open, onClose, mine, author, at, preview, emojis, 
               </div>
               {pin.pinned && <button className="mm-chip wide" onClick={pin.onUnpin}>Désépingler</button>}
             </div>}
+          </>}
+          {reacts.length > 0 && <>
+            <button className={`mm-row${reactOpen ? ' open' : ''}`} onClick={() => setReactOpen((o) => !o)} aria-expanded={reactOpen}>
+              <IconSmile size={20} /><span>{reacts.length > 1 ? `${reacts.length} réactions` : '1 réaction'}</span>
+              <span className="mm-emo">{[...new Set(reacts.map((r) => r.emoji))].slice(0, 5).join('')}</span>
+            </button>
+            {reactOpen && <div className="mm-sub mm-reacts">{reacts.map((r) => <span key={r.id}><Avatar name={r.name} url={r.avatar_url} size={24} /><span className="mm-rname">{r.name}</span><span className="mm-remo">{r.emoji}</span></span>)}</div>}
           </>}
           {readers && <>
             <button className={`mm-row${seenOpen ? ' open' : ''}`} onClick={() => setSeenOpen((o) => !o)} disabled={!readers.length} aria-expanded={seenOpen}>
