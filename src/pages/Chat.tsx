@@ -813,8 +813,11 @@ function Composer({ convId, members, me, canMentionAll, reply, replyName, onCanc
   useEffect(() => { if (reply) input.current?.focus() }, [reply])
   const others = useMemo(() => members.filter((m) => m.user_id !== me && m.profiles), [members, me])
 
-  // Suggestions quand le mot en cours commence par @
-  const query = /(?:^|\s)@([^\s@]*)$/.exec(text)?.[1]
+  // Suggestions quand le mot sous le curseur commence par @ (n'importe où dans le message, même collé à un mot :
+  // certains claviers Android ne mettent pas d'espace) ; caret = position du curseur
+  const [caret, setCaret] = useState<number | null>(null)
+  const before = text.slice(0, caret ?? text.length)
+  const query = /@([^\s@]*)$/.exec(before)?.[1]
   const suggestions = query === undefined ? [] : [
     ...(canMentionAll && 'tous'.startsWith(query.toLowerCase()) ? [{ id: '*', name: 'tous' }] : []),
     ...others.map((m) => ({ id: m.user_id, name: m.profiles!.display_name }))
@@ -822,8 +825,10 @@ function Composer({ convId, members, me, canMentionAll, reply, replyName, onCanc
   ]
 
   const pick = (name: string) => {
-    setText((t) => t.replace(/@([^\s@]*)$/, `@${name} `))
-    input.current?.focus()
+    const at = before.replace(/@([^\s@]*)$/, `@${name} `)
+    setText(at + text.slice(before.length))
+    setCaret(at.length)
+    requestAnimationFrame(() => { const el = input.current; if (el) { el.focus(); el.setSelectionRange(at.length, at.length) } })
   }
 
   const [file, setFile] = useState<Blob | null>(null)
@@ -927,7 +932,8 @@ function Composer({ convId, members, me, canMentionAll, reply, replyName, onCanc
             <input type="file" accept="application/pdf,.pdf,application/vnd.apple.pkpass,.pkpass,text/plain,.txt" hidden onChange={pickDoc} /></label>
         </>}
         <textarea ref={input} rows={1} placeholder="Message…" value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => { setText(e.target.value); setCaret(e.target.selectionStart) }}
+          onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !('ontouchstart' in window)) { e.preventDefault(); send() } }} />
         <button className="send" {...sendPress} onPointerDown={(e) => { e.preventDefault(); sendPress.onPointerDown(e) }} onMouseDown={(e) => e.preventDefault()}
           disabled={!text.trim()} aria-label="Envoyer (appui long : programmer)"><IconSend /></button>

@@ -1454,14 +1454,13 @@ input, textarea, select { transition: border-color .2s; }
 .sched-actions button { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 99px; background: var(--bg); font-size: 14px; font-weight: 600; color: var(--primary); }
 .sched-actions button.danger { margin-left: auto; color: var(--danger); }
 
-/* Pages d'outils : familles Perso / Avec des amis / Conversations à deux / Groupes, chacune sa couleur */
-.tool-fam { --fam: var(--muted); margin-top: 18px; }
+/* Pages d'outils : familles Perso / Avec des amis / Conversations à deux / Groupes, chacune un bloc avec sa bande de couleur à gauche (comme la page Tags) */
+.tool-fam { --fam: var(--muted); margin-top: 14px; padding: 12px 6px 2px 10px; background: var(--surface); border-radius: 16px; box-shadow: inset 4px 0 0 var(--fam); }
 .tool-fam.fam-friends { --fam: var(--cal-friends, #16a34a); }
 .tool-fam.fam-dm { --fam: var(--cal-conv, var(--primary)); }
 .tool-fam.fam-group { --fam: var(--cal-group, #d4901a); }
-.tool-fam-title { display: flex; align-items: center; gap: 8px; margin: 0 4px 8px; font-size: 15px; color: var(--fam); font-family: var(--font-title); }
-.tool-fam-title::after { content: ''; flex: 1; height: 3px; border-radius: 3px; background: var(--fam); opacity: .7; }
-.tool-fam-title small { order: 1; font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 10px; background: color-mix(in srgb, var(--fam) 15%, transparent); }
-.tool-fam-title::after { order: 2; }
-.tool-fam .list-card { border-left: 4px solid var(--fam); }
-.tool-fam .section-title { margin-top: 8px; }
+.tool-fam-title { display: flex; align-items: center; gap: 8px; margin: 0 6px 4px; font-size: 18px; color: var(--fam); font-family: var(--font-title); }
+.tool-fam-title small { font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 10px; background: color-mix(in srgb, var(--fam) 15%, transparent); }
+.tool-fam .list-card { padding: 0 6px; }
+.tool-fam .list-card > .settings-row > svg { color: var(--fam); }
+.tool-fam .section-title { margin: 10px 6px 0; }
