@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLongPress } from './useLongPress'
 
-/** Petit rond « ! » : rester appuyé dessus affiche l'explication (bulle), qui disparaît peu après le relâchement */
+/** Petit rond « ! » : rester appuyé dessus affiche l'explication (bulle), qui disparaît dès qu'on lève le doigt */
 export function InfoDot({ text }: { text: string }) {
   const ref = useRef<HTMLSpanElement>(null)
   const [at, setAt] = useState<{ x: number; y: number } | null>(null)
@@ -16,9 +16,9 @@ export function InfoDot({ text }: { text: string }) {
   const lp = useLongPress(show)
   useEffect(() => {
     if (!at) return
-    const off = () => { window.clearTimeout(hide.current); hide.current = window.setTimeout(() => setAt(null), 1800) }
-    window.addEventListener('pointerup', off); window.addEventListener('scroll', () => setAt(null), { once: true, capture: true })
-    return () => window.removeEventListener('pointerup', off)
+    const off = () => { window.clearTimeout(hide.current); hide.current = window.setTimeout(() => setAt(null), 150) }
+    window.addEventListener('pointerup', off); window.addEventListener('pointercancel', off); window.addEventListener('scroll', () => setAt(null), { once: true, capture: true })
+    return () => { window.removeEventListener('pointerup', off); window.removeEventListener('pointercancel', off) }
   }, [at])
   useEffect(() => () => window.clearTimeout(hide.current), [])
   return <>

@@ -9,6 +9,7 @@ import { InfoDot } from '../components/InfoDot'
 import { notify } from '../components/Dialog'
 import { IconClose } from '../components/Icons'
 import { DatePicker, dateLabel } from '../components/DatePicker'
+import { WeekPicker } from '../components/WeekPicker'
 import { supabase, errMsg } from '../lib/supabase'
 import { useMe } from '../lib/auth'
 import { TOOLS, createTool, type Share, type ToolKind } from '../lib/tools'
@@ -95,7 +96,7 @@ export default function NewTool({ kind }: { kind: ToolKind }) {
             </button>
           ))}
           <button className={`poll-adv${advCount ? ' on' : ''}`} onClick={() => setAdvanced(true)}>
-            <span>⚙️</span>Options avancées{advCount > 0 && <i>{advCount}</i>}
+            <span>⚙️</span>Avancé{advCount > 0 && <i>{advCount}</i>}
           </button>
         </div>
         {free ? null : byDates ? <DatePicker value={dates} onChange={setDates} max={31} /> : <div className="poll-options-edit">
@@ -124,7 +125,7 @@ export default function NewTool({ kind }: { kind: ToolKind }) {
             </div>}
           </>}
           <div className="section-title">Clôture programmée {closesAt ? '' : '(facultatif)'}</div>
-          <DatePicker value={closeDay} onChange={setCloseDay} max={1} single />
+          <WeekPicker value={closeDay[0] ?? null} onChange={(d) => setCloseDay(d ? [d] : [])} />
           {closeDay.length === 1 && <input type="time" value={closeTime} onChange={(e) => setCloseTime(e.target.value)} aria-label="Heure de clôture" />}
           {closeDay.length === 1 && <button className="link-btn" onClick={() => setCloseDay([])}>Pas de clôture programmée</button>}
           <button className="btn primary wide" onClick={() => setAdvanced(false)}>OK</button>

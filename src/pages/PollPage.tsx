@@ -6,7 +6,7 @@ import { HeaderMenu } from '../components/HeaderMenu'
 import { PollCard } from '../components/PollCard'
 import { LimitedInput } from '../components/LimitedInput'
 import { Sheet, SheetButton, Toggle } from '../components/Sheet'
-import { DatePicker } from '../components/DatePicker'
+import { WeekPicker } from '../components/WeekPicker'
 import { ask, notify } from '../components/Dialog'
 import { ShareTool } from '../components/ShareTool'
 import { useMe } from '../lib/auth'
@@ -162,7 +162,7 @@ export default function PollPage() {
       </Sheet>
 
       <Sheet open={planning} onClose={() => setPlanning(false)} title="Clôture des votes">
-        <DatePicker value={planDay} onChange={setPlanDay} max={1} single />
+        <WeekPicker value={planDay[0] ?? null} onChange={(d) => setPlanDay(d ? [d] : [])} />
         <input type="time" value={planTime} onChange={(e) => setPlanTime(e.target.value)} aria-label="Heure" />
         <button className="btn primary wide" disabled={planDay.length !== 1 || !planTime}
           onClick={() => { const [h, m] = planTime.split(':').map(Number); const d = new Date(planDay[0]); d.setHours(h, m, 0, 0); close(d.toISOString()) }}>Programmer</button>
