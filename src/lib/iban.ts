@@ -1,7 +1,7 @@
 /** IBAN pour se faire rembourser : chiffré de bout en bout (scellé pour chaque destinataire, signé par moi).
  *  Le serveur ne voit jamais un IBAN en clair (supabase/iban.sql). */
 import { supabase } from './supabase'
-import { identity, fetchKeys, latestKey, isTrustedKey } from './e2ee'
+import { identityReady, fetchKeys, latestKey, isTrustedKey } from './e2ee'
 import { sealNote, openNote, sigOk, b64 } from './crypto/core'
 
 export type Bank = { iban: string; holder: string }
@@ -46,7 +46,7 @@ const text = (b: Bank) => JSON.stringify({ i: cleanIban(b.iban), h: b.holder.tri
 let mine: { bank: Bank; updated_at: string } | null | undefined
 
 export async function loadMyBank(): Promise<{ bank: Bank; updated_at: string } | null> {
-  const me = identity()
+  const me = await identityReady()
   if (!me) throw new Error('Chiffrement pas prêt')
   const { data, error } = await supabase.from('bank_accounts').select('box, updated_at').eq('user_id', me.uid).maybeSingle()
   if (error) throw error
@@ -58,7 +58,7 @@ export async function loadMyBank(): Promise<{ bank: Bank; updated_at: string } |
 
 /** Enregistre (ou efface avec null) mon IBAN, puis met à jour toutes les copies déjà partagées */
 export async function saveMyBank(bank: Bank | null) {
-  const me = identity()
+  const me = await identityReady()
   if (!me) throw new Error('Chiffrement pas prêt')
   if (!bank) {
     const a = await supabase.from('ledger_ibans').delete().eq('owner_id', me.uid)
@@ -81,7 +81,7 @@ export async function saveMyBank(bank: Bank | null) {
 
 /** Scelle mon IBAN pour chaque destinataire (sa clé publique la plus récente) */
 async function reseal(targets: { ledger: string; recipient: string }[]) {
-  const me = identity()
+  const me = await identityReady()
   if (!me || !mine) return
   await fetchKeys([...new Set(targets.map((t) => t.recipient))], true)
   const t = text(mine.bank)
@@ -102,7 +102,7 @@ export type LedgerIbans = { list: SharedIban[]; sharing: boolean; rows: Row[] }
 
 /** IBAN visibles pour moi dans ces Comptes (les miens aussi si je les affiche) */
 export async function loadLedgerIbans(ledger: string): Promise<LedgerIbans> {
-  const me = identity()
+  const me = await identityReady()
   if (!me) return { list: [], sharing: false, rows: [] }
   const { data, error } = await supabase.from('ledger_ibans').select('*').eq('ledger_id', ledger)
   if (error) throw error
@@ -125,7 +125,7 @@ export async function loadLedgerIbans(ledger: string): Promise<LedgerIbans> {
 
 /** Afficher / masquer mon IBAN dans ces Comptes */
 export async function setSharing(ledger: string, people: string[], on: boolean) {
-  const me = identity()
+  const me = await identityReady()
   if (!me) throw new Error('Chiffrement pas prêt')
   if (!on) {
     const { error } = await supabase.from('ledger_ibans').delete().eq('ledger_id', ledger).eq('owner_id', me.uid)
@@ -139,7 +139,7 @@ export async function setSharing(ledger: string, people: string[], on: boolean) 
 
 /** Si j'affiche mon IBAN : nouveaux participants, clé changée ou IBAN modifié → on rescelle ; partis → on retire */
 export async function syncSharing(ledger: string, people: string[], mineRows: Row[]) {
-  const me = identity()
+  const me = await identityReady()
   if (!me || !people.length || !mineRows.some((r) => r.recipient_id === me.uid)) return
   if (mine === undefined) await loadMyBank()
   if (!mine) return

@@ -19,6 +19,9 @@ let state: E2EEState = 'loading'
 let pins: Pins = {}
 let kekRoot: Uint8Array | null = null   // tiré du mot de passe à la connexion, gardé en mémoire seulement
 let checked = false   // clé locale confirmée par le serveur (ou serveur injoignable) : on peut envoyer
+// Au lancement, l'appli s'affiche avant le chargement de libsodium : `me` arrive juste après. Ce qui en a besoin l'attend ici.
+let meWait: Promise<void> = Promise.resolve()
+const meReady = async () => { await ready(); await meWait }
 let version = 0
 const listeners = new Set<() => void>()
 const emit = () => { version++; listeners.forEach((l) => l()) }
@@ -28,6 +31,8 @@ export const useE2EE = () => { useSyncExternalStore(subscribe, () => version); r
 /** Se met à jour quand les clés connues changent (alerte, vérification) */
 export const usePins = () => { useSyncExternalStore(subscribe, () => version); return pins }
 export const identity = () => me
+/** Mes clés, en attendant au besoin la fin du lancement (libsodium chargé juste après le 1er affichage) */
+export const identityReady = async () => { await meReady(); return me }
 
 export type KeyRow = { user_id: string; sign_pk: string; box_pk: string; created_at: string }
 
@@ -164,15 +169,22 @@ export function initE2EE(uid: string) {
   })
 }
 async function doInit(uid: string) {
-  await ready()
-  let id = await local.identity()
-  if (id && id.uid !== uid) { await local.clear(); id = null }
+  let localUid = await local.identityUid()
+  if (localUid && localUid !== uid) { await local.clear(); localUid = null }
   pins = await local.pins()
-  // Clé déjà sur le téléphone : l'appli s'ouvre tout de suite, la vérification auprès du serveur se fait derrière
-  // (si la clé n'est plus la bonne, on bascule ensuite sur l'écran mot de passe / réinitialisation)
+  // Clé déjà sur le téléphone : l'appli s'ouvre tout de suite (sans attendre libsodium), la vérification auprès
+  // du serveur se fait derrière (si la clé n'est plus la bonne, on bascule ensuite sur l'écran mot de passe / réinitialisation)
   checked = false
-  if (id && state === 'loading') { me = id; state = 'ready' } else state = 'loading'
+  const early = !!localUid && state === 'loading'
+  let unlockMe = () => {}
+  if (early) { meWait = new Promise<void>((r) => { unlockMe = r }); state = 'ready' } else state = 'loading'
   emit()
+  let id: Identity | null = null
+  try {
+    await ready()
+    id = await local.identity()
+    if (early) { me = id; emit() }
+  } finally { unlockMe() }
   const [keys, bak] = await Promise.all([
     supabase.from('user_keys').select('*').eq('user_id', uid).order('created_at'),
     supabase.from('key_backups').select('salt, nonce, box').eq('user_id', uid).maybeSingle(),
@@ -303,6 +315,7 @@ const epochs = new Map<string, Epoch>()  // `${conv}:${epoch}`
 const ek = (conv: string, epoch: number) => `${conv}:${epoch}`
 
 async function loadEpochs(convs: string[]) {
+  await meReady()
   if (!me || !convs.length) return []
   const { data, error } = await supabase.from('conv_epochs').select('*').in('conversation_id', [...new Set(convs)]).order('epoch')
   if (error) throw error
@@ -332,6 +345,7 @@ async function loadEpochs(convs: string[]) {
  *  Appelé à l'ouverture du chat et après un ajout ; une seule fois à la fois par conv. */
 const sharing = new Set<string>()
 export async function shareHistory(conv: string) {
+  await meReady()
   if (!me || sharing.has(conv) || !navigator.onLine) return
   sharing.add(conv)
   try {
@@ -364,6 +378,7 @@ export class KeyChangedError extends Error {
 
 /** Clé d'envoi à jour pour la conv ; en crée une nouvelle si les membres (ou leurs clés) ont changé */
 async function sendEpoch(conv: string): Promise<{ epoch: number; key: Uint8Array }> {
+  await meReady()
   if (!me) throw new Error('Chiffrement pas encore activé sur cet appareil.')
   for (let attempt = 0; attempt < 4; attempt++) {
     const { data: mem, error } = await supabase.from('members').select('user_id').eq('conversation_id', conv)
@@ -433,7 +448,7 @@ async function keyFor(conv: string, epoch: number) {
 }
 
 export async function decryptRows(rows: CipherRow[]) {
-  await ready()
+  await meReady()
   const todo = rows.filter((r) => r.ciphertext && !plainCache.has(cacheKey(r)))
   if (!todo.length || !me) return
   // Clés manquantes : un seul aller-retour pour toutes les convs concernées

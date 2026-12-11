@@ -5,7 +5,7 @@ import { BackButton } from '../components/BackButton'
 import { ask, notify } from '../components/Dialog'
 import { clearNotifs } from '../lib/push'
 import { useBackClose } from '../lib/backClose'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { supabase, errMsg, isPinned, type Member, type Message } from '../lib/supabase'
 import { useAuth, useMe } from '../lib/auth'
@@ -29,7 +29,7 @@ import { isHiddenSnap, loadSeen, useSnapVersion } from '../lib/snaps'
 import { SnapViewer, type Snap } from '../components/SnapViewer'
 import { FileCard } from '../components/FileCard'
 import { AttachSheet, type Attach } from '../components/AttachSheet'
-import { useDecrypted, shareHistory, type Plain, type ReplyRef } from '../lib/e2ee'
+import { useDecrypted, decryptRows, shareHistory, type Plain, type ReplyRef } from '../lib/e2ee'
 import { EmptyState } from '../components/EmptyState'
 
 /** Critères combinables : des types (épinglés, sondages, activité des outils) OU entre eux, ET des auteurs (OU entre eux) */
@@ -42,6 +42,9 @@ const EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🎉']
 type Reaction = { message_id: number; user_id: string; emoji: string }
 const TOOL_PATH = { list: 'notes', ledger: 'accounts', poll: 'polls', event: 'calendar', santa: 'santa' } as const
 const TOOL_KIND = TOOL_PATH
+/** Messages dessinés d'un coup (puis +PAGE en remontant) ; messages demandés au serveur par paquet */
+const PAGE = 50
+const FETCH = 100
 
 export default function Chat() {
   const { id = '' } = useParams()
@@ -86,9 +89,21 @@ export default function Chat() {
   useSnapVersion()
   useEffect(() => { loadSeen(id) }, [id])
   useOnResume(useCallback(() => { loadSeen(id) }, [id]))
-  const [, tick] = useState(0)
+  const [minute, tick] = useState(0)
   const bottom = useRef<HTMLDivElement>(null)
-  const plainOf = useDecrypted(messages)
+  const top = useRef<HTMLDivElement>(null)
+  // Seuls les PAGE derniers messages sont dessinés ; on en ajoute en remontant (et on en charge d'autres du serveur)
+  const [limit, setLimit] = useState(PAGE)
+  const [hasMore, setHasMore] = useState(true)
+  // Déchiffrés d'abord : ceux à l'écran ; les autres juste après, sans bloquer l'ouverture
+  const winRows = useMemo(() => messages.slice(-(limit + 20)), [messages, limit])
+  const plainOf = useDecrypted(winRows)
+  useEffect(() => {
+    if (messages.length <= winRows.length) return
+    let alive = true
+    const t = window.setTimeout(() => { decryptRows(messages).then(() => { if (alive) tick((x) => x + 1) }).catch(() => {}) }, 400)
+    return () => { alive = false; clearTimeout(t) }
+  }, [messages, winRows])
   const [loaded, setLoaded] = useState(() => messages.length > 0)
   // réponse en cours (glisser un message vers la droite)
   const [reply, setReply] = useState<ReplyRef | null>(null)
@@ -104,6 +119,7 @@ export default function Chat() {
     return () => document.removeEventListener('visibilitychange', clear)
   }, [id])
   // Bas du fil : on suit les nouveaux messages seulement si on y est ; sinon bouton ↓ avec le nombre de nouveaux
+  const names = useMemo(() => new Map(c.members.map((m) => [m.user_id, m.profiles?.display_name ?? '?'])), [c.members])
   const [atBottom, setAtBottom] = useState(true)
   const atBottomRef = useRef(true)
   const seen = useRef(new Set<number>())
@@ -150,12 +166,40 @@ export default function Chat() {
   // Chargement (et rechargement au retour du réseau, pour rattraper les messages manqués)
   const load = useCallback(async () => {
     const { data, error } = await supabase.from('messages').select('*').eq('conversation_id', id)
-      .order('created_at', { ascending: false }).limit(300)
+      .order('created_at', { ascending: false }).limit(FETCH)
     if (error) return
     const ms = (data as Message[]).reverse()
-    setMessages(ms); writeCache(`msgs:${id}`, ms.slice(-100)); setLoaded(true)
+    // les plus anciens déjà chargés (en remontant) sont gardés
+    setMessages((prev) => {
+      if (ms.length < FETCH) return ms
+      const from = ms[0].created_at
+      return [...prev.filter((m) => m.created_at < from), ...ms]
+    })
+    setHasMore((h) => ms.length < FETCH ? false : h)
+    writeCache(`msgs:${id}`, ms.slice(-100)); setLoaded(true)
     markRead(ms[ms.length - 1]?.created_at)
   }, [id, markRead])
+  // Plus anciens : FETCH messages d'avant le plus ancien chargé
+  const keepScroll = () => {
+    const el = bottom.current?.closest('.content') as HTMLElement | null
+    if (el) scrollAnchor.current = { h: el.scrollHeight, top: el.scrollTop }
+  }
+  const jumpRef = useRef<(key: string) => void>(() => {})
+  const jumpStable = useCallback((key: string) => jumpRef.current(key), [])
+  const fetchingOlder = useRef(false)
+  const loadOlder = useCallback(async () => {
+    const oldest = msgsRef.current[0]?.created_at
+    if (fetchingOlder.current || !oldest) return
+    fetchingOlder.current = true
+    try {
+      const { data, error } = await supabase.from('messages').select('*').eq('conversation_id', id)
+        .lt('created_at', oldest).order('created_at', { ascending: false }).limit(FETCH)
+      if (error) return
+      const ms = (data as Message[]).reverse()
+      if (ms.length < FETCH) setHasMore(false)
+      if (ms.length) { keepScroll(); setMessages((prev) => [...ms.filter((m) => !prev.some((x) => x.id === m.id)), ...prev]) }
+    } finally { fetchingOlder.current = false }
+  }, [id])  // eslint-disable-line react-hooks/exhaustive-deps
   useOnResume(load)
   const loadReactions = useCallback(async () => {
     const { data, error } = await supabase.from('message_reactions').select('message_id, user_id, emoji, messages!inner(conversation_id)').eq('messages.conversation_id', id)
@@ -232,6 +276,33 @@ export default function Chat() {
     return () => window.removeEventListener('app-resize', keep)
   }, [])
 
+  // Remonter : quand le haut de la liste approche, on dessine (ou charge) les messages précédents, sans faire sauter l'écran
+  const scrollAnchor = useRef<{ h: number; top: number } | null>(null)
+  useLayoutEffect(() => {
+    const a = scrollAnchor.current, el = bottom.current?.closest('.content') as HTMLElement | null
+    if (!a || !el) return
+    scrollAnchor.current = null
+    el.scrollTop = a.top + (el.scrollHeight - a.h)
+  })
+  const growRef = useRef<() => void>(() => {})
+  const canGrow = useRef(false)
+  useEffect(() => {
+    const el = top.current, root = bottom.current?.closest('.content') as HTMLElement | null
+    if (!el || !root || !canGrow.current) return
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting) && opened.current) growRef.current() }, { root, rootMargin: '600px 0px 0px 0px' })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [limit, messages.length, hasMore, loaded])
+  // citation touchée hors de la fenêtre : on agrandit la fenêtre, puis on y va
+  const pendingJump = useRef<string | null>(null)
+  useEffect(() => {
+    const k = pendingJump.current
+    if (!k) return
+    pendingJump.current = null
+    const el = document.querySelector<HTMLElement>(`[data-key="${CSS.escape(k)}"]`)
+    if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash') }
+  }, [limit])
+
   if (c.notFound) return <Screen header={<><BackButton to="/" /><h1>Introuvable</h1><span className="icon-btn" /></>}><p className="empty">Cette conversation n'existe plus ou tu n'en fais plus partie.</p></Screen>
 
   // Activité des outils (par outil) : réglage de la conv, sinon celui par défaut (Paramètres). Le filtre « Activité » la montre toujours.
@@ -239,8 +310,15 @@ export default function Chat() {
   // conversation supprimée puis revenue (nouveau message) : l'ancien historique reste effacé pour moi
   const hiddenAt = c.mine?.hidden_at ?? null
   const visible = hiddenAt ? messages.filter((m) => m.created_at > hiddenAt) : messages
-  const shown = filter.kinds.includes('activity') ? visible : visible.filter((m) => m.kind !== 'activity' || (!!m.tool && showTools.includes(m.tool)))
-  const names = new Map(c.members.map((m) => [m.user_id, m.profiles?.display_name ?? '?']))
+  const allShown = filter.kinds.includes('activity') ? visible : visible.filter((m) => m.kind !== 'activity' || (!!m.tool && showTools.includes(m.tool)))
+  // fenêtre dessinée : les `limit` derniers (tout, quand un filtre est actif)
+  const shown = active ? allShown : allShown.slice(-limit)
+  const moreAbove = !active && (allShown.length > limit || hasMore)
+  canGrow.current = moreAbove
+  growRef.current = () => {
+    if (allShown.length > limit) { keepScroll(); setLimit((l) => l + PAGE) }
+    if (allShown.length <= limit + PAGE && hasMore) loadOlder().then(() => { keepScroll(); setLimit((l) => l + PAGE) })
+  }
   myReadRef.current = c.mine?.last_read_at
   // Vus (comme Insta) : chaque membre est placé sous le dernier message qu'il a lu. Rien sous ses propres messages
   // (il les a forcément vus) ; masqué quand un filtre est actif.
@@ -292,9 +370,16 @@ export default function Chat() {
     setReply({ c: m.client_id ?? `m${m.id}`, a: m.author_id, x })
   }
   // toucher la citation : on remonte au message d'origine (s'il est chargé)
+  jumpRef.current = (key: string) => jump(key)
   const jump = (key: string) => {
     const el = document.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`)
-    if (!el) return notify('Message trop ancien : il n\'est plus affiché.')
+    if (!el) {
+      const i = allShown.findIndex((m) => (m.client_id ?? `m${m.id}`) === key)
+      if (i < 0 || active) return notify('Message trop ancien : il n\'est plus affiché.')
+      pendingJump.current = key
+      keepScroll(); setLimit(Math.max(limit, allShown.length - i + 5))
+      return
+    }
     el.scrollIntoView({ behavior: 'smooth', block: 'center' })
     el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash')
   }
@@ -369,6 +454,8 @@ export default function Chat() {
         {loaded && !active && !items.length && <EmptyState icon={<IconChat size={34} />} title="Aucun message pour l'instant"
           text={c.conv?.is_group ? 'Lance la discussion avec le groupe.' : 'Lance la discussion !'}
           action={c.mine && c.can('write') ? <button className="btn primary" onClick={() => queueMessage({ conversation_id: id, author_id: me, content: 'Salut ! 👋', mentions: [], mention_all: false })}>Dire bonjour 👋</button> : undefined} />}
+        <div ref={top} />
+        {moreAbove && loaded && <div className="chat-more muted small">Messages précédents…</div>}
         {groups.map((g, gi) => {
           const first = g[0]
           const mine = first.author === me
@@ -423,7 +510,7 @@ export default function Chat() {
                     </Fold>
                     return <Fold key={it.key} line hidden={!keep(it)} dataKey={it.key} mid={it.m?.id} arrive={j > 0 && !mine && recent(it.created_at)}>
                     {it.m ? <Line m={it.m} plain={plainOf(it.m)} mine={mine} names={names} last={j === g.length - 1} onPhoto={setViewPhoto}
-                        replyName={whoName} onJump={jump} gone={(k) => goneKeys.has(k)}
+                        replyName={whoName} onJump={jumpStable} gone={(k) => goneKeys.has(k)} minute={minute}
                         onMenu={() => setSelected(it.m!)} onTap={() => setQuick((q) => q?.id === it.m!.id ? null : it.m!)}
                         reactions={reactsOf(it.m.id)} me={me} onReactions={(e) => { setReactsFor(it.m!.id); setReactTab(e) }} />
                       : <PendingLine p={it.p!} replyName={whoName} />}
@@ -744,12 +831,22 @@ function SeenRow({ who, onOpen }: { who: Member[]; onOpen: () => void }) {
   )
 }
 
-/** Une ligne d'une bulle = un message (appui long : épingler, supprimer…) ; petite coche quand il est arrivé */
-function Line({ m, plain, mine, names, onMenu, onPhoto, last, onTap, reactions, me, onReactions, replyName, onJump, gone }: {
+type LineProps = {
   m: Message; plain: Plain | undefined; mine: boolean; names: Map<string, string>; onMenu: () => void; onPhoto: (p: PhotoRef) => void; last: boolean
   onTap: () => void; reactions: Reaction[]; me: string; onReactions: (emoji: string | null) => void
   replyName: (uid: string | null) => string; onJump: (key: string) => void; gone: (key: string) => boolean
-}) {
+  minute: number
+}
+/** Redessinée seulement si son message, son texte, ses réactions ou ses noms changent (pas à chaque action dans le chat).
+ *  Les fonctions passées ne visent que ce message ou des setters stables : on ne les compare pas (onJump passe par une ref). */
+const sameLine = (a: LineProps, b: LineProps) => a.m === b.m && a.mine === b.mine && a.last === b.last && a.me === b.me && a.names === b.names
+  && (a.plain === b.plain || (!!a.plain && !!b.plain && a.plain.status === b.plain.status && a.plain.text === b.plain.text && a.plain.status === 'legacy'))
+  && a.reactions.length === b.reactions.length && a.reactions.every((r, i) => r.user_id === b.reactions[i].user_id && r.emoji === b.reactions[i].emoji)
+  && (!a.plain?.reply || a.gone(a.plain.reply.c) === b.gone(a.plain.reply.c))
+  && (!isPinned(b.m) || a.minute === b.minute)
+/** Une ligne d'une bulle = un message (appui long : épingler, supprimer…) ; petite coche quand il est arrivé */
+const Line = memo(LineView, sameLine)
+function LineView({ m, plain, mine, names, onMenu, onPhoto, last, onTap, reactions, me, onReactions, replyName, onJump, gone }: LineProps) {
   // appui court = réagir / épingler (sauf sur une photo, un sondage, un lien ou un bouton) ; appui long = toutes les options
   const press = useLongPress(onMenu, (e) => { if (!(e.target as HTMLElement).closest('button, a, input, .poll, .photo, .file-card, .react-chips')) onTap() })
   const counts = new Map<string, { n: number; mine: boolean }>()
