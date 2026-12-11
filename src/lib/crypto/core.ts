@@ -122,6 +122,18 @@ export function openSharedKey(me: Identity, s: { pk: string; k: string }): Uint8
   try { return sodium.crypto_box_seal_open(unb64(s.k), me.boxPk, me.boxSk) } catch { return null }
 }
 
+/** Petit texte (IBAN) scellé pour une clé publique et signé par moi : le destinataire sait qui l'a mis */
+export function sealNote(me: Identity, pk: string, context: string, text: string) {
+  const s = b64(sodium.crypto_sign_detached(utf8(`${context}|${text}`), me.signSk))
+  return b64(sodium.crypto_box_seal(utf8(JSON.stringify({ t: text, s })), unb64(pk)))
+}
+export function openNote(me: Identity, box: string): { t: string; s: string } | null {
+  try {
+    const o = JSON.parse(sodium.to_string(sodium.crypto_box_seal_open(unb64(box), me.boxPk, me.boxSk)))
+    return typeof o?.t === 'string' && typeof o?.s === 'string' ? o : null
+  } catch { return null }
+}
+
 export function openEpoch(me: Identity, r: EpochRow): Uint8Array | null {
   const mine = r.keys[me.uid]
   if (!mine || mine.pk !== b64(me.boxPk)) return null

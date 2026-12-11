@@ -170,7 +170,11 @@ with c(ordre, fichier, type, a, b) as (values
   (35, 'poll_types.sql',    'trg',    'on_answer_activity', null), (35, 'poll_types.sql', 'pub', 'poll_answers', null),
   (35, 'poll_types.sql',    'col',    'poll_answers', 'n'), (35, 'poll_types.sql', 'col', 'polls', 'vote_after'),
   (35, 'poll_types.sql',    'table',  'poll_answer_votes', null), (35, 'poll_types.sql', 'fn', 'close_poll_vote', null),
-  (35, 'poll_types.sql',    'trg',    'on_answer_vote_check', null), (35, 'poll_types.sql', 'pub', 'poll_answer_votes', null)
+  (35, 'poll_types.sql',    'trg',    'on_answer_vote_check', null), (35, 'poll_types.sql', 'pub', 'poll_answer_votes', null),
+
+  (36, 'iban.sql',          'table',  'bank_accounts', null), (36, 'iban.sql', 'table', 'ledger_ibans', null),
+  (36, 'iban.sql',          'fn',     'ledger_has', null), (36, 'iban.sql', 'pub', 'ledger_ibans', null),
+  (36, 'iban.sql',          'svc',    'ledger_ibans', null)
 ),
 r as (
   select ordre, fichier, type, a, b, case type
