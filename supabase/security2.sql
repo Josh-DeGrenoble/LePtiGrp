@@ -51,16 +51,22 @@ begin
          poll_id = null, deleted_at = now(), deleted_by = auth.uid()
    where id = msg;
   delete from message_reactions where message_id = msg;
-  -- photo : fichier media/<conv>/<client_id>
-  if m.has_media and m.client_id is not null then
-    select decrypted_secret into secret from vault.decrypted_secrets where name = 'push_secret';
-    if secret is not null then
+  select decrypted_secret into secret from vault.decrypted_secrets where name = 'push_secret';
+  if secret is not null then
+    -- photo : fichier media/<conv>/<client_id>
+    if m.has_media and m.client_id is not null then
       perform net.http_post(
         url := 'https://jsxwhyhriyeizlnmiknf.supabase.co/functions/v1/push',
         headers := jsonb_build_object('Content-Type', 'application/json', 'x-push-secret', secret),
         body := jsonb_build_object('event', 'purge_file', 'conv', m.conversation_id, 'file', m.client_id)
       );
     end if;
+    -- notif déjà reçue par les autres : son texte est remplacé par « Message supprimé » (deleted-preview.sql)
+    perform net.http_post(
+      url := 'https://jsxwhyhriyeizlnmiknf.supabase.co/functions/v1/push',
+      headers := jsonb_build_object('Content-Type', 'application/json', 'x-push-secret', secret),
+      body := jsonb_build_object('event', 'deleted', 'message_id', msg)
+    );
   end if;
 end $$;
 revoke all on function public.delete_message(bigint) from public, anon;

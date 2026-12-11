@@ -22,6 +22,8 @@ export type ConvSummary = {
   last_message_at: string; last_content: string | null; last_author: string | null; unread: number
   last_ciphertext?: string | null; last_epoch?: number | null; last_author_id?: string | null; last_client_id?: string | null
   show_tools?: ToolKey[] | null; notify_tools?: ToolKey[] | null; last_kind?: 'msg' | 'activity' | 'member'
+  /** dernier message supprimé (deleted-preview.sql) et son type (photo, vidéo, fichier) */
+  last_deleted?: boolean; last_media_kind?: 'photo' | 'video' | 'file' | null
 }
 
 export type Conversation = {

@@ -189,13 +189,34 @@ async function sendSanta(id: string, actor?: string) {
   return Response.json({ sent: results.filter((r) => r.status === 'fulfilled').length })
 }
 
+// Message supprimé : les téléphones qui en ont déjà la notif remplacent sa ligne par « Message supprimé » (sw.ts)
+async function sendDeleted(message_id: number) {
+  const { data: msg } = await db.from('messages').select('id, conversation_id, author_id, deleted_by, media_kind, created_at').eq('id', message_id).maybeSingle()
+  if (!msg) return new Response('no message')
+  const [{ data: conv }, { data: members }, { data: author }] = await Promise.all([
+    db.from('conversations').select('is_group').eq('id', msg.conversation_id).single(),
+    db.from('members').select('user_id, last_read_at').eq('conversation_id', msg.conversation_id),
+    db.from('profiles').select('display_name').eq('id', msg.author_id).maybeSingle(),
+  ])
+  // seulement ceux qui ne l'ont pas encore lu (les autres n'ont plus sa notif) : Chrome n'aime pas les push sans notif
+  const users = ((members ?? []) as { user_id: string; last_read_at: string | null }[])
+    .filter((m) => m.user_id !== msg.deleted_by && (!m.last_read_at || Date.parse(m.last_read_at) < Date.parse(msg.created_at))).map((m) => m.user_id)
+  if (!users.length) return new Response('nobody')
+  const { data: subs } = await db.from('push_subscriptions').select('*').in('user_id', users)
+  const label = msg.media_kind === 'photo' ? 'Photo supprimée' : msg.media_kind === 'video' ? 'Vidéo supprimée' : msg.media_kind === 'file' ? 'Fichier supprimé' : 'Message supprimé'
+  const prefix = conv?.is_group ? `${author?.display_name ?? "Quelqu'un"} : ` : ''
+  const payload = JSON.stringify({ deleted: true, title: '', body: `${prefix}🚫 ${label}`, url: `/c/${msg.conversation_id}`, tag: `${msg.conversation_id}-message`, mid: message_id })
+  const results = await sendAll(subs ?? [], payload)
+  return Response.json({ sent: results.filter((r) => r.status === 'fulfilled').length, total: results.length })
+}
+
 const TOOL_PATH: Record<string, string> = { list: 'notes', ledger: 'accounts', poll: 'polls', event: 'calendar', santa: 'santa' }
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   if (!req.headers.get('x-push-secret')) return sendTest(req)
   if (req.headers.get('x-push-secret') !== Deno.env.get('PUSH_SECRET')) return new Response('forbidden', { status: 403 })
-  const body = await req.json() as { event: 'message' | 'pin' | 'reminders' | 'usage' | 'purge' | 'purge_file' | 'purge_event_file' | 'invite' | 'santa' | 'shared'; message_id: number; event_id?: string; santa_id?: string; actor?: string; kind?: string; tool_id?: string; to?: string[]; pct?: number; conv?: string; file?: string }
+  const body = await req.json() as { event: 'message' | 'pin' | 'reminders' | 'usage' | 'purge' | 'purge_file' | 'purge_event_file' | 'invite' | 'santa' | 'shared' | 'deleted'; message_id: number; event_id?: string; santa_id?: string; actor?: string; kind?: string; tool_id?: string; to?: string[]; pct?: number; conv?: string; file?: string }
   const { event, message_id } = body
   if (event === 'reminders') return sendReminders()
   if (event === 'usage') return sendUsage(body.kind as 'db' | 'storage', body.pct!)
@@ -203,6 +224,7 @@ Deno.serve(async (req) => {
   if (event === 'purge_file') return purgeFile(body.conv ?? '', body.file ?? '')
   if (event === 'purge_event_file') return purgeEventFile(body.event_id ?? '', body.file ?? '')
   if (event === 'invite') return sendInvite(body.event_id ?? '')
+  if (event === 'deleted') return sendDeleted(message_id)
   if (event === 'santa') return sendSanta(body.santa_id ?? '', body.actor)
   if (event === 'shared') return sendShared(body.kind ?? '', body.tool_id ?? '', body.actor ?? '', body.to ?? [])
 

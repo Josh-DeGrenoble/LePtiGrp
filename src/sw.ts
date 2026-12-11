@@ -37,6 +37,8 @@ type Payload = { title: string; body: string; url: string; tag: string
   conv?: string; at?: string
   /** numéro du message (historique des notifs reçues) */
   mid?: number
+  /** message supprimé : on remplace sa ligne dans la notif déjà affichée (rien de nouveau à montrer) */
+  deleted?: boolean
   e2ee?: { c: string; e: number; id: string; ct: string; a: string; prefix: string } }
 
 /** Déchiffre le message reçu avec les clés gardées sur le téléphone ; sinon texte neutre du serveur */
@@ -102,6 +104,7 @@ self.addEventListener('push', (event) => {
   try { data = event.data?.json() as Payload | undefined } catch { data = undefined }
   if (!data) data = { title: 'LePtiGrp', body: event.data?.text() || 'Nouvelle notification', url: '/', tag: '' }
   const d = data
+  if (d.deleted) { event.waitUntil(eraseLine(d)); return }
   event.waitUntil((async () => {
     try {
       // Pas de notif si la conversation est à l'écran. « focused » en plus : téléphone verrouillé avec l'appli
@@ -115,11 +118,13 @@ self.addEventListener('push', (event) => {
       // Déchiffrement limité à 4 s : au-delà, texte neutre plutôt que pas de notif du tout
       const body = await withTimeout(decryptBody(d), 4000, d.body)
       const stack = d.tag && d.url.startsWith('/c/')
-      const prev = stack ? (await self.registration.getNotifications({ tag: d.tag }))[0]?.data as { lines?: string[]; n?: number } | undefined : undefined
+      const prev = stack ? (await self.registration.getNotifications({ tag: d.tag }))[0]?.data as { lines?: string[]; mids?: (number | null)[]; n?: number } | undefined : undefined
       const lines = [...(prev?.lines ?? []), body].slice(-6)
+      // numéro du message de chaque ligne : pour la remplacer s'il est supprimé
+      const mids = [...(prev?.mids ?? (prev?.lines ?? []).map(() => null)), d.mid ?? null].slice(-6)
       const n = (prev?.n ?? 0) + 1
       await self.registration.showNotification(n > 1 ? `${d.title} · ${n} messages` : d.title, {
-        body: lines.join('\n'), tag: d.tag || undefined, renotify: !!d.tag, data: { url: d.url, lines, n },
+        body: lines.join('\n'), tag: d.tag || undefined, renotify: !!d.tag, data: { url: d.url, lines, mids, n },
         icon: logoPng(seasonOf()), badge: '/badge-v1.png',
       } as NotificationOptions)
       await phoneLog({ t: Date.now(), mid: d.mid, title: d.title, shown: true })
@@ -130,6 +135,24 @@ self.addEventListener('push', (event) => {
     }
   })())
 })
+
+/** Message supprimé : sa ligne devient « 🚫 Message supprimé » dans la notif encore affichée, sans son ni vibration */
+async function eraseLine(d: Payload) {
+  try {
+    for (const n of await self.registration.getNotifications()) {
+      const data = n.data as { url?: string; lines?: string[]; mids?: (number | null)[]; n?: number } | null
+      const i = data?.mids?.indexOf(d.mid ?? -1) ?? -1
+      if (!data?.lines || i < 0) continue
+      const lines = data.lines.map((l, j) => (j === i ? d.body : l))
+      await self.registration.showNotification(n.title, {
+        body: lines.join('\n'), tag: n.tag || undefined, renotify: false, silent: true, data: { ...data, lines },
+        icon: logoPng(seasonOf()), badge: '/badge-v1.png',
+      } as NotificationOptions)
+      return await phoneLog({ t: Date.now(), mid: d.mid, title: 'Message supprimé', shown: true, why: 'ligne remplacée' })
+    }
+    await skip({ ...d, title: 'Message supprimé' }, 'notif déjà fermée')
+  } catch { /* rien */ }
+}
 
 // Messages de l'appli : conv ouverte / lue (on efface ses notifs et on retient jusqu'où elle est lue),
 // ou liste des convs sans non-lus (lues ailleurs, sur un autre appareil : leurs notifs de messages partent)
