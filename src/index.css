@@ -1337,6 +1337,19 @@ input, textarea, select { transition: border-color .2s; }
 .attach-file { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 12px; background: var(--surface); margin-bottom: 10px; }
 .attach-caption { margin: 6px 0 4px; }
 .attach-warn { color: var(--danger); font-size: 13px; margin: 4px 0; }
+/* Météo : carte neige (limite pluie-neige + quantités) */
+.wx-snow { display: flex; align-items: center; gap: 14px; padding: 12px 14px; margin-bottom: 12px; }
+.wx-snow-art { flex: none; width: 104px; height: 88px; border-radius: 12px; background: linear-gradient(#bfdbfe, #e8f1ff); }
+@media (prefers-color-scheme: dark) { .wx-snow-art { background: linear-gradient(#1e3a5f, var(--surface)); } }
+.wx-snow-cap { stroke: #94a3b8; stroke-width: .6; }
+.wx-snow-line { stroke: #0ea5e9; stroke-width: 1.4; stroke-dasharray: 4 3; }
+.wx-snow-town, .wx-snow-dot { fill: var(--primary); stroke: #fff; stroke-width: 1.5; }
+.wx-snow-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.wx-snow-info small { font-size: 12px; color: var(--muted); font-weight: 600; }
+.wx-snow-big { font-size: 24px; font-family: var(--font-title); color: #0ea5e9; line-height: 1.15; margin-bottom: 4px; }
+.wx-snow-row { display: flex; justify-content: space-between; gap: 8px; font-size: 13.5px; padding: 3px 0; border-top: 1px solid var(--border); }
+.wx-snow-row span { color: var(--muted); display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wx-snow-dot { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--primary); }
 
 /* Liste des discussions : message pas encore parti (hors ligne) ou refusé */
 .conv-pending { color: var(--primary); font-weight: 600; }

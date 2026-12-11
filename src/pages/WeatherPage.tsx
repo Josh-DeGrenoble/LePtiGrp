@@ -12,6 +12,8 @@ const TEMP = '#f59e0b'
 const RAIN = '#3b82f6'
 const PX = 32          // largeur d'une heure dans la frise
 const AXIS = 36        // colonne fixe des graduations, à gauche
+const m = (n: number) => `${n.toLocaleString('fr-FR').replace(/\s/g, '\u00a0')}\u00a0m`  // espace insécable classique (Sora n'a pas l'espace fine)
+const cm = (n: number) => `${n < 1 ? '< 1' : Math.round(n)} cm`
 const h = (t: string) => `${Number(t.slice(0, 2))}h`
 const hm = (t: string) => `${Number(t.slice(0, 2))}h${t.slice(3, 5)}`
 const dur = (s: number) => { const m = Math.round(s / 60); return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}` }
@@ -95,6 +97,7 @@ export default function WeatherPage() {
           {error && !days && <p className="empty">{error}</p>}
           {!error && !days && <div className="wx-sk"><span className="sk" /><span className="sk" /></div>}
           {sel && <Hero d={sel} />}
+          {sel && <Snow d={sel} city={city.name} />}
           {hours.length > 1 && <Timeline hours={hours} nowIdx={nowIdx} scroller={scroller} onScroll={onScroll} />}
           {sel && <Stats d={sel} />}
           <p className="wx-source">
@@ -179,6 +182,7 @@ function Timeline({ hours, nowIdx, scroller, onScroll }: { hours: Hour[]; nowIdx
           {t && <div className="wx-tip" style={{ left: AXIS + Math.min(Math.max(x(tip!), 110), W - 110) }}>
             <b>{new Date(`${t.day}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'short' }).replace('.', '')} {h(t.time)} · {Math.round(t.temp)}°</b>
             <span>ressenti {Math.round(t.feels)}° · pluie {t.rainPct} %{t.mm >= 0.1 ? ` (${t.mm.toFixed(1).replace('.', ',')} mm)` : ''} · vent {Math.round(t.wind)} km/h</span>
+            {t.mm >= 0.1 && t.snowLine != null && <span>{t.snow >= 0.1 ? `neige ${t.snow.toFixed(1).replace('.', ',')} cm · ` : ''}limite pluie-neige {m(t.snowLine)}</span>}
           </div>}
         </div>
       </div>
@@ -200,4 +204,34 @@ function Stats({ d }: { d: DayDetail }) {
   return <div className="wx-tiles">
     {tiles.map(([label, value, sub]) => <div key={label} className="wx-tile"><small>{label}</small><b>{value}</b>{sub && <span className="muted">{sub}</span>}</div>)}
   </div>
+}
+
+/** Neige : limite pluie-neige (altitude) + quantité, en ville et au-dessus de la limite.
+ *  Affichée seulement s'il neige en ville ou si la limite descend sous 2 500 m pendant les précipitations. */
+function Snow({ d, city }: { d: DayDetail; city: string }) {
+  if (d.snowLine == null || (d.snowCm < 0.5 && d.snowLine > 2500)) return null
+  const line = d.snowLine, elev = d.elevation ?? 0
+  const top = Math.ceil(Math.max(2000, line + 900, elev + 600) / 500) * 500
+  const y = (alt: number) => 94 - (Math.min(alt, top) / top) * 84
+  const here = d.snowCm >= 0.5 ? cm(d.snowCm) : line > elev + 200 ? 'Pluie' : 'Quelques flocons'
+  const above = Math.max(d.mountainCm, Math.round(d.snowCm))
+  const mountain = '0,94 0,84 16,76 34,56 48,62 70,12 90,44 104,40 120,60 120,94'
+  return <section className="card wx-snow">
+    <svg viewBox="0 0 120 100" className="wx-snow-art" role="img" aria-label={`Limite pluie-neige vers ${m(line)}`}>
+      <defs>
+        <linearGradient id="wx-rock" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#94a3b8" /><stop offset="1" stopColor="#64748b" /></linearGradient>
+        <clipPath id="wx-cap"><rect x="0" y="0" width="120" height={y(line)} /></clipPath>
+      </defs>
+      <polygon points={mountain} fill="url(#wx-rock)" />
+      <polygon points={mountain} fill="#f8fafc" clipPath="url(#wx-cap)" className="wx-snow-cap" />
+      <line x1="0" x2="120" y1={y(line)} y2={y(line)} className="wx-snow-line" />
+      <circle cx="8" cy={Math.min(y(elev), 88)} r="3.5" className="wx-snow-town" />
+    </svg>
+    <div className="wx-snow-info">
+      <small>Limite pluie-neige</small>
+      <b className="wx-snow-big">{m(line)}</b>
+      <div className="wx-snow-row"><span>Au-dessus</span><b>{above >= 1 ? `≈ ${cm(above)}` : 'Quelques flocons'}</b></div>
+      <div className="wx-snow-row"><span><i className="wx-snow-dot" />{city}{d.elevation != null ? ` · ${m(d.elevation)}` : ''}</span><b>{here}</b></div>
+    </div>
+  </section>
 }
