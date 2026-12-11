@@ -676,7 +676,7 @@ button.srow:active, label.srow:active { background: var(--surface2); }
 /* ---------- QR code ---------- */
 .srow-btn.icon { display: grid; place-items: center; padding: 6px; }
 .qr-sheet { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 4px 0 8px; }
-.qr-code { border-radius: 14px; box-shadow: 0 1px 6px rgb(0 0 0 / .12); max-width: 70vw; height: auto; }
+.qr-code { border-radius: 14px; box-shadow: 0 1px 6px rgb(0 0 0 / .12); max-width: min(56vw, 34dvh, 240px); height: auto; }
 .qr-actions { display: flex; flex-direction: column; gap: 8px; width: 100%; }
 .qr-actions .btn { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .qr-scan { position: relative; aspect-ratio: 1; width: 100%; max-width: 360px; margin: 0 auto 10px; border-radius: 16px; overflow: hidden; background: #000; }

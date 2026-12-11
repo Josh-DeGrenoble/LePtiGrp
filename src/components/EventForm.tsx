@@ -1,3 +1,4 @@
+import { useSwipeX } from '../lib/swipeX'
 import { useState } from 'react'
 import { LimitedInput } from './LimitedInput'
 import { DatePicker } from './DatePicker'
@@ -28,6 +29,7 @@ export function EventForm({ value, onChange, autoFocus }: { value: EventFields; 
   const set = (p: Partial<EventFields>) => onChange({ ...value, ...p })
   const days = Array.from({ length: 7 }, (_, i) => new Date(week.getFullYear(), week.getMonth(), week.getDate() + i))
   const shift = (n: number) => setWeek(new Date(week.getFullYear(), week.getMonth(), week.getDate() + 7 * n))
+  const swipe = useSwipeX(() => shift(-1), () => shift(1), { canPrev: +week > +monday(today) })
   const pick = (d: Date) => {
     // plusieurs jours : un jour après le début = la fin ; avant (ou le début lui-même) = nouveau début
     if (multi && value.day && +d > +startOfDay(value.day)) set({ end: same(value.end, d) ? null : d })
@@ -51,7 +53,7 @@ export function EventForm({ value, onChange, autoFocus }: { value: EventFields; 
       </div>
       {full
         ? <DatePicker key={reset} value={[value.day, value.end].filter((d): d is Date => !!d)} onChange={(d) => { if (d[0]) { pick(d[0]); if (!multi || (value.day && +d[0] > +startOfDay(value.day))) setFull(false) } }} max={1} single />
-        : <div className="week-strip">
+        : <div className="week-strip" {...swipe}>
             <button type="button" className="icon-btn" onClick={() => shift(-1)} disabled={+week <= +monday(today)} aria-label="Semaine précédente"><IconBack size={18} /></button>
             {days.map((d, i) => (
               <button type="button" key={i} disabled={d < today}
