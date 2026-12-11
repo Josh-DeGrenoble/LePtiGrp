@@ -96,10 +96,12 @@ export default function CalendarPage() {
   const first = (month.getDay() + 6) % 7
   const count = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()
   const cells = [...Array(first).fill(null), ...Array.from({ length: count }, (_, i) => ymd(new Date(month.getFullYear(), month.getMonth(), i + 1)))]
-  const shift = (n: number) => { setMonth(new Date(month.getFullYear(), month.getMonth() + n, 1)); setPicked(null) }
+  // mois avant celui d'aujourd'hui → « Passés » ; ce mois-ci ou après → « À venir » (on peut encore basculer à la main)
+  const follow = (m: Date) => setPast(m.getFullYear() * 12 + m.getMonth() < now.getFullYear() * 12 + now.getMonth())
+  const shift = (n: number) => { const m = new Date(month.getFullYear(), month.getMonth() + n, 1); setMonth(m); setPicked(null); follow(m) }
   const now = new Date()
   const atToday = month.getFullYear() === now.getFullYear() && month.getMonth() === now.getMonth() && !picked
-  const goToday = () => { setMonth(new Date(now.getFullYear(), now.getMonth(), 1)); setPicked(null) }
+  const goToday = () => { setMonth(new Date(now.getFullYear(), now.getMonth(), 1)); setPicked(null); setPast(false) }
   // événements de chaque jour du mois affiché (récurrences comprises)
   const byDay = new Map<string, Row[]>()
   for (const d of cells) if (d) { const l = events.filter((e) => occursOn(e, d)); if (l.length) byDay.set(d, l) }

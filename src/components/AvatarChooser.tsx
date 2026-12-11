@@ -50,7 +50,7 @@ export function AvatarChooser({ name, value, group, onChange, children }: {
         {recolor
           ? <button className="btn primary" onClick={() => onChange(recolor)}>Appliquer ce fond</button>
           : <button className="btn" onClick={() => input.current?.click()}>Choisir une photo</button>}
-        {value && !recolor && <button className="btn" onClick={() => onChange(null)}>Initiales</button>}
+        {value && !recolor && <button className="btn" onClick={() => onChange(null)}>Défaut</button>}
       </div>
       <input ref={input} type="file" accept="image/*" hidden onChange={(e) => { setFile(e.target.files?.[0] ?? null); e.target.value = '' }} />
     </div>
