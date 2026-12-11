@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { IconApps, IconClose, IconDashboard } from './Icons'
+import { IconClose, IconToolbox, IconDashboard } from './Icons'
 import { ToolIcon } from './ToolIcon'
 import { useBackClose } from '../lib/backClose'
 import { TOOLS, type ToolKind } from '../lib/tools'
@@ -32,7 +32,7 @@ export function ToolFan() {
           style={{ '--x': `${x.toFixed(1)}px`, '--y': `${y.toFixed(1)}px`, '--d': `${(open ? i : items.length - 1 - i) * 28}ms` } as React.CSSProperties}
           onClick={() => go(it.to)}>{it.icon}</button>
       })}
-      <button className="fan-main" onClick={() => setOpen((o) => !o)} aria-label="Outils" aria-expanded={open}>{open ? <IconClose size={22} /> : <IconApps size={24} />}</button>
+      <button className="fan-main" onClick={() => setOpen((o) => !o)} aria-label="Outils" aria-expanded={open}>{open ? <IconClose size={26} /> : <IconToolbox size={28} />}</button>
     </div>
   </>
 }
