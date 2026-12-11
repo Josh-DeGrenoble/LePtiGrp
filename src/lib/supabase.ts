@@ -99,6 +99,9 @@ export type Santa = Shared & { title: string; budget: string | null; exchange_da
 export type SantaPlayer = { santa_id: string; user_id: string; wish: string | null }
 export type EventReply = { event_id: string; user_id: string; going: boolean }
 export type Expense = { id: number; ledger_id: string; label: string; amount: number; paid_by: string; split: string[]; spent_at: string; created_at: string; repeat?: 'week' | 'month' | 'year' | null; repeat_until?: string | null }
-export type Poll = Shared & { question: string; options: string[]; multiple: boolean; closes_at?: string | null; dates?: string[] | null }
+/** Type de réponse (poll_types.sql) : choice = choix à cocher (poll_votes), les autres = une réponse par personne (poll_answers) */
+export type PollKind = 'choice' | 'stars' | 'scale' | 'percent' | 'number' | 'text'
+export type Poll = Shared & { question: string; options: string[]; multiple: boolean; closes_at?: string | null; dates?: string[] | null; kind?: PollKind }
+export type Answer = { poll_id: string; user_id: string; value: number | null; body: string | null; updated_at?: string }
 export type Vote = { poll_id: string; user_id: string; option: number }
 export type Reminder = { id: number; conversation_id: string | null; message: string; remind_at: string; sent_at: string | null }

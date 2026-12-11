@@ -163,7 +163,11 @@ with c(ordre, fichier, type, a, b) as (values
   (33, 'snap.sql',          'fn',     'mark_media_seen', null), (33, 'snap.sql', 'fn', 'unseen_media', null),
 
   (34, 'scheduled.sql',     'table',  'scheduled_messages', null), (34, 'scheduled.sql', 'fn', 'send_scheduled_messages', null),
-  (34, 'scheduled.sql',     'cron',   'send-scheduled', null), (34, 'scheduled.sql', 'noexec', 'public.send_scheduled_messages()', null)
+  (34, 'scheduled.sql',     'cron',   'send-scheduled', null), (34, 'scheduled.sql', 'noexec', 'public.send_scheduled_messages()', null),
+
+  (35, 'poll_types.sql',    'col',    'polls', 'kind'), (35, 'poll_types.sql', 'table', 'poll_answers', null),
+  (35, 'poll_types.sql',    'con',    'polls_options_check', 'kind'), (35, 'poll_types.sql', 'trg', 'on_answer_check', null),
+  (35, 'poll_types.sql',    'trg',    'on_answer_activity', null), (35, 'poll_types.sql', 'pub', 'poll_answers', null)
 ),
 r as (
   select ordre, fichier, type, a, b, case type

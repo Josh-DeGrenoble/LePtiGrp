@@ -131,8 +131,10 @@ create table if not exists public.poll_votes (
 );
 
 -- Jusqu'à 31 réponses (sondage de dates sur un mois)
+-- (poll_types.sql : un sondage par note / texte n'a pas de choix)
+alter table public.polls add column if not exists kind text not null default 'choice';
 alter table public.polls drop constraint if exists polls_options_check;
-alter table public.polls add constraint polls_options_check check (cardinality(options) between 2 and 31);
+alter table public.polls add constraint polls_options_check check (cardinality(options) <= 31 and (kind <> 'choice' or cardinality(options) >= 2));
 
 -- Un sondage créé pour une conv apparaît aussi comme message votable dans le chat
 alter table public.messages add column if not exists poll_id uuid references public.polls on delete cascade;

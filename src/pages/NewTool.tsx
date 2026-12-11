@@ -11,6 +11,7 @@ import { DatePicker, dateLabel } from '../components/DatePicker'
 import { supabase, errMsg } from '../lib/supabase'
 import { useMe } from '../lib/auth'
 import { TOOLS, createTool, type Share, type ToolKind } from '../lib/tools'
+import { POLL_TYPES, type PollType } from '../lib/polls'
 
 /** Création d'un pense-bête, de comptes ou d'un sondage, avec le choix du partage */
 export default function NewTool({ kind }: { kind: ToolKind }) {
@@ -26,19 +27,22 @@ export default function NewTool({ kind }: { kind: ToolKind }) {
   const [exchange, setExchange] = useState<Date | null>(null)
   const [options, setOptions] = useState(['', ''])
   const [multiple, setMultiple] = useState(false)
-  const [byDates, setByDates] = useState(false)
+  const [pollType, setPollType] = useState<PollType>('choice')
+  const byDates = pollType === 'dates'
+  const free = pollType !== 'choice' && pollType !== 'dates'  // étoiles, note, %, nombre, texte : pas de réponses à écrire
   const [dates, setDates] = useState<Date[]>([])
   const [busy, setBusy] = useState(false)
   const filled = byDates ? dates.map(dateLabel) : options.map((o) => o.trim()).filter(Boolean)
   // Père Noël secret : au moins 3 personnes (moi + 2 amis), ou une conv
-  const valid = !!title.trim() && (share.mode !== 'conv' || !!share.conv) && (kind !== 'polls' || filled.length >= 2)
+  const valid = !!title.trim() && (share.mode !== 'conv' || !!share.conv) && (kind !== 'polls' || free || filled.length >= 2)
     && (kind !== 'santa' || share.mode === 'conv' || share.ids.length >= 2)
 
   const create = async () => {
     setBusy(true)
     try {
       const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-      const fields = kind === 'polls' ? { question: title.trim(), options: filled, multiple, ...(byDates && { dates: dates.map(ymd) }) }
+      const fields = kind === 'polls' ? free ? { question: title.trim(), options: [], multiple: false, kind: pollType }
+        : { question: title.trim(), options: filled, multiple, ...(byDates && { dates: dates.map(ymd) }) }
         : kind === 'santa' ? { title: title.trim(), budget: budget.trim() || null, exchange_day: exchange && ymd(exchange) }
         : { name: title.trim() }
       const item = await createTool(kind, fields, share, me)
@@ -67,13 +71,17 @@ export default function NewTool({ kind }: { kind: ToolKind }) {
         <LimitedInput placeholder={t.placeholder} value={title} max={kind === 'polls' ? 200 : kind === 'santa' ? 60 : 40} onChange={(e) => setTitle(e.target.value)} autoFocus />
       </div>
       {kind === 'polls' && <>
-        <div className="section-title">Réponses</div>
-        <div className="segmented share-modes">
-          <button className={!byDates ? 'on' : ''} onClick={() => setByDates(false)}>Réponses libres</button>
-          {/* pour trouver une date, on peut en général cocher plusieurs jours */}
-          <button className={byDates ? 'on' : ''} onClick={() => { setByDates(true); setMultiple(true) }}>Dates</button>
+        <div className="section-title">Type de réponse</div>
+        <div className="poll-types">
+          {POLL_TYPES.map((pt) => (
+            // pour trouver une date, on peut en général cocher plusieurs jours
+            <button key={pt.key} className={pollType === pt.key ? 'on' : ''} onClick={() => { setPollType(pt.key); if (pt.key === 'dates') setMultiple(true) }}>
+              <span>{pt.emoji}</span>{pt.label}
+            </button>
+          ))}
         </div>
-        {byDates ? <DatePicker value={dates} onChange={setDates} max={31} /> : <div className="poll-options-edit">
+        <p className="muted small poll-type-hint">{POLL_TYPES.find((pt) => pt.key === pollType)?.hint}</p>
+        {free ? null : byDates ? <DatePicker value={dates} onChange={setDates} max={31} /> : <div className="poll-options-edit">
           {options.map((o, i) => (
             <div key={i} className="inline-form">
               <LimitedInput placeholder={`Réponse ${i + 1}`} value={o} max={80} onChange={(e) => setOption(i, e.target.value)} />
@@ -81,7 +89,7 @@ export default function NewTool({ kind }: { kind: ToolKind }) {
             </div>
           ))}
         </div>}
-        <Toggle label="Plusieurs réponses possibles" checked={multiple} onChange={setMultiple} />
+        {!free && <Toggle label="Plusieurs réponses possibles" checked={multiple} onChange={setMultiple} />}
       </>}
       {kind === 'santa' && <>
         <div className="card form">

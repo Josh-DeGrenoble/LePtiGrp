@@ -66,7 +66,8 @@ export default function PollPage() {
   const refresh = () => { load(); setVersion((v) => v + 1) }
 
   const closed = !!poll?.closes_at && Date.parse(poll.closes_at) <= Date.now()
-  const isDates = !!poll && (!!poll.dates || poll.options.every((_, i) => optionDate(poll, i)))
+  const choice = !poll?.kind || poll.kind === 'choice'
+  const isDates = !!poll && choice && (!!poll.dates || poll.options.every((_, i) => optionDate(poll, i)))
   const count = (i: number) => votes.filter((v) => v.option === i).length
 
   const startEdit = () => {
@@ -75,6 +76,13 @@ export default function PollPage() {
     setEditing(true)
   }
   const save = async () => {
+    // étoiles, note, %, nombre, texte : seule la question change
+    if (!choice) {
+      if (!form.q.trim()) return
+      const { error } = await supabase.from('polls').update({ question: form.q.trim() }).eq('id', id)
+      if (error) return notify(errMsg(error))
+      setEditing(false); return refresh()
+    }
     const opts = form.opts.filter((o) => o.text.trim()).map((o) => ({ from: o.from, text: o.text.trim() }))
     if (opts.length < 2) return notify('Il faut au moins 2 réponses.')
     const { error } = await supabase.rpc('edit_poll', { p: id, q: form.q, opts, multi: form.multi, closes: poll?.closes_at ?? null })
@@ -128,7 +136,7 @@ export default function PollPage() {
 
       <Sheet open={editing} onClose={() => setEditing(false)} title="Modifier le sondage" form>
         <LimitedInput max={200} value={form.q} onChange={(e) => setForm({ ...form, q: e.target.value })} aria-label="Question" />
-        <div className="poll-options-edit">
+        {choice && <><div className="poll-options-edit">
           {form.opts.map((o, i) => (
             <div key={i} className="inline-form">
               <LimitedInput max={80} value={o.text} disabled={o.voted} placeholder={`Réponse ${i + 1}`}
@@ -140,7 +148,7 @@ export default function PollPage() {
           {form.opts.length < 31 && !poll?.dates && <button className="link-btn add-option" onClick={() => setForm({ ...form, opts: [...form.opts, { from: null, text: '', voted: false }] })}><IconPlus size={16} /> Ajouter une réponse</button>}
         </div>
         <p className="muted small">🔒 Les réponses qui ont déjà des votes ne peuvent pas changer.</p>
-        <Toggle label="Plusieurs réponses possibles" checked={form.multi} onChange={(multi) => setForm({ ...form, multi })} />
+        <Toggle label="Plusieurs réponses possibles" checked={form.multi} onChange={(multi) => setForm({ ...form, multi })} /></>}
         <button className="btn primary wide" disabled={!form.q.trim()} onClick={save}>Enregistrer</button>
       </Sheet>
 

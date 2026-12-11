@@ -117,8 +117,12 @@ export const TOOLS: Record<ToolKind, {
   },
   polls: {
     table: 'polls', label: 'Sondage', newTitle: 'Nouveau sondage', placeholder: 'Ta question', field: 'question',
-    select: '*, poll_votes(*)',
+    select: '*, poll_votes(*), poll_answers(*)',
     summary: (r) => {
+      if (r.kind && r.kind !== 'choice') {
+        const n = ((r.poll_answers ?? []) as unknown[]).length
+        return n ? `${n} réponse${n > 1 ? 's' : ''}` : 'Aucune réponse'
+      }
       const n = new Set((r.poll_votes as { user_id: string }[]).map((v) => v.user_id)).size
       return n ? `${n} votant${n > 1 ? 's' : ''}` : 'Aucun vote'
     },
@@ -171,7 +175,7 @@ function keepOffline(k: ToolKind, rows: Row[]) {
         writeCache(`santa:${id}`, e)
         writeCache(`santa-players:${id}`, [...((santa_players ?? []) as { at?: string }[])].sort((a, b) => (a.at ?? '').localeCompare(b.at ?? '')).map(({ at: _a, ...p }) => p))
       }
-      if (k === 'polls') { const { poll_votes, ...p } = r; writeCache(`poll:${id}`, p); writeCache(`votes:${id}`, poll_votes ?? []) }
+      if (k === 'polls') { const { poll_votes, poll_answers, ...p } = r; writeCache(`poll:${id}`, p); writeCache(`votes:${id}`, poll_votes ?? []); writeCache(`answers:${id}`, poll_answers ?? []) }
     }
   } catch { /* stockage plein : tant pis pour le hors ligne */ }
 }
