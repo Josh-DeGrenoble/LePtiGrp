@@ -369,6 +369,11 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--primary); 
 .ledger-total b { font-size: 22px; }
 .ledger-person { display: flex; align-items: center; gap: 10px; }
 .ledger-person span { flex: 1; }
+.ledger-member { gap: 10px; }
+.ledger-member-name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ledger-member.out .ledger-member-name b { text-decoration: line-through; color: var(--muted); }
+.ledger-member .link-btn.danger { color: var(--danger); }
+.ledger-member-lock { flex: none; }
 .pos { color: #10b981; }
 .neg { color: var(--danger); }
 .transfer { padding: 12px 4px; }

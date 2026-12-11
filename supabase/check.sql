@@ -176,7 +176,10 @@ with c(ordre, fichier, type, a, b) as (values
   (36, 'iban.sql',          'fn',     'ledger_has', null), (36, 'iban.sql', 'pub', 'ledger_ibans', null),
   (36, 'iban.sql',          'svc',    'ledger_ibans', null),
 
-  (37, 'deleted-preview.sql', 'src', 'my_conversations', 'lm.media_kind'), (37, 'deleted-preview.sql', 'src', 'delete_message', '''deleted''')
+  (37, 'deleted-preview.sql', 'src', 'my_conversations', 'lm.media_kind'), (37, 'deleted-preview.sql', 'src', 'delete_message', '''deleted'''),
+
+  (38, 'ledger_members.sql', 'fn', 'edit_ledger_participants', null), (38, 'ledger_members.sql', 'fn', 'ledger_balance', null),
+  (38, 'ledger_members.sql', 'fn', 'expense_times', null)
 ),
 r as (
   select ordre, fichier, type, a, b, case type
