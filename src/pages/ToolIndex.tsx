@@ -31,7 +31,6 @@ export default function ToolIndex({ kind }: { kind: ToolKind }) {
 
   const convOf = new Map(convs.map((c) => [c.id, c]))
   // Blocs dans l'ordre : Perso, un bloc par groupe, Avec des amis, Amis (convs à deux, un sous-titre par ami).
-  // Couleurs = celles des tags, dans l'ordre des blocs.
   const nameOf = (id: string) => convOf.get(id)?.name ?? 'Discussion'
   const isDm = (i: ToolItem) => !!i.conversation_id && convOf.get(i.conversation_id)?.is_group === false
   const byName = (x: [string, ToolItem[]], y: [string, ToolItem[]]) => x[0].localeCompare(y[0], 'fr')
@@ -44,12 +43,14 @@ export default function ToolIndex({ kind }: { kind: ToolKind }) {
   const friends = items.filter((i) => !i.conversation_id && (i.participants?.length ?? 0) > 1)
   const groups = groupBy(items.filter((i) => i.conversation_id && !isDm(i)))
   const dms = groupBy(items.filter(isDm))
+  // couleurs des tags : les 3 premières fixes (Perso, Avec des amis, Amis), les suivantes tournent sur les groupes
+  const [cPerso, cFriends, cDm, ...cGroups] = TAG_COLORS
   const families = [
-    { key: 'perso', label: 'Perso', count: perso.length, subs: [['', perso]] as [string, ToolItem[]][] },
-    ...groups.map(([name, l], n) => ({ key: `g${n}`, label: name, count: l.length, subs: [['', l]] as [string, ToolItem[]][] })),
-    { key: 'friends', label: 'Avec des amis', count: friends.length, subs: [['', friends]] as [string, ToolItem[]][] },
-    { key: 'dm', label: 'Amis', count: dms.reduce((t, [, l]) => t + l.length, 0), subs: dms },
-  ].filter((f) => f.count > 0).map((f, n) => ({ ...f, color: TAG_COLORS[n % TAG_COLORS.length] }))
+    { key: 'perso', label: 'Perso', color: cPerso, count: perso.length, subs: [['', perso]] as [string, ToolItem[]][] },
+    ...groups.map(([name, l], n) => ({ key: `g${n}`, label: name, color: cGroups[n % cGroups.length], count: l.length, subs: [['', l]] as [string, ToolItem[]][] })),
+    { key: 'friends', label: 'Avec des amis', color: cFriends, count: friends.length, subs: [['', friends]] as [string, ToolItem[]][] },
+    { key: 'dm', label: 'Amis', color: cDm, count: dms.reduce((t, [, l]) => t + l.length, 0), subs: dms },
+  ].filter((f) => f.count > 0)
 
   return (
     <Screen header={<><BackButton to={backTo} /><h1>{TOOLS[kind].label}</h1><HeaderMenu /></>}>
