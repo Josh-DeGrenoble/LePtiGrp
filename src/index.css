@@ -1536,3 +1536,40 @@ button.section-title { display: flex; }
 .mm-reacts > span { display: flex; align-items: center; gap: 8px; font-size: 15px; }
 .mm-rname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mm-remo { font-size: 20px; }
+
+/* Mon profil (ProfileEditor) : image en grand, 3 actions, puis Nom et IBAN en cartes */
+.pe-hero { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 4px 0 6px; }
+.pe-avatar .avatar { box-shadow: 0 6px 22px rgb(0 0 0 / .14); }
+.pe-name { font-family: var(--font-title); font-weight: 700; font-size: 20px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pe-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: 100%; margin-top: 4px; }
+.pe-action { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px; border-radius: 14px; background: var(--surface); color: var(--primary); font-size: 13px; font-weight: 600; transition: transform .1s; }
+.pe-action span { color: var(--text); }
+.pe-action:active:not(:disabled) { transform: scale(.96); background: color-mix(in srgb, var(--primary) 12%, var(--surface)); }
+.pe-action:disabled { opacity: .4; }
+.pe-card { display: flex; flex-direction: column; gap: 8px; padding: 12px; background: var(--surface); border-radius: 16px; }
+.pe-card input { background: var(--bg); }
+.pe-opt { font-weight: 500; opacity: .8; margin-left: 4px; }
+.pe-opt::before { content: '· '; }
+.pe-iban { position: relative; }
+.pe-iban .iban-input { padding-right: 36px; font-size: 13px; letter-spacing: 0; }
+.pe-iban.ok .iban-input { border-color: color-mix(in srgb, #16a34a 55%, var(--border)); }
+.pe-iban.bad .iban-input { border-color: var(--danger); }
+.pe-iban .iban-input:focus { border-color: var(--primary); }
+.pe-iban-ok { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #16a34a; color: #fff; }
+.pe-err { font-size: 13px; margin: -2px 4px 0; }
+.pe-wait { margin: 4px; }
+.pe-note { display: flex; gap: 6px; align-items: flex-start; margin: 2px 4px 0; font-size: 12px; color: var(--muted); }
+.pe-note svg { flex: none; margin-top: 1px; }
+.sheet.from-top .profile-save { bottom: -6px; margin: 16px -16px 0; padding: 10px 16px 8px; }
+
+/* Choisir un logo (LogoPicker) */
+.logo-preview { display: grid; place-items: center; padding: 4px 0 8px; }
+.logo-preview .avatar { box-shadow: 0 6px 22px rgb(0 0 0 / .14); transition: background .15s; }
+.logo-bg-row { display: flex; gap: 10px; overflow-x: auto; padding: 6px 6px 8px; scrollbar-width: none; }
+.logo-bg-row::-webkit-scrollbar { display: none; }
+.logo-bg-row .accent-dot { flex: none; width: 34px; height: 34px; }
+.logo-bg-row .accent-dot:nth-child(-n+14) { color: #0009; }
+.logo-pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)); gap: 6px; margin-top: 4px; }
+.logo-pick { aspect-ratio: 1; display: grid; place-items: center; font-size: 26px; border-radius: 50%; transition: transform .1s, background .15s; }
+.logo-pick:active { transform: scale(.9); }
+.logo-pick.on { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--primary); }
