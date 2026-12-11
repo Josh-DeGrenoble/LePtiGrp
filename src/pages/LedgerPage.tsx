@@ -17,7 +17,7 @@ import { useMe } from '../lib/auth'
 import { OfflineBanner, OfflineLocked, offlineRefused } from '../components/OfflineLocked'
 import { isShared } from '../lib/tools'
 import { cachedTools, euro, useGhosts, usePeople, forgetTool } from '../lib/tools'
-import { IbanSection, useLedgerIbans } from '../components/LedgerIbans'
+import { IbanDetails, MyIbanSwitch, useLedgerIbans } from '../components/LedgerIbans'
 import { copyIban } from '../lib/iban'
 
 /** Dates où une dépense a eu lieu jusqu'à maintenant (une seule, ou chaque semaine / mois / an jusqu'à son arrêt) */
@@ -111,6 +111,8 @@ export default function LedgerPage() {
   const ibans = useLedgerIbans(id, people.map((p) => p.id).filter((p) => p !== me), withOthers)
   const [copiedFor, setCopiedFor] = useState<string | null>(null)
   const ibanOf = (uid: string) => ibans.list.find((i) => i.owner === uid && i.verified)
+  // IBAN déplié sous la ligne d'une personne (bouton « IBAN »)
+  const [ibanOpen, setIbanOpen] = useState<string | null>(null)
 
   const load = async () => {
     await flushWrites()
@@ -161,46 +163,79 @@ export default function LedgerPage() {
     .filter(({ e, n }) => n > 0 && (!filter.payer || e.paid_by === filter.payer) && (!filter.concerned || e.split.includes(filter.concerned)))
   const shownTotal = shown.reduce((s, { e, n }) => s + Number(e.amount) * n, 0)
   // moi en premier dans les choix du filtre
+  const canEditPeople = !ro && !!ledger && !ledger.conversation_id && ledger.participants.length > 1
   const choices = [...everyone].sort((a, b) => Number(b.id === me) - Number(a.id === me))
 
   return (
     <Screen header={<><BackButton to={backTo} /><h1>{ledger?.name ?? '…'}</h1><HeaderMenu convId={ledger?.conversation_id ?? undefined} /></>}
       footer={<div className="footer-bar"><button className={`btn primary wide${ro ? ' ro-dim' : ''}`} onClick={() => ro ? offlineRefused() : setEditing('new')} disabled={!people.length}>Ajouter une dépense</button></div>}>
       {ro && <OfflineBanner />}
-      <div className="card ledger-summary">
-        <div className="ledger-total"><small>Total</small><b>{euro(total)}</b></div>
-        {everyone.map((p) => {
-          const v = (bal.get(p.id) ?? 0) / 100
-          return (
-            <div key={p.id} className="ledger-person">
-              <Avatar name={p.display_name} url={p.avatar_url} size={28} /><span>{nameOf(p.id)}</span>
-              <b className={v > 0 ? 'pos' : v < 0 ? 'neg' : ''}>{v > 0 ? '+' : ''}{euro(v)}</b>
-            </div>
-          )
-        })}
+      <div className="card ledger-hero">
+        <small>Total des dépenses</small>
+        <b>{euro(total)}</b>
+        <span className="muted small">{expenses.length} dépense{expenses.length > 1 ? 's' : ''} · {everyone.length} personne{everyone.length > 1 ? 's' : ''}</span>
+        {withOthers && expenses.length > 0 && (() => {
+          const v = bal.get(me) ?? 0
+          return <span className={`ledger-me${v > 0 ? ' pos' : v < 0 ? ' neg' : ''}`}>
+            {v > 0 ? `On te doit ${euro(v / 100)}` : v < 0 ? `Tu dois ${euro(-v / 100)}` : 'Tu es quitte 🎉'}
+          </span>
+        })()}
       </div>
 
-      <div className="section-title">Qui doit combien à qui</div>
-      {transfers.length === 0
-        ? <p className="muted small share-hint">{expenses.length ? 'Tout le monde est quitte 🎉' : 'Ajoute une première dépense.'}</p>
-        : <div className="list-card">{transfers.map((t, i) => (
-          <div key={i} className={`settings-row transfer${t.from === me || t.to === me ? ' mine' : ''}`}>
-            <span><b>{nameOf(t.from)}</b> doit <b>{euro(t.cents / 100)}</b> à <b>{nameOf(t.to)}</b></span>
-            {t.from === me && ibanOf(t.to) && <button className="link-btn transfer-iban" onClick={async () => {
-              await copyIban(ibanOf(t.to)!.iban); setCopiedFor(t.to); setTimeout(() => setCopiedFor(null), 2000)
-            }}>{copiedFor === t.to ? 'IBAN copié ✓' : 'Copier son IBAN'}</button>}
-          </div>
-        ))}</div>}
-
-      {expenses.length > 0 && <>
-        <div className="section-title expenses-head">
-          <span>Dépenses{!filtered && ` · ${shown.length} · ${euro(shownTotal)}`}</span>
-          <button className={`link-btn${filtered ? '' : ' on'}`} onClick={() => setFiltering(true)}>{filtered ? 'Filtrer' : 'Filtre actif'}</button>
+      <section className="ledger-block fade-bar">
+        <h2 className="ledger-block-title">Soldes</h2>
+        <div className="ledger-rows">
+          {[...everyone].sort((a, b) => Number(b.id === me) - Number(a.id === me)).map((p) => {
+            const v = (bal.get(p.id) ?? 0) / 100
+            const iban = ibans.list.find((i) => i.owner === p.id)
+            const open = ibanOpen === p.id && !!iban
+            return (
+              <div key={p.id} className={`ledger-row${open ? ' open' : ''}`}>
+                <div className="ledger-person">
+                  <Avatar name={p.display_name} url={p.avatar_url} size={32} />
+                  <span>{nameOf(p.id)}</span>
+                  {iban && <button className={`iban-chip${open ? ' on' : ''}`} onClick={() => setIbanOpen(open ? null : p.id)} aria-expanded={open}>IBAN</button>}
+                  <b className={`ledger-amount${v > 0 ? ' pos' : v < 0 ? ' neg' : ''}`}>{v > 0 ? '+' : ''}{euro(v)}</b>
+                </div>
+                {open && <IbanDetails iban={iban} />}
+              </div>
+            )
+          })}
         </div>
-        {!filtered && shown.length === 0 && <p className="muted small share-hint">Aucune dépense pour ce filtre.</p>}
-        <div className="list-card">
+        {(withOthers || canEditPeople) && <div className="ledger-block-foot">
+          {withOthers && <MyIbanSwitch ledgerId={id} people={people} me={me} ibans={ibans} ro={ro} />}
+          {canEditPeople && <button className="ledger-action" onClick={() => online ? setEditingPeople(true) : notify('Pas de réseau : il faut être connecté pour modifier les participants.')}>
+            <IconUsers size={18} /><span>Modifier les participants</span>
+          </button>}
+        </div>}
+        {withOthers && <p className="muted small ledger-note">🔒 IBAN chiffrés de bout en bout : seuls les participants les voient.</p>}
+      </section>
+
+      <section className="ledger-block fade-bar" style={{ '--bar': '#10b981' } as React.CSSProperties}>
+        <h2 className="ledger-block-title">Qui doit combien à qui</h2>
+        {transfers.length === 0
+          ? <p className="muted small ledger-note">{expenses.length ? 'Tout le monde est quitte 🎉' : 'Ajoute une première dépense.'}</p>
+          : <div className="ledger-rows">{transfers.map((t, i) => (
+            <div key={i} className={`transfer${t.from === me || t.to === me ? ' mine' : ''}`}>
+              <span><b>{nameOf(t.from)}</b> → <b>{nameOf(t.to)}</b></span>
+              <b className="transfer-amount">{euro(t.cents / 100)}</b>
+              {t.from === me && ibanOf(t.to) && <button className="iban-chip" onClick={async () => {
+                await copyIban(ibanOf(t.to)!.iban); setCopiedFor(t.to); setTimeout(() => setCopiedFor(null), 2000)
+              }}>{copiedFor === t.to ? 'Copié ✓' : 'Copier IBAN'}</button>}
+            </div>
+          ))}</div>}
+      </section>
+
+      <section className="ledger-block fade-bar" style={{ '--bar': '#8b5cf6' } as React.CSSProperties}>
+        <h2 className="ledger-block-title expenses-head">
+          <span>Dépenses{expenses.length > 0 && <small>{filtered ? expenses.length : `${shown.length} · ${euro(shownTotal)}`}</small>}</span>
+          {expenses.length > 0 && <button className={`link-btn${filtered ? '' : ' on'}`} onClick={() => setFiltering(true)}>{filtered ? 'Filtrer' : 'Filtre actif'}</button>}
+        </h2>
+        {expenses.length === 0 && <p className="muted small ledger-note">Aucune dépense pour l'instant.</p>}
+        {!filtered && shown.length === 0 && <p className="muted small ledger-note">Aucune dépense pour ce filtre.</p>}
+        <div className="ledger-rows">
           {shown.map(({ e }) => (
-            <div key={e.id} className="settings-row expense">
+            <div key={e.id} className="expense">
               <div className="expense-main" onClick={() => !ro && setEditing(e)}>
                 <div className="expense-label">{e.label}</div>
                 <small>{nameOf(e.paid_by)} a payé · {e.split.length === people.length && people.every((p) => e.split.includes(p.id)) ? 'pour tous' : `pour ${e.split.map(nameOf).join(', ')}`} · {when(e.spent_at ?? e.created_at)}
@@ -211,14 +246,8 @@ export default function LedgerPage() {
             </div>
           ))}
         </div>
-      </>}
-      {withOthers && <IbanSection ledgerId={id} people={people} me={me} ibans={ibans} ro={ro} />}
-      {!ro && ledger && !ledger.conversation_id && ledger.participants.length > 1 && (
-        <button className="settings-row share-tool" onClick={() => online ? setEditingPeople(true) : notify('Pas de réseau : il faut être connecté pour modifier les participants.')}>
-          <IconUsers size={20} />
-          <span><b>Modifier les participants</b><small className="muted">{ledger.participants.length} personnes · ajouter ou retirer</small></span>
-        </button>
-      )}
+      </section>
+
       {!ro && <ShareTool kind="accounts" item={ledger} me={me} onShared={(patch) => setLedger((l) => l && { ...l, ...patch })} />}
       {ledger && !ro && <button className="settings-row danger note-delete" onClick={destroy}><IconTrash /><span>Supprimer les comptes</span></button>}
 
