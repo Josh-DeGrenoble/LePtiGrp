@@ -2,6 +2,7 @@
 import { supabase } from './supabase'
 import { ready, sealFile, openFile, type PhotoRef, type FileRef } from './crypto/core'
 import { detectType, cleanName, downloadName } from './eventFiles'
+import { zip, type ZipEntry } from './zip'
 
 export type { PhotoRef, FileRef }
 const BUCKET = 'media'
@@ -208,6 +209,19 @@ export async function downloadPhoto(ref: PhotoRef, at?: string) {
   const bytes = await photoBytes(ref)
   if (!bytes) throw new Error(ref.v ? 'Vidéo indisponible.' : 'Photo indisponible.')
   saveFile(new Blob([bytes as BlobPart], { type: ref.v ? safeVideoType(ref.v.m) : 'image/jpeg' }), photoName(ref, at))
+}
+
+/** Plusieurs photos / vidéos d'un coup : déchiffrées ici puis rangées dans un seul .zip (une seule demande de téléchargement) */
+export async function downloadPhotosZip(shots: { p: PhotoRef; at: string }[]) {
+  const files: ZipEntry[] = []
+  for (let i = 0; i < shots.length; i += 4) {
+    const batch = await Promise.all(shots.slice(i, i + 4).map((s) => photoBytes(s.p).catch(() => null)))
+    batch.forEach((b, j) => { const s = shots[i + j]; if (b) files.push({ name: photoName(s.p, s.at), data: b, date: new Date(s.at) }) })
+  }
+  if (!files.length) throw new Error('Aucune photo n\'a pu être déchiffrée.')
+  const d = new Date(shots[shots.length - 1].at)
+  saveFile(zip(files), `LePtiGrp-photos-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.zip`)
+  return shots.length - files.length  // nombre d'échecs
 }
 
 // ---------- Vidéos ----------
