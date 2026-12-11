@@ -541,6 +541,9 @@ export default function Chat() {
           pin={m && c.can('pin') ? { pinned: isPinned(m), until: m.pinned_until, onPin: pin, onUnpin: () => act(() => supabase.rpc('unpin_message', { msg: m.id })) } : undefined}
           onDelete={m && (mineSel || c.can('delete_others')) ? async () => { if (await ask('Supprimer ce message ?')) act(() => supabase.rpc('delete_message', { msg: m.id })) } : undefined}
           readers={mineSel || c.conv?.is_group ? readers : null}
+          reacts={m ? reactsOf(m.id).map((r) => { const p = c.members.find((x) => x.user_id === r.user_id)?.profiles
+            return { id: r.user_id, name: r.user_id === me ? 'Toi' : whoName(r.user_id), avatar_url: p?.avatar_url, emoji: r.emoji } })
+            .sort((a, b) => (a.id === me ? -1 : b.id === me ? 1 : a.name.localeCompare(b.name))) : []}
           download={(() => {
             if (!m || !pl) return undefined
             const close = () => setSelected(null)
