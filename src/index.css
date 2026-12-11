@@ -966,7 +966,7 @@ h1, .chat-title-text > span, .conv-name, .me-name, .sheet-title, .sgroup-title, 
 .cal-dots i.no, .cal-day.on .cal-dots i.no { background: var(--danger); }
 .event-row.refused .note-name, .event-row.refused .event-date b, .event-row.refused .event-date small { color: var(--danger); }
 .event-row.refused .event-scope { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
-.event-row.refused { box-shadow: inset 3px 0 0 var(--danger); }
+.event-row.refused { --bar: var(--danger); }
 .notif-chips { display: flex; align-items: center; gap: 8px; padding: 10px 14px; }
 .notif-chips > span { flex: 1; }
 
@@ -1456,8 +1456,7 @@ input, textarea, select { transition: border-color .2s; }
 
 /* Pages d'outils : un bloc par famille (perso, chaque groupe, amis…), couleur des tags dans l'ordre ;
    fine bande à gauche, bien colorée en haut et qui s'efface vers le bas */
-.tool-fam { --fam: var(--muted); position: relative; margin-top: 14px; padding: 12px 6px 2px 10px; background: var(--surface); border-radius: 16px; overflow: hidden; }
-.tool-fam::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: linear-gradient(var(--fam), color-mix(in srgb, var(--fam) 0%, transparent)); }
+.tool-fam { --fam: var(--muted); --bar: var(--fam); margin-top: 14px; padding: 12px 6px 2px 10px; background-color: var(--surface); border-radius: 16px; }
 .tool-fam-title { display: flex; align-items: center; gap: 8px; margin: 0 6px 4px; font-size: 18px; color: var(--fam); font-family: var(--font-title); }
 .tool-fam-title small { font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 10px; background: color-mix(in srgb, var(--fam) 15%, transparent); }
 .tool-fam .list-card { padding: 0 6px; }
@@ -1499,3 +1498,6 @@ button.section-title { display: flex; }
 .poll-text.on { border-color: currentColor; }
 .card .poll-text.on { border-color: var(--primary); }
 .poll-none { margin: 2px 0; }
+
+/* Bande de couleur à gauche, fine et qui s'efface vers le bas (même style partout : outils, tags, refus du calendrier) */
+.fade-bar, .tool-fam, .event-row.refused, .tag-settings { background-image: linear-gradient(var(--bar, var(--primary)), color-mix(in srgb, var(--bar, var(--primary)) 0%, transparent)); background-size: 3px 100%; background-repeat: no-repeat; }

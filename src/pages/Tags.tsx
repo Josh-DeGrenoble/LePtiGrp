@@ -114,7 +114,7 @@ export default function Tags() {
       </div>
 
       {!tag ? <p className="empty">Crée ton premier tag avec le bouton +. Les tags ne sont visibles que par toi.</p> : <>
-        <div className={`tag-settings slide-${dir}`} key={`s-${tag.id}`} style={{ boxShadow: `inset 4px 0 0 ${tag.color}` }}>
+        <div className={`tag-settings slide-${dir}`} key={`s-${tag.id}`} style={{ '--bar': tag.color } as React.CSSProperties}>
           {renaming ? (
             <LimitedInput className="title-input" defaultValue={tag.name} max={30} autoFocus onFocus={(e) => e.target.select()}
               onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setRenaming(false) }}
