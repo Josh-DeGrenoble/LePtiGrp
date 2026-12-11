@@ -42,6 +42,7 @@ const pages = {
   Privacy: () => import('./pages/Privacy'),
   JoinCircle: () => import('./pages/JoinCircle'),
   WeatherPage: () => import('./pages/WeatherPage'),
+  Dashboard: () => import('./pages/Dashboard'),
 }
 const Friends = lazy(pages.Friends)
 const AddFriend = lazy(pages.AddFriend)
@@ -63,6 +64,7 @@ const Confirmed = lazy(pages.Confirmed)
 const Privacy = lazy(pages.Privacy)
 const JoinCircle = lazy(pages.JoinCircle)
 const WeatherPage = lazy(pages.WeatherPage)
+const Dashboard = lazy(pages.Dashboard)
 export function preloadPages() {
   const run = () => Object.values(pages).forEach((load) => load().catch(() => {}))
   if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 3000 }); else setTimeout(run, 1500)
@@ -129,6 +131,7 @@ function Routed() {
       <Route path="/polls/new" element={<NewTool key="polls" kind="polls" />} />
       <Route path="/polls/:id" element={<PollPage />} />
       <Route path="/admin" element={<AdminPage />} />
+      <Route path="/tableau" element={<Dashboard />} />
       <Route path="/calendar" element={<CalendarPage />} />
       <Route path="/meteo/:day" element={<WeatherPage />} />
       <Route path="/calendar/new" element={<CalendarPage />} />
