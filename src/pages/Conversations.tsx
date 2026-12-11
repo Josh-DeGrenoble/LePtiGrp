@@ -8,11 +8,11 @@ import { useMe } from '../lib/auth'
 import { norm, shortDate } from '../lib/format'
 import { Screen } from '../components/Layout'
 import { Avatar } from '../components/Avatar'
-import { IconGear, IconPlus, IconUser, IconStar, IconSearch, IconChat, IconUserPlus, IconImage, IconPlay } from '../components/Icons'
+import { IconGear, IconPlus, IconUser, IconStar, IconSearch, IconChat, IconUserPlus, IconImage, IconPlay, IconClock } from '../components/Icons'
 import { useUnseen, markSnapsSeen } from '../lib/snaps'
 import { SnapViewer, type Snap } from '../components/SnapViewer'
 import { EmptyState } from '../components/EmptyState'
-import { readCache } from '../lib/network'
+import { readCache, useAllPending, useOnline, type Pending } from '../lib/network'
 import { Sheet, SheetButton } from '../components/Sheet'
 import { NotifToggles, ActivityToggles } from '../components/NotifToggles'
 import { useOnResume } from '../lib/network'
@@ -80,6 +80,17 @@ export default function Conversations() {
     const p = plainOf(r)
     return !p ? '🔒' : p.status === 'locked' ? '🔒 Message chiffré' : p.status === 'invalid' ? '⚠️ Message illisible' : (p.text || (p.photo ? (p.photo.v ? '🎬 Vidéo' : '📷 Photo') : p.file ? `📎 ${p.file.n}` : ''))
   }
+  // Messages pas encore partis (hors ligne, ou envoi qui traîne plus de 2 s) : signalés sur la ligne de la conv
+  const outbox = useAllPending()
+  const online = useOnline()
+  const [, tick] = useState(0)
+  const fresh = outbox.filter((p) => !p.failed && Date.now() - Date.parse(p.created_at) < 2000)
+  useEffect(() => {
+    if (!fresh.length) return
+    const t = setTimeout(() => tick((n) => n + 1), 2100)
+    return () => clearTimeout(t)
+  }, [fresh.length])
+  const pendingOf = (c: ConvSummary) => outbox.filter((p) => p.conversation_id === c.id && (p.failed || !online || !fresh.includes(p)))
   const [q, setQ] = useState('')
   const shown = convs.filter((c) => !q.trim() || norm(c.name ?? '').includes(norm(q.trim())))
   const favs = shown.filter((c) => c.is_favorite)
@@ -87,7 +98,7 @@ export default function Conversations() {
   const row = (c: ConvSummary) => {
     const s = snapsOf(c)
     return <ConvRow key={c.id} c={c} last={lastText(c)} me={me} onMenu={() => setSelected(c)} crowd={isCrowd(sizes, c)}
-      snaps={s.length} snapVideo={s.length > 0 && s.every((x) => x.photo.v)} onSnaps={() => setSnaps(s)} />
+      pending={pendingOf(c)} snaps={s.length} snapVideo={s.length > 0 && s.every((x) => x.photo.v)} onSnaps={() => setSnaps(s)} />
   }
 
   const updateMember = async (patch: Partial<ConvSummary> & { hidden_at?: string }) => {
@@ -159,8 +170,9 @@ export default function Conversations() {
   )
 }
 
-function ConvRow({ c, last, me, onMenu, crowd, snaps, snapVideo, onSnaps }: {
+function ConvRow({ c, last, me, onMenu, crowd, snaps, snapVideo, onSnaps, pending }: {
   c: ConvSummary; last: string | null; me: string; onMenu: () => void; crowd: boolean; snaps: number; snapVideo: boolean; onSnaps: () => void
+  pending: Pending[]
 }) {
   const nav = useNavigate()
   const press = useLongPress(onMenu, () => nav(`/c/${c.id}`))
@@ -169,6 +181,8 @@ function ConvRow({ c, last, me, onMenu, crowd, snaps, snapVideo, onSnaps }: {
   // « Toi : » pour mes messages ; le prénom de l'auteur seulement dans les groupes
   const who = c.last_kind === 'member' ? null : c.last_author_id === me ? 'Toi' : c.is_group ? c.last_author?.split(' ')[0] : null
   const draft = readCache<string>(`draft:${c.id}`, '')
+  // le plus important d'abord : un échec, sinon le dernier message en attente
+  const out = pending.find((p) => p.failed) ?? pending[pending.length - 1]
   return (
     <div className={`conv-row${unread ? ' unread' : ''}`} {...press} role="button" tabIndex={0}>
       <button className="avatar-btn" aria-label="Paramètres" onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}
@@ -178,10 +192,12 @@ function ConvRow({ c, last, me, onMenu, crowd, snaps, snapVideo, onSnaps }: {
       <div className="conv-main">
         <div className="conv-top">
           <span className="conv-name">{name}</span>
-          <span className="conv-date">{shortDate(c.last_message_at)}</span>
+          {out ? <span className={`conv-date conv-out${out.failed ? ' failed' : ''}`}>{out.failed ? '⚠️' : <IconClock size={15} />}</span>
+            : <span className="conv-date">{shortDate(c.last_message_at)}</span>}
         </div>
         <div className="conv-bottom">
-          <span className="conv-last">{draft ? <><b className="conv-draft">Brouillon : </b>{draft}</> : last ? <>{who && <b>{who} : </b>}{last}</> : <i>Aucun message</i>}</span>
+          <span className="conv-last">{out ? <><b className={`conv-pending${out.failed ? ' failed' : ''}`}>{out.failed ? 'Non envoyé' : pending.length > 1 ? `${pending.length} en attente` : 'En attente'} : </b>{outText(out)}</>
+            : draft ? <><b className="conv-draft">Brouillon : </b>{draft}</> : last ? <>{who && <b>{who} : </b>}{last}</> : <i>Aucun message</i>}</span>
           {unread && !snaps && <span className="badge">{c.unread > 99 ? '99+' : c.unread}</span>}
         </div>
       </div>
@@ -192,3 +208,5 @@ function ConvRow({ c, last, me, onMenu, crowd, snaps, snapVideo, onSnaps }: {
     </div>
   )
 }
+
+const outText = (p: Pending) => p.content || (p.photo ? (p.photo.v ? '🎬 Vidéo' : '📷 Photo') : p.file ? `📎 ${p.file.n}` : '')
