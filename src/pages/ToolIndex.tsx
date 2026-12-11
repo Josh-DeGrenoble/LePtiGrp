@@ -39,6 +39,8 @@ export default function ToolIndex({ kind }: { kind: ToolKind }) {
     for (const i of list) m.set(i.conversation_id!, [...(m.get(i.conversation_id!) ?? []), i])
     return [...m.entries()].map(([id, l]) => [nameOf(id), l] as [string, ToolItem[]]).sort(byName)
   }
+  // titre d'un groupe ou d'un ami : ouvre la conversation (retour = cette page)
+  const openConv = (id: string) => nav(`/c/${id}`, { state: { from: `/${kind}`, root: st?.root } })
   const perso = items.filter((i) => !i.conversation_id && (i.participants?.length ?? 0) <= 1)
   const friends = items.filter((i) => !i.conversation_id && (i.participants?.length ?? 0) > 1)
   const groups = groupBy(items.filter((i) => i.conversation_id && !isDm(i)))
@@ -47,7 +49,7 @@ export default function ToolIndex({ kind }: { kind: ToolKind }) {
   const [cPerso, cFriends, cDm, ...cGroups] = TAG_COLORS
   const families = [
     { key: 'perso', label: 'Perso', color: cPerso, count: perso.length, subs: [['', perso]] as [string, ToolItem[]][] },
-    ...groups.map(([name, l], n) => ({ key: `g${n}`, label: name, color: cGroups[n % cGroups.length], count: l.length, subs: [['', l]] as [string, ToolItem[]][] })),
+    ...groups.map(([name, l], n) => ({ key: `g${n}`, label: name, conv: l[0].conversation_id, color: cGroups[n % cGroups.length], count: l.length, subs: [['', l]] as [string, ToolItem[]][] })),
     { key: 'friends', label: 'Avec des amis', color: cFriends, count: friends.length, subs: [['', friends]] as [string, ToolItem[]][] },
     { key: 'dm', label: 'Amis', color: cDm, count: dms.reduce((t, [, l]) => t + l.length, 0), subs: dms },
   ].filter((f) => f.count > 0)
@@ -62,10 +64,12 @@ export default function ToolIndex({ kind }: { kind: ToolKind }) {
         action={<Link to={`/${kind}/new`} state={{ root: st?.root }} className="btn primary with-icon"><IconPlus size={18} /> {TOOLS[kind].newTitle}</Link>} />}
       {families.map((f) => (
         <section key={f.key} className="tool-fam fade-in" style={{ '--fam': f.color } as React.CSSProperties}>
-          <h2 className="tool-fam-title"><span>{f.label}</span><small>{f.count}</small></h2>
+          <h2 className="tool-fam-title">{'conv' in f && f.conv
+            ? <button className="tool-fam-link" onClick={() => openConv(f.conv!)}>{f.label}<IconBack size={16} /></button>
+            : <span>{f.label}</span>}<small>{f.count}</small></h2>
           {f.subs.map(([sub, list]) => (
             <div key={sub}>
-              {sub && <div className="section-title">{sub}</div>}
+              {sub && <button className="section-title tool-fam-link" onClick={() => openConv(list[0].conversation_id!)}>{sub}<IconBack size={14} /></button>}
               <div className="list-card">
                 {list.map((i) => (
                   <button key={i.id} className="settings-row note-row"
