@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { supabase, errMsg, type ConvSummary } from '../lib/supabase'
 import { useMe } from '../lib/auth'
-import { norm, shortDate } from '../lib/format'
+import { norm, shortDate, deletedLabel } from '../lib/format'
 import { Screen } from '../components/Layout'
 import { Avatar } from '../components/Avatar'
 import { IconGear, IconPlus, IconUser, IconStar, IconSearch, IconChat, IconUserPlus, IconImage, IconPlay, IconClock } from '../components/Icons'
@@ -76,7 +76,10 @@ export default function Conversations() {
   const plainOf = useDecrypted(rowList)
   const lastText = (c: ConvSummary) => {
     const r = lastRows.get(c.id)
-    if (!r || (!r.content && !r.ciphertext)) return null
+    if (!r) return null
+    // supprimé : vidé par le serveur (sans deleted-preview.sql, un message vidé est aussi reconnu à son contenu vide)
+    if (c.last_deleted || (c.last_kind === 'msg' && c.last_client_id && !r.content && !r.ciphertext)) return `🚫 ${deletedLabel(c.last_media_kind)}`
+    if (!r.content && !r.ciphertext) return null
     if (c.last_kind === 'activity') return (c.last_content ?? '').split('\n').pop() ?? ''
     const p = plainOf(r)
     return !p ? '🔒' : p.status === 'locked' ? '🔒 Message chiffré' : p.status === 'invalid' ? '⚠️ Message illisible' : (p.text || (p.photo ? (p.photo.v ? '🎬 Vidéo' : '📷 Photo') : p.file ? `📎 ${p.file.n}` : ''))

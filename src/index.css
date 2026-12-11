@@ -160,7 +160,7 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--primary); 
 .add-member { margin: 4px 0 0 0; }
 
 /* Fenêtres de confirmation */
-.center-modal { align-items: center; padding: 24px; }
+.center-modal { align-items: center; padding: 24px; z-index: 90; }  /* confirmation : toujours au-dessus des menus et visionneuses */
 .dialog { background: var(--bg); border-radius: 18px; padding: 20px; width: 100%; max-width: 340px; box-shadow: var(--shadow); animation: fade .15s; }
 .dialog p { margin: 0 0 18px; white-space: pre-line; }
 .dialog-actions { display: flex; gap: 8px; justify-content: flex-end; }

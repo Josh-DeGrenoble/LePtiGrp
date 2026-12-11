@@ -50,3 +50,6 @@ export function remaining(until: string | null) {
 
 /** Pour la recherche : minuscules, sans accents ("Inès" = "ines" = "INES") */
 export const norm = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
+
+/** Message supprimé : « Photo supprimée », « Message supprimé »… selon ce qu'il contenait */
+export const deletedLabel = (k?: string | null) => k === 'photo' ? 'Photo supprimée' : k === 'video' ? 'Vidéo supprimée' : k === 'file' ? 'Fichier supprimé' : 'Message supprimé'

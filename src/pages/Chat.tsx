@@ -11,7 +11,7 @@ import { supabase, errMsg, isPinned, type Member, type Message } from '../lib/su
 import { useAuth, useMe } from '../lib/auth'
 import { queueMessage, readCache, writeCache, useOnResume, usePending, dropPending, retryPending, onSent, type Pending } from '../lib/network'
 import { useConversation } from '../lib/conversation'
-import { eventLabel, hhmm, remaining } from '../lib/format'
+import { eventLabel, hhmm, remaining, deletedLabel } from '../lib/format'
 import { Screen } from '../components/Layout'
 import { Avatar, colorOf } from '../components/Avatar'
 import { IconCheck, IconClose, IconFilter, IconPin, IconPoll, IconBell, IconSend, IconCamera, IconImage, IconTrash, IconMore, IconClock, IconSmilePlus, IconReply, IconChat, IconArrowDown, IconClip, IconPlay } from '../components/Icons'
@@ -539,7 +539,11 @@ export default function Chat() {
           } : undefined}
           onCopy={pl?.text ? () => { navigator.clipboard?.writeText(pl.text); setSelected(null) } : undefined}
           pin={m && c.can('pin') ? { pinned: isPinned(m), until: m.pinned_until, onPin: pin, onUnpin: () => act(() => supabase.rpc('unpin_message', { msg: m.id })) } : undefined}
-          onDelete={m && (mineSel || c.can('delete_others')) ? async () => { if (await ask('Supprimer ce message ?')) act(() => supabase.rpc('delete_message', { msg: m.id })) } : undefined}
+          onDelete={m && (mineSel || c.can('delete_others')) ? async () => {
+            setSelected(null)  // le menu se ferme : la confirmation reste bien visible
+            const what = pl?.photo ? (pl.photo.v ? 'cette vidéo' : 'cette photo') : pl?.file ? 'ce fichier' : 'ce message'
+            if (await ask(`Supprimer ${what} pour tout le monde ?`)) act(() => supabase.rpc('delete_message', { msg: m.id }))
+          } : undefined}
           readers={mineSel || c.conv?.is_group ? readers : null}
           reacts={m ? reactsOf(m.id).map((r) => { const p = c.members.find((x) => x.user_id === r.user_id)?.profiles
             return { id: r.user_id, name: r.user_id === me ? 'Toi' : whoName(r.user_id), avatar_url: p?.avatar_url, emoji: r.emoji } })
@@ -753,8 +757,8 @@ function Line({ m, plain, mine, names, onMenu, onPhoto, last, onTap, reactions, 
   const pinned = isPinned(m)
   const photo = plain?.photo
   if (m.deleted_at) return (
-    <div className="line deleted"><div className="bubble-text"><i className="muted">🚫 {m.deleted_by && m.deleted_by !== m.author_id
-      ? `Message supprimé par ${m.deleted_by === me ? 'toi' : names.get(m.deleted_by) ?? 'un admin'}` : 'Message supprimé'}</i>
+    <div className="line deleted"><div className="bubble-text"><i className="muted">🚫 {deletedLabel(m.media_kind)}{m.deleted_by && m.deleted_by !== m.author_id
+      ? ` par ${m.deleted_by === me ? 'toi' : names.get(m.deleted_by) ?? 'un admin'}` : ''}</i>
       <span className="msg-meta">{hhmm(new Date(m.created_at))}</span></div></div>
   )
   return (
