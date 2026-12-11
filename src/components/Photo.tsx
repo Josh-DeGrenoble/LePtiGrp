@@ -9,11 +9,14 @@ export function Photo({ photo, onOpen, square, more }: { photo: PhotoRef; onOpen
   // vidéo : seulement son image d'aperçu (la vidéo n'est téléchargée qu'à l'ouverture)
   const [url, setUrl] = useState(() => photo.v ? photo.po ?? null : cachedPhoto(photo) ?? null)
   const [failed, setFailed] = useState(false)
+  // Téléchargée et déchiffrée seulement à l'approche de l'écran (pas toutes les photos du fil d'un coup)
+  const box = useRef<HTMLButtonElement>(null)
+  const near = useNear(box, !url && !photo.v)
   useEffect(() => {
     let alive = true
-    if (!url && !failed && !photo.v) photoUrl(photo).then((u) => { if (!alive) return; if (u) setUrl(u); else setFailed(true) }).catch(() => alive && setFailed(true))
+    if (near && !url && !failed && !photo.v) photoUrl(photo).then((u) => { if (!alive) return; if (u) setUrl(u); else setFailed(true) }).catch(() => alive && setFailed(true))
     return () => { alive = false }
-  }, [photo, url, failed])
+  }, [photo, url, failed, near])
   // Retour du réseau : on retente
   useEffect(() => {
     if (!failed) return
@@ -22,7 +25,7 @@ export function Photo({ photo, onOpen, square, more }: { photo: PhotoRef; onOpen
     return () => window.removeEventListener('online', retry)
   }, [failed])
   return (
-    <button type="button" className={`photo${square ? ' square' : ''}`} onClick={(e) => { e.stopPropagation(); onOpen?.() }}
+    <button ref={box} type="button" className={`photo${square ? ' square' : ''}`} onClick={(e) => { e.stopPropagation(); onOpen?.() }}
       style={square ? undefined : { aspectRatio: `${photo.w} / ${photo.h}` }} aria-label={photo.v ? 'Voir la vidéo' : 'Voir la photo'}>
       <img src={url ?? photo.th} className={url ? '' : 'blur'} alt="" draggable={false} />
       {photo.v && <span className="video-badge"><IconPlay size={14} />{duration(photo.v.d)}</span>}
@@ -148,4 +151,16 @@ export function Lightbox({ photo, photos, onClose, dateOf }: { photo: PhotoRef |
       </>}
     </div>
   )
+}
+
+/** Vrai dès que l'élément arrive à moins d'un écran et demi de la zone visible (puis le reste) */
+function useNear(ref: React.RefObject<HTMLElement | null>, watch: boolean) {
+  const [near, setNear] = useState(() => !watch || typeof IntersectionObserver === 'undefined')
+  useEffect(() => {
+    if (near || !watch || !ref.current) return
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { setNear(true); io.disconnect() } }, { root: ref.current.closest('.content'), rootMargin: '150% 0px' })
+    io.observe(ref.current)
+    return () => io.disconnect()
+  }, [near, watch, ref])
+  return near
 }

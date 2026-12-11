@@ -35,10 +35,10 @@ export default function Conversations() {
   const unseen = useUnseen()
   const reloadUnseen = unseen.reload
   const load = useCallback(async () => {
+    reloadUnseen()  // en parallèle de la liste (pas l'un après l'autre)
     const data = await fetchConversations()
     if (data) setConvs(data)
     setLoaded(true)
-    reloadUnseen()
   }, [reloadUnseen])
   const plainSnap = useDecrypted(unseen.rows)
   const [snaps, setSnaps] = useState<Snap[] | null>(null)
