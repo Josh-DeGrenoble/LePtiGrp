@@ -13,7 +13,7 @@
 with c(ordre, fichier, type, a, b) as (values
   -- type : table | col (table, colonne) | fn | src (fonction, texte attendu dans son code) | trg
   --        con (contrainte, texte attendu) | bucket | cron | pub (realtime) | noexec / noupd (droit refermé)
-  --        upd (colonne modifiable) | svc (service_role lit la table) | pol (table, nom|texte attendu) | nofk
+  --        upd (colonne modifiable) | def (table, colonne|texte attendu dans le défaut) | svc (service_role lit la table) | pol (table, nom|texte attendu) | nofk
   ( 1, 'schema.sql',        'table',  'profiles', null), ( 1, 'schema.sql', 'table', 'conversations', null),
   ( 1, 'schema.sql',        'table',  'members', null),  ( 1, 'schema.sql', 'table', 'messages', null),
   ( 1, 'schema.sql',        'table',  'friendships', null), ( 1, 'schema.sql', 'table', 'tags', null),
@@ -179,7 +179,10 @@ with c(ordre, fichier, type, a, b) as (values
   (37, 'deleted-preview.sql', 'src', 'my_conversations', 'lm.media_kind'), (37, 'deleted-preview.sql', 'src', 'delete_message', '''deleted'''),
 
   (38, 'ledger_members.sql', 'fn', 'edit_ledger_participants', null), (38, 'ledger_members.sql', 'fn', 'ledger_balance', null),
-  (38, 'ledger_members.sql', 'fn', 'expense_times', null)
+  (38, 'ledger_members.sql', 'fn', 'expense_times', null),
+
+  (39, 'conv-defaults.sql', 'def', 'profiles', 'show_tools_default|ledger,event,santa'),
+  (39, 'conv-defaults.sql', 'def', 'conversations', 'share_history|true')
 ),
 r as (
   select ordre, fichier, type, a, b, case type
@@ -193,6 +196,9 @@ r as (
     when 'trg' then exists (select 1 from pg_trigger where tgname = a and not tgisinternal)
     when 'con' then exists (select 1 from pg_constraint where conname = a
                             and pg_get_constraintdef(oid) ilike '%' || b || '%')
+    when 'def' then exists (select 1 from information_schema.columns
+                            where table_schema = 'public' and table_name = a and column_name = split_part(b, '|', 1)
+                            and column_default ilike '%' || split_part(b, '|', 2) || '%')
     when 'nofk' then not exists (select 1 from pg_constraint where conname = a)
     when 'bucket' then exists (select 1 from storage.buckets where id = a)
     when 'cron' then case when to_regclass('cron.job') is null then false
@@ -230,6 +236,7 @@ select ordre,
            when 'src' then a || '() pas à jour'
            when 'con' then a || ' pas à jour'
            when 'nofk' then a || ' encore là'
+           when 'def' then 'défaut de ' || a || '.' || split_part(b, '|', 1)
            when 'noupd' then a || ' modifiable en entier'
            when 'noexec' then a || ' appelable'
            when 'mime' then 'bucket ' || a || ' accepte tous les types'
