@@ -4,8 +4,8 @@ import { readCache, writeCache } from '../lib/network'
 import { dbWrite, flushWrites } from '../lib/offlineDb'
 import { useMe } from '../lib/auth'
 import { usePeople } from '../lib/tools'
-import { POLL_TYPES, answerLabel, averageLabel, fmtNum } from '../lib/polls'
-import { notify } from './Dialog'
+import { POLL_TYPES, answerLabel, averageLabel, closeNow, fmtNum } from '../lib/polls'
+import { ask, notify } from './Dialog'
 import { IconCheck, IconClose, IconPencil } from './Icons'
 
 const MAX = 5
@@ -18,7 +18,7 @@ const fmtDate = (d: string) => new Date(d).toLocaleString('fr-FR', { weekday: 's
  * chacun vote pour les réponses données (votes_per_person votes, poll_answer_votes) jusqu'à vote_closes_at.
  * Même verrouillage que les choix dans le chat : « Répondre » / « Modifier » pour ouvrir, « Terminer » pour refermer.
  */
-export function PollAnswers({ poll, compact, version = 0 }: { poll: Poll; compact?: boolean; version?: number }) {
+export function PollAnswers({ poll, compact, version = 0, onChanged }: { poll: Poll; compact?: boolean; version?: number; onChanged?: () => void }) {
   const me = useMe()
   const kind = (poll.kind ?? 'choice') as Exclude<PollKind, 'choice'>
   const [answers, setAnswers] = useState<Answer[]>(() => readCache<Answer[]>(`answers:${poll.id}`, []))
@@ -116,6 +116,14 @@ export function PollAnswers({ poll, compact, version = 0 }: { poll: Poll; compac
     if (error) { notify(errMsg(error)); setReload((r) => r + 1) }
   }
 
+  // Passer au vote (créateur ; les admins aussi depuis la page du sondage) : le serveur vérifie le droit
+  const startVote = async () => {
+    if (!(await ask('Clôturer les réponses et passer au vote ?'))) return
+    const { error } = await supabase.rpc('close_poll', { p: poll.id, at_: closeNow() })
+    if (error) return notify(errMsg(error))
+    onChanged?.()
+  }
+
   const values = answers.map((a) => a.value).filter((v): v is number => v !== null)
   const avg = values.length ? values.reduce((s, v) => s + v, 0) / values.length : 0
   const type = POLL_TYPES.find((t) => t.key === kind)
@@ -202,6 +210,10 @@ export function PollAnswers({ poll, compact, version = 0 }: { poll: Poll; compac
         </div>
       ))}
 
+      {kind === 'text' && poll.vote_after && !closed && <div className="poll-phase">
+        <span>🗳️ Le vote sur les réponses commence à la clôture{poll.closes_at ? ` (${fmtDate(poll.closes_at)})` : ''}.</span>
+        {poll.owner_id === me && answers.length > 0 && <button className="btn primary small" onClick={startVote}>Clôturer les réponses et passer au vote</button>}
+      </div>}
       {voting && !locked && <p className="poll-left">{left > 0 ? `Il te reste ${left} vote${left > 1 ? 's' : ''} sur ${perPerson}` : 'Tous tes votes sont utilisés · touche un vote pour le retirer'}</p>}
       {kind === 'text' && voteMode && shownTexts.map((a) => {
         const vs = votesOf(a)
