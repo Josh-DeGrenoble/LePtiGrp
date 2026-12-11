@@ -54,17 +54,19 @@ export default function Dashboard() {
           <span className="dash-icon"><IconUser size={20} /></span>
           <b>{friends}</b><span className="dash-label">Amis</span>
         </button>
+      </div>
+      <div className="dash-table fade-in">
+        <div className="dash-row dash-head"><span /><span>Perso</span><span>Partagés</span><span>Total</span></div>
         {KINDS.map((k) => {
           const list = tools[k]
           const shared = list.filter(isShared).length
           const more = extra(k, list)
-          return <button key={k} className="dash-tile wide" onClick={() => go(`/${k}`)}>
-            <span className="dash-icon"><ToolIcon kind={k} size={20} /></span>
-            <span className="dash-text">
-              <span className="dash-label">{TOOLS[k].label}</span>
-              <small>{list.length - shared} perso · {shared} partagé{shared > 1 ? 's' : ''}{more ? ` · ${more}` : ''}</small>
+          return <button key={k} className="dash-row" onClick={() => go(`/${k}`)}>
+            <span className="dash-name">
+              <span className="dash-icon"><ToolIcon kind={k} size={18} /></span>
+              <span className="dash-text"><span className="dash-label">{TOOLS[k].label}</span>{more && <small>{more}</small>}</span>
             </span>
-            <b>{list.length}</b>
+            <span>{list.length - shared}</span><span>{shared}</span><b>{list.length}</b>
           </button>
         })}
       </div>

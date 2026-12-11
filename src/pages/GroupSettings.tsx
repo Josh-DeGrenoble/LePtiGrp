@@ -162,7 +162,7 @@ export default function GroupSettings() {
 
       <LinkedTools convId={id} />
 
-      <SGroup title={conv.is_group ? `Membres (${c.members.length})` : 'Membres'}>
+      {conv.is_group && <SGroup title={`Membres (${c.members.length})`}>
         {c.members.map((m) => {
           const r = effectiveRole(m)
           return (
@@ -184,7 +184,7 @@ export default function GroupSettings() {
           )
         })}
         {c.can('invite') && <SRow icon={<IconPlus size={20} />} label="Ajouter des membres" onClick={() => setAdding(true)} chevron={false} />}
-      </SGroup>
+      </SGroup>}
 
       <SGroup title="Mes notifications">
         <NotifToggles prefs={c.mine} onChange={setNotif} />

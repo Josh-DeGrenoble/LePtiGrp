@@ -76,6 +76,7 @@ export const IconEyeOff = ({ size = 22 }: P) => svg(size, <><path d="M10.6 5.1A1
 export const IconPlay = ({ size = 22 }: P) => (
   <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z" fill="currentColor" /></svg>
 )
+export const IconToolbox = ({ size = 24 }: P) => svg(size, <><rect x="2.5" y="8" width="19" height="12" rx="2" /><path d="M8.5 8V5.5a1.5 1.5 0 0 1 1.5-1.5h4a1.5 1.5 0 0 1 1.5 1.5V8" /><path d="M2.5 13h19" /><path d="M7.5 11.5v3M16.5 11.5v3" /></>)
 export const IconApps = ({ size = 24 }: P) => svg(size, <><rect x="4" y="4" width="6.5" height="6.5" rx="1.8" /><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8" /><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8" /><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8" /></>)
 export const IconDashboard = ({ size = 24 }: P) => svg(size, <><path d="M3.5 17a9 9 0 1 1 17 0" /><path d="M12 14l4-5" /><circle cx="12" cy="14.5" r="1.4" /><path d="M6.5 17h11" /></>)
 export const IconClock = ({ size = 18 }: P) => svg(size, <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>)
