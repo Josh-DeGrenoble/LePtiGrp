@@ -1,3 +1,3 @@
-/** libsodium chargé à part (appli) : fichier séparé, téléchargé et exécuté après le 1er affichage.
- *  Le service worker utilise sodiumLoader.sw.ts à la place (voir vite.config.ts) : pas d'import dynamique dans un script classique. */
-export const loadSodium = () => import('libsodium-wrappers-sumo').then((m) => m.default)
+/** libsodium inclus directement (le chargement différé, PR 107, bloquait certains téléphones sur « Connexion nécessaire ») */
+import sodium from 'libsodium-wrappers-sumo'
+export const loadSodium = async () => sodium

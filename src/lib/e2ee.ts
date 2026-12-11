@@ -169,22 +169,15 @@ export function initE2EE(uid: string) {
   })
 }
 async function doInit(uid: string) {
-  let localUid = await local.identityUid()
-  if (localUid && localUid !== uid) { await local.clear(); localUid = null }
+  await ready()
+  let id = await local.identity()
+  if (id && id.uid !== uid) { await local.clear(); id = null }
   pins = await local.pins()
-  // Clé déjà sur le téléphone : l'appli s'ouvre tout de suite (sans attendre libsodium), la vérification auprès
-  // du serveur se fait derrière (si la clé n'est plus la bonne, on bascule ensuite sur l'écran mot de passe / réinitialisation)
+  // Clé déjà sur le téléphone : l'appli s'ouvre tout de suite, la vérification auprès du serveur se fait derrière
+  // (si la clé n'est plus la bonne, on bascule ensuite sur l'écran mot de passe / réinitialisation)
   checked = false
-  const early = !!localUid && state === 'loading'
-  let unlockMe = () => {}
-  if (early) { meWait = new Promise<void>((r) => { unlockMe = r }); state = 'ready' } else state = 'loading'
+  if (id && state === 'loading') { me = id; state = 'ready' } else state = 'loading'
   emit()
-  let id: Identity | null = null
-  try {
-    await ready()
-    id = await local.identity()
-    if (early) { me = id; emit() }
-  } finally { unlockMe() }
   const [keys, bak] = await Promise.all([
     supabase.from('user_keys').select('*').eq('user_id', uid).order('created_at'),
     supabase.from('key_backups').select('salt, nonce, box').eq('user_id', uid).maybeSingle(),
