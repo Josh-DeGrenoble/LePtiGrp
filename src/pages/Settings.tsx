@@ -13,7 +13,7 @@ import { AccountForm } from '../components/AccountForms'
 import { ask, notify } from '../components/Dialog'
 import { Sheet } from '../components/Sheet'
 import { PushHistory } from '../components/PushHistory'
-import { ToolPrefsGrid, ALL_TOOLS } from '../components/NotifToggles'
+import { ToolPrefsGrid, ALL_TOOLS, DEFAULT_SHOW } from '../components/NotifToggles'
 import type { ToolKey } from '../lib/supabase'
 import { pushState, enablePush, disablePush, isIos, testPush, type PushState } from '../lib/push'
 import { useOnResume } from '../lib/network'
@@ -28,9 +28,9 @@ import { WeatherSettings } from '../components/WeatherSettings'
 /** Réglages par défaut de l'activité des outils (enregistrés sur le profil) */
 function ActivityDefaults() {
   const { profile, refreshProfile } = useAuth()
-  const [show, setShow] = useState<ToolKey[]>(profile?.show_tools_default ?? [])
+  const [show, setShow] = useState<ToolKey[]>(profile?.show_tools_default ?? DEFAULT_SHOW)
   const [notif, setNotif] = useState<ToolKey[]>(profile?.notify_tools_default ?? ALL_TOOLS)
-  useEffect(() => { setShow(profile?.show_tools_default ?? []); setNotif(profile?.notify_tools_default ?? ALL_TOOLS) }, [profile])
+  useEffect(() => { setShow(profile?.show_tools_default ?? DEFAULT_SHOW); setNotif(profile?.notify_tools_default ?? ALL_TOOLS) }, [profile])
   const save = async (p: { show?: ToolKey[]; notify?: ToolKey[] }) => {
     if (p.show) setShow(p.show)
     if (p.notify) setNotif(p.notify)

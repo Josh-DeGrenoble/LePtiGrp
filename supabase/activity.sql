@@ -32,7 +32,7 @@ alter table public.members drop column if exists notify_activity;
 alter table public.profiles drop column if exists notify_activity_default;
 alter table public.members add column if not exists show_tools text[];
 alter table public.members add column if not exists notify_tools text[];
-alter table public.profiles add column if not exists show_tools_default text[] not null default '{}';
+alter table public.profiles add column if not exists show_tools_default text[] not null default '{ledger,event,santa}';
 alter table public.profiles add column if not exists notify_tools_default text[] not null default '{list,poll,ledger}';
 grant update (show_tools, notify_tools) on public.members to authenticated;
 grant update (show_tools_default, notify_tools_default) on public.profiles to authenticated;

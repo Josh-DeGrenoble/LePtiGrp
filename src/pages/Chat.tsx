@@ -2,6 +2,7 @@ import { HeaderMenu } from '../components/HeaderMenu'
 import { linkify } from '../lib/linkify'
 import { PollCard } from '../components/PollCard'
 import { BackButton } from '../components/BackButton'
+import { DEFAULT_SHOW } from '../components/NotifToggles'
 import { ask, notify } from '../components/Dialog'
 import { clearNotifs } from '../lib/push'
 import { useBackClose } from '../lib/backClose'
@@ -307,7 +308,7 @@ export default function Chat() {
   if (c.notFound) return <Screen header={<><BackButton to="/" /><h1>Introuvable</h1><span className="icon-btn" /></>}><p className="empty">Cette conversation n'existe plus ou tu n'en fais plus partie.</p></Screen>
 
   // Activité des outils (par outil) : réglage de la conv, sinon celui par défaut (Paramètres). Le filtre « Activité » la montre toujours.
-  const showTools = c.mine?.show_tools ?? profile?.show_tools_default ?? []
+  const showTools = c.mine?.show_tools ?? profile?.show_tools_default ?? DEFAULT_SHOW
   // conversation supprimée puis revenue (nouveau message) : l'ancien historique reste effacé pour moi
   const hiddenAt = c.mine?.hidden_at ?? null
   const visible = hiddenAt ? messages.filter((m) => m.created_at > hiddenAt) : messages

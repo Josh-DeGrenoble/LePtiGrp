@@ -21,6 +21,8 @@ export function NotifToggles({ prefs, onChange }: { prefs: NotifPrefs; onChange:
 export type ActivityPrefs = { show_tools?: ToolKey[] | null; notify_tools?: ToolKey[] | null }
 export const TOOL_LABELS: [ToolKey, string][] = [['list', 'Pense-bêtes'], ['poll', 'Sondages'], ['ledger', 'Comptes'], ['event', 'Calendrier'], ['santa', 'Père Noël secret']]
 export const ALL_TOOLS: ToolKey[] = ['list', 'poll', 'ledger', 'event', 'santa']
+/** Outils affichés dans le chat par défaut (même valeur que profiles.show_tools_default, conv-defaults.sql). */
+export const DEFAULT_SHOW: ToolKey[] = ['ledger', 'event', 'santa']
 const KIND = { list: 'notes', poll: 'polls', ledger: 'accounts', event: 'calendar', santa: 'santa' } as const
 
 /** Une ligne par outil, avec deux cases : « Chat » (afficher ses modifs dans le chat) et « Notif » */
@@ -40,7 +42,7 @@ export function ToolPrefsGrid({ show, notify, onChange }: { show: ToolKey[]; not
 /** Modifs des outils de la conv. Non réglé pour la conv = réglage par défaut (Paramètres). */
 export function ActivityToggles({ prefs, onChange }: { prefs: ActivityPrefs; onChange: (patch: ActivityPrefs) => void }) {
   const { profile } = useAuth()
-  const show = prefs.show_tools ?? profile?.show_tools_default ?? []
+  const show = prefs.show_tools ?? profile?.show_tools_default ?? DEFAULT_SHOW
   const notify = prefs.notify_tools ?? profile?.notify_tools_default ?? ALL_TOOLS
   return <ToolPrefsGrid show={show} notify={notify}
     onChange={(p) => onChange({ ...(p.show && { show_tools: p.show }), ...(p.notify && { notify_tools: p.notify }) })} />

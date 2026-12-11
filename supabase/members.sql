@@ -60,7 +60,7 @@ create trigger on_member_log after insert or delete on public.members
 -- Quand c'est activé, le téléphone d'un membre scelle les clés des anciennes epochs pour les nouveaux.
 -- Le serveur ne voit toujours que des clés scellées. Une clé fausse ne permet rien : chaque message
 -- est signé par son auteur, et un message qui ne s'ouvre pas avec la clé reste simplement verrouillé.
-alter table public.conversations add column if not exists share_history boolean not null default false;
+alter table public.conversations add column if not exists share_history boolean not null default true;
 
 create or replace function public.set_share_history(conv uuid, on_ boolean)
 returns void language plpgsql security definer set search_path = public as $$
