@@ -193,6 +193,8 @@ export default function NoteList() {
     <p className="empty">Ce pense-bête n'existe plus ou tu n'y as plus accès.</p>
   </Screen>
 
+  // pense-bête rien qu'à moi : pas d'étiquette « qui a coché » (c'est forcément moi) ; elles réapparaissent dès qu'il est partagé
+  const solo = !list || !isShared(list)
   const row = (i: ListItem) => {
     const st = itemStatus(i.quantity, i.list_claims, i.qty_kind)
     const mine = i.list_claims.find((c) => c.user_id === me)
@@ -205,16 +207,16 @@ export default function NoteList() {
           {take && i.quantity && <span className="qty-tag">{i.quantity}</span>}
           {!take && i.level !== null && <span className="level-tag" title="Restant"><span style={{ width: `${i.level}%` }} />{i.level} %</span>}
         </label>
-        {i.list_claims.length > 0 && <div className="claims">
+        {i.list_claims.length > 0 && (!solo || st.want !== null) && <div className="claims">
           {i.list_claims.map((c) => {
             // quantité chiffrée (« 4 kg ») : chacun dit combien il prend, par défaut ce qui restait ;
             // sinon (« beaucoup », rien) : juste le nom, d'autres peuvent cocher aussi
             const shown = c.qty ?? (st.want !== null ? Math.max(0, st.want - i.list_claims.filter((o) => o.user_id !== c.user_id).reduce((n, o) => n + Number(o.qty ?? 0), 0)) : null)
             return c.user_id === me && take && st.want !== null
-              ? <label key={c.user_id} className="claim mine">Moi ×
+              ? <label key={c.user_id} className="claim mine">{solo ? '×' : 'Moi ×'}
                   <input inputMode="decimal" placeholder="?" defaultValue={shown ?? ''} key={shown ?? ''} aria-label="Combien j'en prends"
                     onBlur={(e) => setMyQty(i, e.target.value)} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} /></label>
-              : <span key={c.user_id} className={`claim${c.user_id === me ? ' mine' : ''}`}>{nameOf.get(c.user_id) ?? '?'}{shown !== null && take && st.want !== null && ` × ${fmt(Number(shown))}`}</span>
+              : solo ? null : <span key={c.user_id} className={`claim${c.user_id === me ? ' mine' : ''}`}>{nameOf.get(c.user_id) ?? '?'}{shown !== null && take && st.want !== null && ` × ${fmt(Number(shown))}`}</span>
           })}
           {st.want !== null && <span className={`claim-status${st.done ? ' ok' : ''}`}>
             {st.done ? `${fmt(st.got || st.want)}/${fmt(st.want)} ✓` : `reste ${fmt(st.left!)}`}
