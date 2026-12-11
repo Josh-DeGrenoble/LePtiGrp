@@ -7,6 +7,7 @@ import { usePeople } from '../lib/tools'
 import { notify } from './Dialog'
 import { IconCheck, IconPencil } from './Icons'
 import { PollAnswers } from './PollAnswers'
+import { notePoll } from '../lib/polls'
 
 const MAX = 5
 
@@ -31,7 +32,7 @@ export function PollCard({ pollId, compact, version = 0 }: { pollId: string; com
         supabase.from('polls').select('*').eq('id', pollId).maybeSingle(),
         supabase.from('poll_votes').select('*').eq('poll_id', pollId),
       ])
-      if (p) { setPoll(p); writeCache(`poll:${pollId}`, p) }
+      if (p) { setPoll(p); writeCache(`poll:${pollId}`, p); notePoll(p) }
       if (v) { setVotes(v); writeCache(`votes:${pollId}`, v) }
     }
     load()

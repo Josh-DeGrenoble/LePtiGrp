@@ -75,7 +75,7 @@ export default function ToolIndex({ kind }: { kind: ToolKind }) {
                 {list.map((i) => (
                   <button key={i.id} className="settings-row note-row"
                     onClick={() => nav(`/${kind}/${i.id}`, { state: { from: `/${kind}`, root: st?.root } })}>
-                    <ToolIcon kind={kind} /><span className="note-name">{i.title}</span>
+                    <ToolIcon kind={kind} emoji={i.emoji} /><span className="note-name">{i.title}</span>
                     <small>{!online && isShared(i) && <IconLock size={12} />} {i.summary}</small>
                     <span className="chevron"><IconBack size={18} /></span>
                   </button>

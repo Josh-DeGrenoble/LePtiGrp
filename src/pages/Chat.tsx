@@ -31,6 +31,7 @@ import { FileCard } from '../components/FileCard'
 import { AttachSheet, type Attach } from '../components/AttachSheet'
 import { useDecrypted, decryptRows, shareHistory, type Plain, type ReplyRef } from '../lib/e2ee'
 import { EmptyState } from '../components/EmptyState'
+import { pollEmojiOf, usePollEmoji, withPollEmoji } from '../lib/polls'
 
 /** Critères combinables : des types (épinglés, sondages, activité des outils) OU entre eux, ET des auteurs (OU entre eux) */
 type Kind = 'pinned' | 'polls' | 'photos' | 'files' | 'activity'
@@ -366,7 +367,7 @@ export default function Chat() {
     const m = swipedMsg(g, target)
     if (!m) return
     const pl = plainOf(m)
-    const x = pl?.text ? pl.text.slice(0, 140) : pl?.photo ? (pl.photo.v ? '🎬 Vidéo' : '📷 Photo') : pl?.file ? `📎 ${pl.file.n}` : m.poll_id ? '📊 Sondage' : '…'
+    const x = pl?.text ? (m.poll_id ? withPollEmoji(pl.text, pollEmojiOf(m.poll_id)) : pl.text).slice(0, 140) : pl?.photo ? (pl.photo.v ? '🎬 Vidéo' : '📷 Photo') : pl?.file ? `📎 ${pl.file.n}` : m.poll_id ? `${pollEmojiOf(m.poll_id)} Sondage` : '…'
     setReply({ c: m.client_id ?? `m${m.id}`, a: m.author_id, x })
   }
   // toucher la citation : on remonte au message d'origine (s'il est chargé)
@@ -621,7 +622,7 @@ export default function Chat() {
           onReact={(e) => { if (m) { setSelected(null); react(m, e) } }}
           onAllEmojis={() => { setEmojiFor(m); setSelected(null) }}
           onReply={canWrite && m ? () => {
-            const x = pl?.text ? pl.text.slice(0, 140) : pl?.photo ? (pl.photo.v ? '🎬 Vidéo' : '📷 Photo') : pl?.file ? `📎 ${pl.file.n}` : m.poll_id ? '📊 Sondage' : '…'
+            const x = pl?.text ? (m.poll_id ? withPollEmoji(pl.text, pollEmojiOf(m.poll_id)) : pl.text).slice(0, 140) : pl?.photo ? (pl.photo.v ? '🎬 Vidéo' : '📷 Photo') : pl?.file ? `📎 ${pl.file.n}` : m.poll_id ? `${pollEmojiOf(m.poll_id)} Sondage` : '…'
             setReply({ c: m.client_id ?? `m${m.id}`, a: m.author_id, x }); setSelected(null)
           } : undefined}
           onCopy={pl?.text ? () => { navigator.clipboard?.writeText(pl.text); setSelected(null) } : undefined}
@@ -664,8 +665,8 @@ function MenuPreview({ m, plain, names }: { m: Message; plain: Plain | undefined
   return <>
     {plain.photo && <div className="mm-photo"><Photo photo={plain.photo} square /></div>}
     {plain.file && <div className="mm-file">📎 {plain.file.n}</div>}
-    {m.poll_id && !plain.text && <div>📊 Sondage</div>}
-    {plain.text && <div className="mm-text">{renderMentions(plain.text, names)}</div>}
+    {m.poll_id && !plain.text && <div>{pollEmojiOf(m.poll_id)} Sondage</div>}
+    {plain.text && <div className="mm-text">{renderMentions(m.poll_id ? withPollEmoji(plain.text, pollEmojiOf(m.poll_id)) : plain.text, names)}</div>}
   </>
 }
 
@@ -849,6 +850,7 @@ const Line = memo(LineView, sameLine)
 function LineView({ m, plain, mine, names, onMenu, onPhoto, last, onTap, reactions, me, onReactions, replyName, onJump, gone }: LineProps) {
   // appui court = réagir / épingler (sauf sur une photo, un sondage, un lien ou un bouton) ; appui long = toutes les options
   const press = useLongPress(onMenu, (e) => { if (!(e.target as HTMLElement).closest('button, a, input, .poll, .photo, .file-card, .react-chips')) onTap() })
+  const pollEmoji = usePollEmoji(m.poll_id)  // logo du type de sondage dans « 📊 Sondage : … »
   const counts = new Map<string, { n: number; mine: boolean }>()
   for (const r of reactions) { const x = counts.get(r.emoji) ?? { n: 0, mine: false }; counts.set(r.emoji, { n: x.n + 1, mine: x.mine || r.user_id === me }) }
   const pinned = isPinned(m)
@@ -866,7 +868,7 @@ function LineView({ m, plain, mine, names, onMenu, onPhoto, last, onTap, reactio
       {!(photo && !plain.text) && <div className="bubble-text">{!plain ? <i className="muted">🔒 Déchiffrement…</i>
         : plain.status === 'locked' ? <i className="muted">🔒 Message illisible : envoyé avant ton arrivée ou avec une ancienne phrase</i>
         : plain.status === 'invalid' ? <i className="muted">⚠️ Message altéré ou signature invalide</i>
-        : renderMentions(plain.text, names)}
+        : renderMentions(m.poll_id ? withPollEmoji(plain.text, pollEmoji) : plain.text, names)}
         <span className="msg-meta">{hhmm(new Date(m.created_at))}
           {mine && last && <span className="tick" aria-label="Envoyé">✓</span>}</span></div>}
       {photo && !plain.text && <span className="msg-meta photo-meta">{hhmm(new Date(m.created_at))}

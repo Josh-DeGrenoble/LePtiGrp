@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { supabase, type CalEvent, type Claim, type Profile, type Repeat, type Shared } from './supabase'
+import { supabase, type CalEvent, type Poll, type Claim, type Profile, type Repeat, type Shared } from './supabase'
 import { readCache, writeCache } from './network'
 import { dbWrite, flushWrites } from './offlineDb'
+import { pollEmoji } from './polls'
 
 /** Les outils du menu ▽ : même logique de partage, de liste et de création */
 export type ToolKind = 'notes' | 'accounts' | 'polls' | 'calendar' | 'santa'
@@ -131,7 +132,7 @@ export const TOOLS: Record<ToolKind, {
 
 /** Élément d'un outil, résumé pour les listes et le menu */
 /** `next` (calendrier) : prochaine date de l'événement (AAAA-MM-JJ), récurrence comprise ; null s'il est passé */
-export type ToolItem = Shared & { title: string; summary: string; next?: string | null }
+export type ToolItem = Shared & { title: string; summary: string; next?: string | null; emoji?: string }
 
 export const cachedTools = (k: ToolKind) => readCache<ToolItem[]>(`tools:${k}`, [])
 
@@ -144,6 +145,7 @@ export async function loadTools(k: ToolKind): Promise<ToolItem[]> {
     id: r.id, owner_id: r.owner_id, conversation_id: r.conversation_id, participants: r.participants, created_at: r.created_at,
     title: String(r[t.field]), summary: t.summary(r),
     ...(k === 'calendar' ? { next: nextOccurrence(r as unknown as CalEvent, ymdOf(new Date())) } : {}),
+    ...(k === 'polls' ? { emoji: pollEmoji(r as unknown as Poll) } : {}),
   }))
   writeCache(`tools:${k}`, items)
   keepOffline(k, data as unknown as Row[])
