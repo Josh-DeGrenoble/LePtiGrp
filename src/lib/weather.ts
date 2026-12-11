@@ -8,8 +8,9 @@ import { useEffect, useState } from 'react'
 export type City = { name: string; detail?: string; lat: number; lon: number }
 export type WeatherSettings = { on: boolean; city: City | null }
 export type WxKind = 'sun' | 'part' | 'cloud' | 'storm'
-/** drops = intensité des précipitations (0 à 3) ; snow = elles tombent en neige (flocons au lieu de gouttes) */
-export type DayWeather = { kind: WxKind; drops: 0 | 1 | 2 | 3; max: number; min: number; snow?: boolean }
+/** drops = intensité des précipitations (0 à 3) ; snow = elles tombent en neige (flocons au lieu de gouttes) ;
+ *  mix = pluie et neige (mêlées, ou neige une partie de la journée seulement) : gouttes ET flocons */
+export type DayWeather = { kind: WxKind; drops: 0 | 1 | 2 | 3; max: number; min: number; snow?: boolean; mix?: boolean }
 
 const KEY = 'weather'
 const CACHE = 'cache:weather-v3'  // v3 : + neige ; v2 : 16 jours (avant 7)
@@ -44,9 +45,11 @@ export function toWeather(code: number, mm: number, max: number, min: number, sn
   if (wet && !drops) drops = 1
   if (kind === 'sun' && drops) kind = 'part'  // soleil + pluie = mi-nuageux qui pleut
   if (kind === 'part' && drops >= 2) kind = 'cloud'  // grosse pluie : nuage gris moyen / foncé
-  // neige : code WMO neige, ou au moins la moitié de l'eau tombée en neige (1 cm de neige ≈ 0,7 mm d'eau)
-  const snow = drops > 0 && ((code >= 71 && code <= 77) || code === 85 || code === 86 || snowCm * 0.7 >= mm / 2)
-  return { kind, drops, max: Math.round(max), min: Math.round(min), ...(snow ? { snow } : {}) }
+  // part de l'eau tombée en neige (1 cm de neige ≈ 0,7 mm d'eau) : ≥ 75 % = neige, 20 à 75 % = pluie et neige
+  const snowCode = (code >= 71 && code <= 77) || code === 85 || code === 86
+  const ratio = mm > 0 ? Math.min(1, (snowCm * 0.7) / mm) : snowCm > 0 ? 1 : 0
+  const type = !drops ? 'rain' : ratio >= 0.75 ? 'snow' : ratio >= 0.2 || (snowCode && ratio > 0) ? 'mix' : snowCode ? 'snow' : 'rain'
+  return { kind, drops, max: Math.round(max), min: Math.round(min), ...(type === 'snow' ? { snow: true } : type === 'mix' ? { mix: true } : {}) }
 }
 
 type Cache = { key: string; at: number; days: Record<string, DayWeather> }
@@ -172,5 +175,6 @@ export function snowLineOf(freezing: number | null | undefined) {
 /** Petite description en mots */
 export function describe(w: DayWeather) {
   const base = { sun: 'Ensoleillé', part: 'Éclaircies', cloud: 'Nuageux', storm: 'Orageux' }[w.kind]
-  return w.drops === 0 ? base : `${base}, ${(w.snow ? ['', 'quelques flocons', 'neige', 'forte neige'] : ['', 'quelques gouttes', 'pluie', 'forte pluie'])[w.drops]}`
+  return w.drops === 0 ? base : `${base}, ${(w.snow ? ['', 'quelques flocons', 'neige', 'forte neige'] : w.mix ? ['', 'gouttes et flocons', 'pluie et neige', 'forte pluie et neige']
+    : ['', 'quelques gouttes', 'pluie', 'forte pluie'])[w.drops]}`
 }

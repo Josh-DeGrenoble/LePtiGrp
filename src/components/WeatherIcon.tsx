@@ -54,12 +54,13 @@ export function WeatherIcon({ w, size = 36 }: { w: DayWeather; size?: number }) 
         <path d={cloudPath(20, 17 + up * 0.4, 1.2)} fill={u('k')} filter={u('f')} />
         <path d={boltPath(w.drops ? 14 : 20, 29 + up * 0.3)} fill={u('b')} filter={u('f')} />
       </>}
-      {(DROPS[w.kind === 'storm' ? 'storm' : 'rain'][w.drops] ?? []).map(([x, y, k], i) => w.snow
+      {/* pluie et neige : au moins 2 éléments, en alternant goutte / flocon */}
+      {(DROPS[w.kind === 'storm' ? 'storm' : 'rain'][w.mix ? Math.max(2, w.drops) : w.drops] ?? []).map(([x, y, k0], i) => { const k = w.mix && w.drops === 1 ? k0 * 0.75 : k0; return w.snow || (w.mix && i % 2 === 1)
         ? <path key={i} d={flakePath(x, y - 0.5, 3.6 * k)} stroke="#7cc4fa" strokeWidth={1.5} strokeLinecap="round" fill="none" />
         : <g key={i}>
         <path d={dropPath(x, y, k)} fill={u('d')} />
         <ellipse cx={x - 0.9 * k} cy={y + 0.3} rx=".6" ry="1.1" fill="#fff" opacity=".7" />
-      </g>)}
+      </g> })}
     </svg>
   )
 }
