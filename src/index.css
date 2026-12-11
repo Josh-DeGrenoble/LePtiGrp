@@ -1461,6 +1461,9 @@ input, textarea, select { transition: border-color .2s; }
 .tool-fam-title { display: flex; align-items: center; gap: 8px; margin: 0 6px 4px; font-size: 18px; color: var(--fam); font-family: var(--font-title); }
 .tool-fam-title small { font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 10px; background: color-mix(in srgb, var(--fam) 15%, transparent); }
 .tool-fam .list-card { padding: 0 6px; }
+.tool-fam-link { display: inline-flex; align-items: center; gap: 4px; color: inherit; font: inherit; text-align: left; }
+.tool-fam-link svg { transform: rotate(180deg); opacity: .6; flex: none; }
+button.section-title { display: flex; }
 .tool-fam .list-card > .settings-row > svg { color: var(--fam); }
 .tool-fam .section-title { margin: 10px 6px 0; }
 
