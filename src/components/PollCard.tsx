@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { supabase, errMsg, type Poll, type Vote } from '../lib/supabase'
 import { readCache, writeCache } from '../lib/network'
 import { dbWrite, flushWrites } from '../lib/offlineDb'
@@ -25,22 +25,30 @@ export function PollCard({ pollId, compact, version = 0 }: { pollId: string; com
   const [unlocked, setUnlocked] = useState(false)
   // Dans le chat, seuls les 5 premiers choix s'affichent ; « +N autres » ou « Modifier » déplient le reste
   const [open, setOpen] = useState(false)
+  // Dernier vote fait ici : pas de rechargement en plein clic (une coche rapide reviendrait en arrière
+  // une fraction de seconde) ; les échos temps réel attendent 1,2 s après ma dernière coche
+  const lastLocal = useRef(0)
   useEffect(() => {
+    let t = 0
     const load = async () => {
+      const started = Date.now()
       await flushWrites()  // mes votes hors ligne d'abord, sinon ils disparaîtraient à l'affichage
       const [{ data: p }, { data: v }] = await Promise.all([
         supabase.from('polls').select('*').eq('id', pollId).maybeSingle(),
         supabase.from('poll_votes').select('*').eq('poll_id', pollId),
       ])
       if (p) { setPoll(p); writeCache(`poll:${pollId}`, p); notePoll(p) }
+      // j'ai voté pendant le chargement : la réponse est déjà dépassée, on recharge plus tard
+      if (lastLocal.current > started) return soon()
       if (v) { setVotes(v); writeCache(`votes:${pollId}`, v) }
     }
+    const soon = () => { clearTimeout(t); t = window.setTimeout(load, Math.max(300, lastLocal.current + 1200 - Date.now())) }
     load()
     const ch = supabase.channel(`poll-${pollId}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'poll_votes', filter: `poll_id=eq.${pollId}` }, load)
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'polls', filter: `id=eq.${pollId}` }, load)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'poll_votes', filter: `poll_id=eq.${pollId}` }, soon)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'polls', filter: `id=eq.${pollId}` }, soon)
       .subscribe()
-    return () => { supabase.removeChannel(ch) }
+    return () => { clearTimeout(t); supabase.removeChannel(ch) }
   }, [pollId, version, reload])
 
   if (!poll) return <div className="poll muted small">Sondage indisponible</div>
@@ -56,6 +64,7 @@ export function PollCard({ pollId, compact, version = 0 }: { pollId: string; com
     if (closed) return notify('Ce sondage est clôturé.')
     if (locked) return
     // choix unique dans le chat : un vote fait = verrouillé de nouveau
+    lastLocal.current = Date.now()
     if (compact && !poll.multiple) setUnlocked(false)
     const had = mine.includes(option)
     // choix unique : voter ailleurs remplace mon vote
