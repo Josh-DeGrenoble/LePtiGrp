@@ -1454,11 +1454,10 @@ input, textarea, select { transition: border-color .2s; }
 .sched-actions button { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 99px; background: var(--bg); font-size: 14px; font-weight: 600; color: var(--primary); }
 .sched-actions button.danger { margin-left: auto; color: var(--danger); }
 
-/* Pages d'outils : familles Perso / Avec des amis / Conversations à deux / Groupes, chacune un bloc avec sa bande de couleur à gauche (comme la page Tags) */
-.tool-fam { --fam: var(--muted); margin-top: 14px; padding: 12px 6px 2px 10px; background: var(--surface); border-radius: 16px; box-shadow: inset 4px 0 0 var(--fam); }
-.tool-fam.fam-friends { --fam: var(--cal-friends, #16a34a); }
-.tool-fam.fam-dm { --fam: var(--cal-conv, var(--primary)); }
-.tool-fam.fam-group { --fam: var(--cal-group, #d4901a); }
+/* Pages d'outils : un bloc par famille (perso, chaque groupe, amis…), couleur des tags dans l'ordre ;
+   fine bande à gauche, bien colorée en haut et qui s'efface vers le bas */
+.tool-fam { --fam: var(--muted); position: relative; margin-top: 14px; padding: 12px 6px 2px 10px; background: var(--surface); border-radius: 16px; overflow: hidden; }
+.tool-fam::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: linear-gradient(var(--fam), color-mix(in srgb, var(--fam) 0%, transparent)); }
 .tool-fam-title { display: flex; align-items: center; gap: 8px; margin: 0 6px 4px; font-size: 18px; color: var(--fam); font-family: var(--font-title); }
 .tool-fam-title small { font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 10px; background: color-mix(in srgb, var(--fam) 15%, transparent); }
 .tool-fam .list-card { padding: 0 6px; }

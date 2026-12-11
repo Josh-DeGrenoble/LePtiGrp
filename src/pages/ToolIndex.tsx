@@ -9,6 +9,7 @@ import { IconBack, IconLock, IconPlus } from '../components/Icons'
 import type { ConvSummary } from '../lib/supabase'
 import { useOnResume, useOnline } from '../lib/network'
 import { cachedConversations, fetchConversations } from '../lib/myConversations'
+import { TAG_COLORS } from '../lib/friends'
 import { TOOLS, cachedTools, isShared, loadTools, type ToolItem, type ToolKind } from '../lib/tools'
 
 /** Page d'un outil (pense-bêtes, comptes, sondages) : tous mes éléments, rangés par partage */
@@ -29,24 +30,26 @@ export default function ToolIndex({ kind }: { kind: ToolKind }) {
   useOnResume(load)
 
   const convOf = new Map(convs.map((c) => [c.id, c]))
-  // 4 familles, chacune avec sa couleur ; dans une famille de conv, un sous-titre par conversation
-  type Fam = 'perso' | 'friends' | 'dm' | 'group'
-  const FAMS: { key: Fam; label: string }[] = [
-    { key: 'perso', label: 'Perso' }, { key: 'friends', label: 'Avec des amis' },
-    { key: 'dm', label: 'Conversations à deux' }, { key: 'group', label: 'Groupes' },
-  ]
-  const famOf = (i: ToolItem): Fam => i.conversation_id
-    ? (convOf.get(i.conversation_id)?.is_group === false ? 'dm' : 'group')
-    : (i.participants?.length ?? 0) > 1 ? 'friends' : 'perso'
-  const families = FAMS.map((f) => {
-    const list = items.filter((i) => famOf(i) === f.key)
-    const subs = new Map<string, ToolItem[]>()
-    for (const i of list) {
-      const t = f.key === 'dm' || f.key === 'group' ? convOf.get(i.conversation_id!)?.name ?? 'Discussion' : ''
-      subs.set(t, [...(subs.get(t) ?? []), i])
-    }
-    return { ...f, count: list.length, subs: [...subs.entries()].sort(([x], [y]) => x.localeCompare(y, 'fr')) }
-  }).filter((f) => f.count > 0)
+  // Blocs dans l'ordre : Perso, un bloc par groupe, Avec des amis, Amis (convs à deux, un sous-titre par ami).
+  // Couleurs = celles des tags, dans l'ordre des blocs.
+  const nameOf = (id: string) => convOf.get(id)?.name ?? 'Discussion'
+  const isDm = (i: ToolItem) => !!i.conversation_id && convOf.get(i.conversation_id)?.is_group === false
+  const byName = (x: [string, ToolItem[]], y: [string, ToolItem[]]) => x[0].localeCompare(y[0], 'fr')
+  const groupBy = (list: ToolItem[]) => {
+    const m = new Map<string, ToolItem[]>()
+    for (const i of list) m.set(i.conversation_id!, [...(m.get(i.conversation_id!) ?? []), i])
+    return [...m.entries()].map(([id, l]) => [nameOf(id), l] as [string, ToolItem[]]).sort(byName)
+  }
+  const perso = items.filter((i) => !i.conversation_id && (i.participants?.length ?? 0) <= 1)
+  const friends = items.filter((i) => !i.conversation_id && (i.participants?.length ?? 0) > 1)
+  const groups = groupBy(items.filter((i) => i.conversation_id && !isDm(i)))
+  const dms = groupBy(items.filter(isDm))
+  const families = [
+    { key: 'perso', label: 'Perso', count: perso.length, subs: [['', perso]] as [string, ToolItem[]][] },
+    ...groups.map(([name, l], n) => ({ key: `g${n}`, label: name, count: l.length, subs: [['', l]] as [string, ToolItem[]][] })),
+    { key: 'friends', label: 'Avec des amis', count: friends.length, subs: [['', friends]] as [string, ToolItem[]][] },
+    { key: 'dm', label: 'Amis', count: dms.reduce((t, [, l]) => t + l.length, 0), subs: dms },
+  ].filter((f) => f.count > 0).map((f, n) => ({ ...f, color: TAG_COLORS[n % TAG_COLORS.length] }))
 
   return (
     <Screen header={<><BackButton to={backTo} /><h1>{TOOLS[kind].label}</h1><HeaderMenu /></>}>
@@ -57,7 +60,7 @@ export default function ToolIndex({ kind }: { kind: ToolKind }) {
         text="Crée le premier, pour toi seul ou à partager."
         action={<Link to={`/${kind}/new`} state={{ root: st?.root }} className="btn primary with-icon"><IconPlus size={18} /> {TOOLS[kind].newTitle}</Link>} />}
       {families.map((f) => (
-        <section key={f.key} className={`tool-fam fam-${f.key} fade-in`}>
+        <section key={f.key} className="tool-fam fade-in" style={{ '--fam': f.color } as React.CSSProperties}>
           <h2 className="tool-fam-title"><span>{f.label}</span><small>{f.count}</small></h2>
           {f.subs.map(([sub, list]) => (
             <div key={sub}>
