@@ -24,6 +24,7 @@ import { TEXT_SCALES, getTextScale, setTextScale } from '../lib/textScale'
 import { ACCENTS, appColor, getAccent, setAccent } from '../lib/accent'
 import { Link } from 'react-router-dom'
 import { WeatherSettings } from '../components/WeatherSettings'
+import { MySafetyRow } from '../components/SafetyCode'
 
 /** Réglages par défaut de l'activité des outils (enregistrés sur le profil) */
 function ActivityDefaults() {
@@ -225,6 +226,7 @@ function Encryption() {
         <span className="srow-icon"><IconShield /></span>
         <span className="srow-text">Messages chiffrés de bout en bout<small>Actif sur ce téléphone</small></span>
       </div>
+      <MySafetyRow me={id.uid} />
     </SGroup>
   )
 }

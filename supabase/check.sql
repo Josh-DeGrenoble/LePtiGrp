@@ -127,7 +127,7 @@ with c(ordre, fichier, type, a, b) as (values
 
   (27, 'members.sql',       'col',    'conversations', 'share_history'), (27, 'members.sql', 'table', 'conv_key_shares', null),
   (27, 'members.sql',       'fn',     'set_share_history', null), (27, 'members.sql', 'fn', 'log_member', null),
-  (27, 'members.sql',       'trg',    'on_member_log', null),
+  (27, 'members.sql',       'trg',    'on_member_log', null), (27, 'members.sql', 'con', 'conv_key_shares_pkey', 'created_by'),
   (27, 'members.sql',       'src',    'messages_require_e2ee', '''member'''),
 
   (28, 'rights-defaults.sql', 'src',  'default_permission', 'when ''pin'' then ''all'''),

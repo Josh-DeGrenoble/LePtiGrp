@@ -119,5 +119,8 @@ export function clearCache() {
   // Photos gardées hors ligne (profils, groupes, photos chiffrées des convs), pièces jointes des événements,
   // et côté service worker : historique des notifs reçues (titres) et « lu jusqu'à » par conv
   try { ['avatars-v1', 'media-v1', 'event-files-v1', 'push-log-v1', 'notif-read-v1'].forEach((c) => caches.delete(c).catch(() => {})) } catch { /* Cache API absente */ }
+  // notifications encore affichées (aperçus de messages déchiffrés) et données de la session de l'onglet
+  try { navigator.serviceWorker?.getRegistration().then((r) => r?.getNotifications()).then((ns) => ns?.forEach((n) => n.close())).catch(() => {}) } catch { /* rien */ }
+  try { sessionStorage.clear() } catch { /* rien */ }
   forgetDevice()
 }

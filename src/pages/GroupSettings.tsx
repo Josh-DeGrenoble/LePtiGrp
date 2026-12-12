@@ -12,6 +12,7 @@ import { FriendPicker } from '../components/FriendPicker'
 import { IconImages, IconPencil, IconLeave, IconPin, IconPlus, IconStar, IconTrash, IconUserMinus, IconCalendar, IconUserPlus } from '../components/Icons'
 import { SGroup, SRow } from '../components/SettingsRow'
 import { DatePicker } from '../components/DatePicker'
+import { SafetyRow } from '../components/SafetyCode'
 import { eventLabel } from '../lib/format'
 import { Sheet, SheetButton } from '../components/Sheet'
 import { ask, notify } from '../components/Dialog'
@@ -158,6 +159,7 @@ export default function GroupSettings() {
         <SRow icon={<IconImages size={20} />} label="Médias" sub="Toutes les photos de la conversation" onClick={() => nav(`/c/${id}/media`)} />
         {other && <SRow icon={<IconUserPlus size={18} />} label="Code ami" onClick={copyCode} chevron={false}
           right={<span className="friend-code">{copied ? 'Copié !' : other.friend_code}</span>} />}
+        {other && <SafetyRow uid={other.id} name={other.display_name} me={me} />}
       </SGroup>
 
       <LinkedTools convId={id} />

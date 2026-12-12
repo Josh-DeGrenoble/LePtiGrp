@@ -1,3 +1,4 @@
+import { KeyChangeBar } from '../components/SafetyCode'
 import { HeaderMenu } from '../components/HeaderMenu'
 import { linkify } from '../lib/linkify'
 import { PollCard } from '../components/PollCard'
@@ -435,6 +436,7 @@ export default function Chat() {
         aria-label={hiddenNew ? `Filtrer les messages (${hiddenNew} nouveaux masqués)` : 'Filtrer les messages'}><IconFilter filled={active} />
         {hiddenNew > 0 && <span className="filter-dot fade-in">{hiddenNew > 3 ? '+' : hiddenNew}</span>}</button>
     </>} footer={!active && c.mine && <div className="chat-foot">
+      <KeyChangeBar members={c.members} me={me} />
       {!atBottom && <button className="scroll-down pop-in" onClick={toBottom} aria-label={unseen ? `${unseen} nouveaux messages` : 'Aller en bas'}>
         <IconArrowDown />{unseen > 0 && <span className="scroll-badge">{unseen > 99 ? '99+' : unseen}</span>}</button>}
       {c.can('write')
