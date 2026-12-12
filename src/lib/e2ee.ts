@@ -3,10 +3,10 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { supabase } from './supabase'
 import {
   ready, b64, deriveIdentity, randomEntropy, passwordKeys, sealBackup, openBackup, makeEpoch, epochSigOk, openEpoch, sealKeyFor, openSharedKey,
-  sealMessage, openMessage, sigOk, local, type Identity, type EpochRow, type Pins, type Backup, type PhotoRef, type FileRef, type ReplyRef,
+  sealMessage, openMessage, sigOk, local, safetyCode, type Identity, type EpochRow, type Pins, type Backup, type PhotoRef, type FileRef, type ReplyRef,
 } from './crypto/core'
 
-export { parsePhrase, safetyCode } from './crypto/core'
+export { parsePhrase } from './crypto/core'
 export type { ReplyRef } from './crypto/core'
 
 // ---------- État partagé ----------
@@ -279,14 +279,34 @@ function checkPins(uids: string[]) {
     if (!rows.length) continue
     const p = pins[u]
     if (!p) { pins[u] = { signs: rows.map((r) => r.sign_pk) }; dirty = true; continue }
-    // Nouvelle clé (nouveau compte Google, mot de passe réinitialisé…) : acceptée d'office, sans rien bloquer
+    // Nouvelle clé (nouveau téléphone, mot de passe réinitialisé… ou serveur malveillant) : acceptée sans rien bloquer,
+    // mais signalée dans les convs (« la clé de X a changé ») et la vérification du code de sécurité est remise à zéro
     const fresh = rows.filter((r) => !p.signs.includes(r.sign_pk))
-    if (fresh.length) { pins[u] = { signs: [...p.signs, ...fresh.map((r) => r.sign_pk)] }; dirty = true }
+    if (fresh.length) {
+      pins[u] = { signs: [...p.signs, ...fresh.map((r) => r.sign_pk)], ...(u !== me?.uid ? { changedAt: Date.now(), verified: false } : { verified: p.verified }) }
+      dirty = true
+    }
   }
   if (dirty) { local.savePins(pins); emit() }
 }
 
 export const keyChanged = (uid: string) => !!pins[uid]?.pending?.length
+/** Clé changée récemment (moins de 30 jours) et pas encore vue */
+export const keyChangedAt = (uid: string) => { const t = pins[uid]?.changedAt; return t && Date.now() - t < 30 * 86400e3 ? t : null }
+export function dismissKeyChange(uid: string) {
+  const p = pins[uid]
+  if (!p?.changedAt) return
+  pins[uid] = { ...p, changedAt: undefined }
+  local.savePins(pins); emit()
+}
+/** Code de sécurité de la clé actuelle d'un compte (à comparer de vive voix avec celui affiché sur son téléphone) */
+export async function safetyCodeOf(uid: string) {
+  await meReady()
+  if (uid === me?.uid && me) return safetyCode(b64(me.signPk), b64(me.boxPk))
+  const k = (await fetchKeys([uid])).get(uid)?.at(-1)
+  return k ? safetyCode(k.sign_pk, k.box_pk) : null
+}
+export const isVerified = (uid: string) => !!pins[uid]?.verified
 const trusted = (uid: string, signPk: string) => !!pins[uid]?.signs.includes(signPk)
 export const isTrustedKey = trusted
 
@@ -313,25 +333,40 @@ async function loadEpochs(convs: string[]) {
   const { data, error } = await supabase.from('conv_epochs').select('*').in('conversation_id', [...new Set(convs)]).order('epoch')
   if (error) throw error
   const rows = data as EpochRow[]
-  // epochs d'avant mon arrivée : clés partagées par un membre (réglage « historique » du groupe)
-  let shares: Map<string, { pk: string; k: string }> | null = null
+  // epochs d'avant mon arrivée : clés partagées par des membres (réglage « historique » du groupe).
+  // Plusieurs copies possibles (une par membre) : on garde la première qui déchiffre vraiment un message de l'epoch.
+  let shares: Map<string, { pk: string; k: string }[]> | null = null
   for (const r of rows) {
     if (epochs.has(ek(r.conversation_id, r.epoch)) || !epochSigOk(r)) continue
     let key = openEpoch(me, r)
     if (!key) {
       if (!shares) {
         const { data: sh } = await supabase.from('conv_key_shares').select('conversation_id, epoch, pk, k')
-          .in('conversation_id', [...new Set(convs)]).eq('user_id', me.uid)
-        shares = new Map(((sh ?? []) as { conversation_id: string; epoch: number; pk: string; k: string }[]).map((s) => [ek(s.conversation_id, s.epoch), s]))
+          .in('conversation_id', [...new Set(convs)]).eq('user_id', me.uid).order('created_at')
+        shares = new Map()
+        for (const x of (sh ?? []) as { conversation_id: string; epoch: number; pk: string; k: string }[]) {
+          const k = ek(x.conversation_id, x.epoch)
+          shares.set(k, [...(shares.get(k) ?? []), x])
+        }
       }
-      const s = shares.get(ek(r.conversation_id, r.epoch))
-      key = s ? openSharedKey(me, s) : null
+      key = await pickShared(me, r, shares.get(ek(r.conversation_id, r.epoch)) ?? [])
     }
     if (!key) continue
     epochs.set(ek(r.conversation_id, r.epoch), { key, row: r })
     local.saveEpochKey(r.conversation_id, r.epoch, key)  // pour les notifications et le hors-ligne
   }
   return rows
+}
+
+/** Clé d'epoch reçue d'un autre membre : vérifiée sur un vrai message de l'epoch (une fausse clé ne déchiffre rien) */
+async function pickShared(id: Identity, r: EpochRow, list: { pk: string; k: string }[]) {
+  const keys = list.map((s) => openSharedKey(id, s)).filter((k): k is Uint8Array => !!k)
+  if (keys.length <= 1) return keys[0] ?? null
+  const { data } = await supabase.from('messages').select('client_id, ciphertext')
+    .eq('conversation_id', r.conversation_id).eq('epoch', r.epoch).not('ciphertext', 'is', null).limit(1)
+  const sample = (data ?? [])[0] as { client_id: string; ciphertext: string } | undefined
+  if (!sample) return keys[0]  // aucun message dans cette epoch : rien à lire de toute façon
+  return keys.find((k) => openMessage(k, r.conversation_id, r.epoch, sample.client_id, sample.ciphertext)) ?? null
 }
 
 /** Groupe avec « historique pour les nouveaux » : je scelle les clés que j'ai pour les membres qui ne les ont pas.
@@ -345,10 +380,18 @@ export async function shareHistory(conv: string) {
     const [{ data: mem }, rows, { data: done }] = await Promise.all([
       supabase.from('members').select('user_id').eq('conversation_id', conv),
       loadEpochs([conv]),
-      supabase.from('conv_key_shares').select('epoch, user_id').eq('conversation_id', conv),
+      supabase.from('conv_key_shares').select('epoch, user_id, created_by').eq('conversation_id', conv),
     ])
     const uids = ((mem ?? []) as { user_id: string }[]).map((m) => m.user_id).filter((u) => u !== me!.uid)
-    const has = new Set(((done ?? []) as { epoch: number; user_id: string }[]).map((s) => `${s.epoch}:${s.user_id}`))
+    // je partage si je ne l'ai pas déjà fait et s'il y a moins de 3 copies (une fausse copie ne bloque plus personne)
+    const count = new Map<string, number>()
+    const mine = new Set<string>()
+    for (const s of (done ?? []) as { epoch: number; user_id: string; created_by: string }[]) {
+      const k = `${s.epoch}:${s.user_id}`
+      count.set(k, (count.get(k) ?? 0) + 1)
+      if (s.created_by === me!.uid) mine.add(k)
+    }
+    const has = { has: (k: string) => mine.has(k) || (count.get(k) ?? 0) >= 3 }
     await fetchKeys(uids)
     const out: { conversation_id: string; epoch: number; user_id: string; pk: string; k: string }[] = []
     for (const r of rows) {
@@ -360,7 +403,7 @@ export async function shareHistory(conv: string) {
         out.push({ conversation_id: conv, epoch: r.epoch, user_id: u, pk, k: sealKeyFor(key, pk) })
       }
     }
-    if (out.length) await supabase.from('conv_key_shares').upsert(out, { onConflict: 'conversation_id,epoch,user_id', ignoreDuplicates: true })
+    if (out.length) await supabase.from('conv_key_shares').upsert(out, { onConflict: 'conversation_id,epoch,user_id,created_by', ignoreDuplicates: true })
   } catch { /* on réessaiera à la prochaine ouverture */ } finally { sharing.delete(conv) }
 }
 
@@ -415,10 +458,12 @@ export async function encryptMessage(p: { conversation_id: string; client_id: st
 
 /** ok : chiffré et signé par une clé de confiance · unverified : signature valide mais clé non confirmée
  *  legacy : ancien message en clair · locked : clé indisponible · invalid : altéré ou signature fausse */
-export type Plain = { status: 'ok' | 'unverified' | 'legacy' | 'locked' | 'invalid'; text: string; mentions: string[]; mention_all: boolean; photo?: PhotoRef; file?: FileRef; reply?: ReplyRef }
+/** expired : photo / vidéo effacée par la durée de vie des médias de la conv (media-ttl.sql) */
+export type Plain = { status: 'ok' | 'unverified' | 'legacy' | 'locked' | 'invalid'; text: string; mentions: string[]; mention_all: boolean; photo?: PhotoRef; file?: FileRef; reply?: ReplyRef; expired?: boolean }
 export type CipherRow = {
   conversation_id: string; author_id: string | null; content: string | null
   ciphertext?: string | null; epoch?: number | null; client_id?: string | null; mentions?: string[]; mention_all?: boolean
+  media_expired_at?: string | null
 }
 
 const plainCache = new Map<string, Plain>()
@@ -499,5 +544,14 @@ export function useDecrypted(rows: CipherRow[]) {
     decryptRows(rows).then(() => { if (alive) force((n) => n + 1) }).catch(() => {})
     return () => { alive = false }
   }, [rows])
-  return (r: CipherRow) => cachedPlain(r)
+  return (r: CipherRow) => withExpiry(r, cachedPlain(r))
+}
+
+// Photo / vidéo expirée : le fichier n'existe plus, on retire la référence (même objet à chaque rendu)
+const expiredPlain = new WeakMap<Plain, Plain>()
+function withExpiry(r: CipherRow, p: Plain | undefined) {
+  if (!p || !r.media_expired_at || !p.photo) return p
+  let x = expiredPlain.get(p)
+  if (!x) { x = { ...p, photo: undefined, expired: true }; expiredPlain.set(p, x) }
+  return x
 }

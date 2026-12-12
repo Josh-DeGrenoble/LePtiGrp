@@ -24,6 +24,7 @@ import { TEXT_SCALES, getTextScale, setTextScale } from '../lib/textScale'
 import { ACCENTS, appColor, getAccent, setAccent } from '../lib/accent'
 import { Link } from 'react-router-dom'
 import { WeatherSettings } from '../components/WeatherSettings'
+import { MySafetyRow } from '../components/SafetyCode'
 
 /** Réglages par défaut de l'activité des outils (enregistrés sur le profil) */
 function ActivityDefaults() {
@@ -85,7 +86,8 @@ export default function Settings() {
           </button>
         )}
 
-        {/* Ordre : notifications, outils, apparence, aide/dev, puis chiffrement et compte (avec la déconnexion) à la fin */}
+        {/* 3 blocs : Moi (notifications, compte, chiffrement), Appli (réglages de cet appareil), Avancé (replié) */}
+        <h2 className="settings-block">Moi</h2>
         <SGroup title="Notifications" note={push === 'on' || push === 'off' ? 'Le détail (tous les messages, mentions, épinglés) se règle dans chaque conversation.' : undefined}>
           {push === 'needs-install' ? <p className="muted small help">Sur iPhone, installe d'abord l'appli sur l'écran d'accueil (Safari, Partager, « Sur l'écran d'accueil »), puis ouvre-la depuis l'icône.</p>
             : push === 'unsupported' ? <p className="muted small help">{isIos() ? 'Les notifications demandent iOS 16.4 ou plus récent : mets ton iPhone à jour (Réglages, Général, Mise à jour logicielle).' : 'Ce navigateur ne gère pas les notifications.'}</p>
@@ -102,18 +104,6 @@ export default function Settings() {
         </SGroup>
         <PushHistory open={history} onClose={() => setHistory(false)} />
 
-        {profile && <ActivityDefaults />}
-
-        <WeatherSettings />
-
-        <AccentColor />
-
-        <TextSize />
-
-        <DevSection />
-
-        <Encryption />
-
         <SGroup title="Compte">
           {session && hasPassword(session.user) ? <>
             <SRow icon={<IconMail size={18} />} label="Email" sub={session.user.email} onClick={() => setAccount('email')} />
@@ -125,6 +115,23 @@ export default function Settings() {
           <SRow icon={<IconLogout />} label="Se déconnecter" chevron={false}
             onClick={async () => { if (await ask('Se déconnecter ?')) signOut() }} />
         </SGroup>
+
+
+        <Encryption />
+
+        <h2 className="settings-block">Appli</h2>
+        {profile && <ActivityDefaults />}
+
+        <AccentColor />
+
+        <TextSize />
+
+        <WeatherSettings />
+
+        <details className="settings-adv">
+          <summary className="settings-block">Avancé</summary>
+          <DevSection />
+        </details>
 
         <button className="delete-link" onClick={() => setDeleting(true)}>Supprimer mon compte</button>
       </div>
@@ -225,6 +232,7 @@ function Encryption() {
         <span className="srow-icon"><IconShield /></span>
         <span className="srow-text">Messages chiffrés de bout en bout<small>Actif sur ce téléphone</small></span>
       </div>
+      <MySafetyRow me={id.uid} />
     </SGroup>
   )
 }

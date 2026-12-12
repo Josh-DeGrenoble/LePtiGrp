@@ -1,106 +1,90 @@
 # LePtiGrp
 
-Appli de chat de groupe (V1 : chat uniquement). PWA installable sur iPhone et Android depuis un simple lien.
+Appli de groupe entre amis, installable depuis un simple lien (PWA, iPhone et Android) :
+chat chiffré de bout en bout (texte, photos, vidéos, fichiers, réactions, réponses, envoi programmé),
+et outils partagés : pense-bêtes, comptes (qui doit à qui, IBAN chiffré), sondages, calendrier, Père Noël secret.
 
-**Stack** : React + TypeScript + Vite (PWA) · Supabase (Postgres, auth, temps réel).
+**Stack** : React + TypeScript + Vite (PWA, service worker) · Supabase (Postgres, auth, temps réel, stockage, fonction `push`) · libsodium.
 
-## Mise en route (une seule fois)
+## Installer ou mettre à jour la base
 
-1. **Base de données** : Supabase > *SQL Editor* > *New query* > colle le contenu de [`supabase/schema.sql`](supabase/schema.sql) > *Run*.
-   Pour avoir des amis et des convs de test : crée ton compte dans l'appli, puis lance [`supabase/seed.sql`](supabase/seed.sql) de la même façon.
-2. **Photos et droits** : lance ensuite, dans l'ordre, [`supabase/avatars.sql`](supabase/avatars.sql) puis [`supabase/permissions.sql`](supabase/permissions.sql).
-3. **Auth** : Supabase > *Authentication* > *Sign In / Providers* > Email.
-   Pour tester vite, tu peux désactiver *Confirm email* (sinon chaque inscrit doit cliquer un lien reçu par mail).
-4. **URL du site** : une fois l'appli en ligne, renseigne son adresse dans *Authentication* > *URL Configuration* > *Site URL*.
+Un seul fichier : [`supabase/install.sql`](supabase/install.sql), **relançable sans risque**, qui contient tous les
+fichiers SQL dans le bon ordre (généré par `node scripts/build-install.mjs`, ne pas le modifier à la main).
 
-Les clés Supabase (publiques) sont dans `.env`.
+1. Database > *Extensions* : activer `pg_cron` et `pg_net` (le fichier essaie aussi de les activer).
+2. SQL Editor : créer le secret du Vault une fois : `select vault.create_secret('<secret>', 'push_secret');`
+3. SQL Editor > coller `install.sql` en entier > *Run*.
+4. SQL Editor : lancer [`supabase/check.sql`](supabase/check.sql) : toutes les lignes doivent être ✅ OK.
+5. S'ajouter comme admin : `insert into public.app_admins select id from auth.users where email = '<ton email>';`
 
-## Notifications push
+Après une PR qui touche au SQL : relancer `install.sql` puis `check.sql`. Plus de liste de fichiers à lancer dans l'ordre.
 
-1. SQL Editor : lancer [`supabase/push.sql`](supabase/push.sql).
-2. SQL Editor : créer le secret `push_secret` dans le Vault (`select vault.create_secret('<secret>', 'push_secret');`).
-3. Edge Functions > *Deploy a new function* > *Via Editor* : nom `push`, coller [`supabase/functions/push/index.ts`](supabase/functions/push/index.ts), *Deploy*, puis désactiver *Verify JWT* dans ses réglages.
-4. Edge Functions > *Secrets* : `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `PUSH_SECRET` (même valeur que l'étape 2).
-5. Dans l'appli : Paramètres > Notifications > Activer (sur iPhone, depuis l'appli installée sur l'écran d'accueil).
+**Nouveau fichier SQL** : l'ajouter dans `ORDER` de `scripts/build-install.mjs` et dans `check.sql`, puis
+`node scripts/build-install.mjs`. La CI refuse une PR dont `install.sql` n'est pas à jour.
 
-## Avatars de groupe et retours
+Scripts ponctuels (jamais dans `install.sql`) : [`supabase/outils/`](supabase/outils/)
+- `remove-test-accounts.sql` : supprime les comptes de test de `seed.sql` (signalés par `check.sql`)
+- `space.sql` : ce qui prend de la place · `diag-notifs.sql` : notif reçue sans message
+- `reset.sql`, `purge-accounts.sql` : remise à zéro (**irréversible**) · `seed.sql` : ancien jeu de test
 
-SQL Editor : lancer [`supabase/extras.sql`](supabase/extras.sql). Pour voir les retours (bugs, idées) dans ses réglages, s'ajouter comme admin :
-`insert into public.app_admins select id from auth.users where email = '<ton email>';`
+## Fonction push (notifications)
 
-## Remplissage du serveur (admin)
+Edge Functions > `push` > coller [`supabase/functions/push/index.ts`](supabase/functions/push/index.ts) > *Deploy*,
+*Verify JWT* désactivé. Secrets : `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `PUSH_SECRET` (= `push_secret` du Vault).
+La CI vérifie que le fichier compile (une erreur = plus aucune notif serveur).
 
-SQL Editor : lancer [`supabase/usage.sql`](supabase/usage.sql), puis redéployer la fonction `push`. Limites du plan modifiables dans `usage_limits()`.
+## Auth
 
-## Suppression de compte
+Authentication > Providers : Email (et Google si voulu). URL Configuration : *Site URL* = l'adresse de l'appli,
+et `/reset` dans les *Redirect URLs* (mot de passe oublié).
 
-SQL Editor : lancer [`supabase/account.sql`](supabase/account.sql) (après `tools.sql`).
+## Sauvegardes
 
-## Outils du menu ▽ (pense-bêtes, comptes, sondages, rappels)
+Le plan gratuit Supabase n'en fait aucune. Le workflow [`backup.yml`](.github/workflows/backup.yml) fait chaque nuit
+un dump complet (rôles, structure, données, comptes), chiffré avec gpg, gardé 30 jours dans GitHub > *Actions* > *Sauvegarde* > *Artifacts*.
+Il garde aussi le projet éveillé (pause après 7 jours sans activité).
 
-1. Database > *Extensions* : activer `pg_cron`.
-2. SQL Editor : lancer [`supabase/tools.sql`](supabase/tools.sql) (relançable sans risque).
-3. Redéployer la fonction `push` (Edge Functions > `push` > *Code* > coller la nouvelle version > *Deploy*).
+À faire une fois (GitHub > Settings > Secrets and variables > Actions > *New repository secret*) :
+- `SUPABASE_DB_URL` : Supabase > *Connect* > **Session pooler** > URI (remplacer `[YOUR-PASSWORD]` par le mot de passe de la base)
+- `BACKUP_PASSPHRASE` : une longue phrase, **notée ailleurs** (sans elle, la sauvegarde est illisible)
 
-La clé VAPID publique est aussi dans `.env` (`VITE_VAPID_PUBLIC_KEY`).
+Puis Actions > *Sauvegarde* > *Run workflow* pour tester.
 
-## Chiffrement de bout en bout
+Restaurer (dans une base vide, avec le client Postgres) :
 
-1. SQL Editor : lancer [`supabase/e2ee.sql`](supabase/e2ee.sql) (relançable sans risque).
-2. Redéployer la fonction `push` (notifications sans texte en clair côté serveur).
+```bash
+gpg -d leptigrp-AAAA-MM-JJ.tar.gz.gpg | tar xz
+psql "$DB" -f dump/roles.sql && psql "$DB" -f dump/schema.sql && psql "$DB" -f dump/data.sql
+```
 
-Rien à faire pour les utilisateurs : les clés sont liées au compte.
-- À la connexion, un calcul Argon2id sur le téléphone transforme le mot de passe en deux moitiés : l'une est envoyée
-  à Supabase comme mot de passe (le vrai ne quitte jamais le téléphone), l'autre déverrouille la sauvegarde des clés (`key_backups`).
-- Clés du compte (libsodium : X25519 + Ed25519), une clé aléatoire par conversation (renouvelée à chaque arrivée ou départ),
-  scellée pour chaque membre ; messages chiffrés en XChaCha20-Poly1305 et signés.
-- Les comptes créés avant sont convertis automatiquement à leur prochaine connexion.
-- Mot de passe réinitialisé (oubli) = historique chiffré perdu. Le changement de mot de passe dans Paramètres, lui, garde tout.
-- Les anciens messages restent en clair, marqués « non chiffré ». Les outils du menu ▽ ne sont pas encore chiffrés.
-
-## Hors-ligne
-
-L'appli s'ouvre sans réseau (dernières convs et messages en cache). Un message écrit hors-ligne est mis en attente
-et part automatiquement au retour du réseau, sans doublon (`messages.client_id`). Les convs se rechargent au retour du réseau.
+Non sauvegardés : les fichiers des buckets (photos, vidéos : chiffrés, la clé est dans les messages) et les secrets du Vault.
 
 ## Développement
 
 ```bash
 npm install
 npm run dev      # http://localhost:5173
-npm run build    # version de prod dans dist/
+npm test         # tests unitaires (Vitest)
+npm run build    # types + version de prod dans dist/
+npm run lint
 ```
 
-## Mise en ligne (gratuit)
+La CI ([`ci.yml`](.github/workflows/ci.yml)) lance à chaque PR : types, lint, tests, build, compilation de la fonction push,
+et `install.sql` deux fois sur une base Supabase vide puis `check.sql`.
 
-**Vercel** (recommandé) : vercel.com > *Add New Project* > importe le dépôt GitHub > *Deploy*. Chaque push sur `main` redéploie.
-Alternatives : Netlify ou Cloudflare Pages (même principe, `npm run build`, dossier `dist`).
+Mise en ligne : Vercel déploie chaque push sur `main` et crée une préversion par PR (à ouvrir sur le téléphone
+avant de merger une PR qui touche au chat, au chiffrement ou au service worker).
+
+## Chiffrement de bout en bout
+
+- Clés du compte (X25519 + Ed25519) dérivées du mot de passe par Argon2id sur le téléphone : une moitié sert de mot de passe
+  Supabase, l'autre ouvre la sauvegarde des clés (`key_backups`). Le vrai mot de passe ne quitte jamais le téléphone.
+- Une clé par conversation et par « epoch » (renouvelée à chaque arrivée ou départ), scellée pour chaque membre ;
+  messages chiffrés (XChaCha20-Poly1305) et signés. Photos, vidéos, fichiers : une clé par fichier, dans le message chiffré.
+- Mot de passe oublié = historique perdu (sauf si la clé est encore sur le téléphone).
+- Les outils (pense-bêtes, comptes, sondages, calendrier) ne sont pas chiffrés, sauf l'IBAN et les pièces jointes des événements.
 
 ## Installer l'appli sur un téléphone
 
-- **iPhone** : ouvre le lien dans Safari > bouton Partager > *Sur l'écran d'accueil*.
-- **Android** : ouvre le lien dans Chrome > menu ⋮ > *Installer l'application*.
-
-## Fonctionnalités V1
-
-- Compte email + mot de passe
-- Amis : code perso fixe à 5 chiffres ou lien `/add/12345`, ajout instantané, tags privés
-- Page tags : création, couleur, cocher/décocher les amis qui ont le tag
-- Discussions : privées (toucher un ami) ou groupes (bouton +), favoris en haut
-- Appui long sur une conv : favori, notifications, supprimer (masquer), quitter
-- Discussion : mentions `@prénom` / `@tous`, épinglage (durée ou date), filtre des épinglés, suppression
-- Paramètres de groupe : rôles (★ super admin, ☆ admin), inviter/exclure, options, désépingler tout, quitter
-
-Pas encore actifs : bouton réglages, flèche ▽, onglets Dépenses et Courses, médias, notifications push.
-
-## Rôles et droits des groupes
-
-Rôles : ★ super admin, ☆ admin, membre. Le super admin peut tout faire et règle les droits.
-Chaque droit se règle sur **Tous**, **Admins** ou **Super** (défaut entre parenthèses) :
-
-- Écrire des messages (Tous) · Mentionner @tous (Tous) · Épingler (Admins)
-- Supprimer les messages des autres (Admins) · Modifier nom et photo (Admins)
-- Inviter (Admins) · Exclure (Super) · Nommer/retirer des admins (Super)
-
-« Tout le monde admin » fait passer tous les membres au rang d'admin.
-Les règles sont appliquées dans la base (`public.can()`), l'appli ne fait que les refléter (`src/lib/permissions.ts`).
+- **Android** : ouvrir le lien dans Chrome > menu ⋮ > *Installer l'application*.
+- **iPhone** : ouvrir le lien dans Safari > Partager > *Sur l'écran d'accueil*.

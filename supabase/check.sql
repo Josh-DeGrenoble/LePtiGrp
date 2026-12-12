@@ -7,7 +7,8 @@
 --   ⚠️ PARTIEL   le fichier a été lancé mais une partie manque (ou un fichier plus ancien l'a écrasée)
 --   ❌ MANQUANT  aucun élément trouvé
 -- La colonne « manque » liste ce qui n'est pas en base.
--- Non contrôlés (scripts ponctuels) : seed.sql, reset.sql, purge-accounts.sql, diag-notifs.sql.
+-- Non contrôlés (scripts ponctuels, dans supabase/outils/) : seed.sql, reset.sql, purge-accounts.sql, diag-notifs.sql, space.sql.
+-- Dernière ligne : contrôles généraux (tables sans RLS, comptes de test restés en base).
 -- À mettre à jour quand un nouveau fichier SQL est ajouté.
 -- =====================================================================
 with c(ordre, fichier, type, a, b) as (values
@@ -126,7 +127,7 @@ with c(ordre, fichier, type, a, b) as (values
 
   (27, 'members.sql',       'col',    'conversations', 'share_history'), (27, 'members.sql', 'table', 'conv_key_shares', null),
   (27, 'members.sql',       'fn',     'set_share_history', null), (27, 'members.sql', 'fn', 'log_member', null),
-  (27, 'members.sql',       'trg',    'on_member_log', null),
+  (27, 'members.sql',       'trg',    'on_member_log', null), (27, 'members.sql', 'con', 'conv_key_shares_pkey', 'created_by'),
   (27, 'members.sql',       'src',    'messages_require_e2ee', '''member'''),
 
   (28, 'rights-defaults.sql', 'src',  'default_permission', 'when ''pin'' then ''all'''),
@@ -182,7 +183,16 @@ with c(ordre, fichier, type, a, b) as (values
   (38, 'ledger_members.sql', 'fn', 'expense_times', null),
 
   (39, 'conv-defaults.sql', 'def', 'profiles', 'show_tools_default|ledger,event,santa'),
-  (39, 'conv-defaults.sql', 'def', 'conversations', 'share_history|true')
+  (39, 'conv-defaults.sql', 'def', 'conversations', 'share_history|true'),
+  (39, 'media-ttl.sql',     'col',    'conversations', 'media_ttl'), (39, 'media-ttl.sql', 'col', 'messages', 'media_expired_at'),
+  (39, 'media-ttl.sql',     'fn',     'set_media_ttl', null), (39, 'media-ttl.sql', 'cron', 'expire-media', null),
+  (40, 'crashes.sql',       'table',  'crash_reports', null), (40, 'crashes.sql', 'trg', 'crash_guard', null),
+  (40, 'crashes.sql',       'cron',   'crash-cleanup', null),
+  (41, 'ratelimit.sql',     'table',  'rate_hits', null), (41, 'ratelimit.sql', 'fn', 'rate_limit', null),
+  (41, 'ratelimit.sql',     'trg',    'rate_minute', null), (41, 'ratelimit.sql', 'cron', 'rate-cleanup', null),
+
+  -- contrôles généraux (pas un fichier) : toutes les tables protégées par RLS, aucun compte de test (outils/seed.sql)
+  (99, 'contrôles généraux', 'rls', 'public', null), (99, 'contrôles généraux', 'notest', null, null)
 ),
 r as (
   select ordre, fichier, type, a, b, case type
@@ -219,6 +229,9 @@ r as (
                        else not has_function_privilege('authenticated', a, 'EXECUTE') end
     when 'mime' then exists (select 1 from storage.buckets where id = a and b = any(allowed_mime_types))
     -- aucune fonction de l'appli appelable sans compte (rôle anon)
+    when 'rls' then not exists (select 1 from pg_class t join pg_namespace n on n.oid = t.relnamespace
+                       where n.nspname = a and t.relkind = 'r' and not t.relrowsecurity)
+    when 'notest' then not exists (select 1 from auth.users where email like '%@test.leptigrp')
     when 'noanon' then not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
                        where n.nspname = a and p.prokind in ('f', 'p') and has_function_privilege('anon', p.oid, 'EXECUTE')
                          and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e'))
@@ -241,6 +254,9 @@ select ordre,
            when 'noexec' then a || ' appelable'
            when 'mime' then 'bucket ' || a || ' accepte tous les types'
            when 'noanon' then 'fonctions appelables sans compte'
+           when 'rls' then 'tables sans RLS : ' || (select string_agg(t.relname, ' ') from pg_class t join pg_namespace n on n.oid = t.relnamespace
+                       where n.nspname = a and t.relkind = 'r' and not t.relrowsecurity)
+           when 'notest' then 'comptes de test @test.leptigrp présents (outils/seed.sql) : les supprimer'
            when 'upd' then a || '.' || b || ' non modifiable'
            when 'svc' then 'service_role sans accès à ' || a
            when 'pol' then 'policy « ' || split_part(b, '|', 1) || ' » pas à jour'

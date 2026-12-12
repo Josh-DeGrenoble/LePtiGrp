@@ -1,0 +1,85 @@
+import { beforeAll, describe, expect, it } from 'vitest'
+import {
+  ready, b64, deriveIdentity, randomEntropy, makeEpoch, epochSigOk, openEpoch, sealMessage, openMessage, sigOk,
+  sealKeyFor, openSharedKey, safetyCode, passwordKeys, sealBackup, openBackup, sealFile, openFile, type Identity,
+} from './core'
+
+let alice: Identity, bob: Identity, eve: Identity
+beforeAll(async () => {
+  await ready()
+  alice = deriveIdentity('alice', randomEntropy())
+  bob = deriveIdentity('bob', randomEntropy())
+  eve = deriveIdentity('eve', randomEntropy())
+})
+const members = () => ({ alice: b64(alice.boxPk), bob: b64(bob.boxPk) })
+
+describe('clés de conversation (epochs)', () => {
+  it('chaque membre ouvre la même clé, pas les autres', () => {
+    const { row, key } = makeEpoch(alice, 'conv', 1, members())
+    expect(epochSigOk(row)).toBe(true)
+    expect(openEpoch(bob, row)).toEqual(key)
+    expect(openEpoch(eve, row)).toBeNull()
+  })
+  it('une epoch modifiée (membre ajouté en douce) n’est plus valide', () => {
+    const { row } = makeEpoch(alice, 'conv', 1, members())
+    const forged = { ...row, keys: { ...row.keys, eve: { pk: b64(eve.boxPk), k: row.keys.bob.k } } }
+    expect(epochSigOk(forged)).toBe(false)
+  })
+})
+
+describe('messages', () => {
+  it('aller-retour chiffrer / déchiffrer, signature de l’auteur', () => {
+    const { key } = makeEpoch(alice, 'conv', 1, members())
+    const ct = sealMessage(alice, key, 'conv', 1, 'cid-1', { t: 'Salut 👋', m: [], a: false })
+    const out = openMessage(key, 'conv', 1, 'cid-1', ct)!
+    expect(out.body.t).toBe('Salut 👋')
+    expect(out.body.u).toBe('alice')
+    expect(sigOk(out.sig, out.signed, b64(alice.signPk))).toBe(true)
+    expect(sigOk(out.sig, out.signed, b64(eve.signPk))).toBe(false)
+  })
+  it('déplacé dans une autre conv, epoch ou id : illisible', () => {
+    const { key } = makeEpoch(alice, 'conv', 1, members())
+    const ct = sealMessage(alice, key, 'conv', 1, 'cid-1', { t: 'x', m: [], a: false })
+    expect(openMessage(key, 'autre', 1, 'cid-1', ct)).toBeNull()
+    expect(openMessage(key, 'conv', 2, 'cid-1', ct)).toBeNull()
+    expect(openMessage(key, 'conv', 1, 'cid-2', ct)).toBeNull()
+  })
+  it('mauvaise clé : illisible', () => {
+    const { key } = makeEpoch(alice, 'conv', 1, members())
+    const other = makeEpoch(alice, 'conv', 1, members()).key
+    const ct = sealMessage(alice, key, 'conv', 1, 'c', { t: 'x', m: [], a: false })
+    expect(openMessage(other, 'conv', 1, 'c', ct)).toBeNull()
+  })
+})
+
+describe('historique partagé et sauvegarde', () => {
+  it('clé partagée : seul le destinataire l’ouvre', () => {
+    const { key } = makeEpoch(alice, 'conv', 1, members())
+    const s = { pk: b64(eve.boxPk), k: sealKeyFor(key, b64(eve.boxPk)) }
+    expect(openSharedKey(eve, s)).toEqual(key)
+    expect(openSharedKey(bob, s)).toBeNull()
+  })
+  it('sauvegarde des clés : le bon mot de passe l’ouvre, pas un autre', () => {
+    const ent = randomEntropy()
+    const good = passwordKeys('un mot de passe solide')
+    const b = sealBackup(ent, good.kekRoot)
+    expect(openBackup(b, good.kekRoot)).toEqual(ent)
+    expect(openBackup(b, passwordKeys('autre chose').kekRoot)).toBeNull()
+  }, 30000)
+  it('fichier chiffré : aller-retour et altération détectée', () => {
+    const data = new Uint8Array([1, 2, 3, 4, 5])
+    const { key, data: sealed } = sealFile(data)
+    expect(openFile(sealed, key)).toEqual(data)
+    const bad = sealed.slice(); bad[bad.length - 1] ^= 1
+    expect(openFile(bad, key)).toBeNull()
+  })
+})
+
+describe('code de sécurité', () => {
+  it('stable pour une clé, différent pour une autre, 6 groupes de 5 chiffres', () => {
+    const a = safetyCode(b64(alice.signPk), b64(alice.boxPk))
+    expect(a).toBe(safetyCode(b64(alice.signPk), b64(alice.boxPk)))
+    expect(a).not.toBe(safetyCode(b64(bob.signPk), b64(bob.boxPk)))
+    expect(a).toMatch(/^\d{5}( \d{5}){5}$/)
+  })
+})

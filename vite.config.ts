@@ -29,6 +29,8 @@ export default defineConfig({
             { name: 'vendor-sodium', test: /node_modules[\\/]libsodium/ },
             { name: 'vendor-react', test: /node_modules[\\/](react|react-dom|scheduler|react-router|react-router-dom)[\\/]/ },
             { name: 'vendor-supabase', test: /node_modules[\\/](@supabase|iceberg-js)[\\/]/ },
+            // compression des vidéos avant envoi : chargé seulement à l'envoi d'une vidéo, jamais préchargé
+            { name: 'vendor-video', test: /node_modules[\\/]mediabunny[\\/]/ },
           ],
         },
       },
@@ -46,6 +48,7 @@ export default defineConfig({
       manifest: false,
       injectManifest: {
         globPatterns: ['**/*.{js,mjs,css,html,svg,png,woff2}'],  // mjs : moteur pdf.js (PDF joints lisibles hors ligne)
+        globIgnores: ['**/vendor-video-*.js'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         // Le service worker est un script classique : `import.meta` (utilisé par libsodium) y est interdit
         // et empêcherait toute mise à jour de l'appli. On le remplace par l'adresse du service worker.

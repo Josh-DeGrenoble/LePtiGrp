@@ -213,7 +213,8 @@ export function sigOk(sig: string, signed: string, signPk: string) {
 // ---------- Stockage local (IndexedDB, partagé avec le service worker) ----------
 
 /** Clés publiques déjà vues pour chaque compte (confiance au premier contact) */
-export type Pin = { signs: string[]; pending?: { sign_pk: string; box_pk: string }[]; verified?: boolean }
+/** changedAt : nouvelle clé arrivée pour un compte déjà connu (affiche « la clé de X a changé » jusqu'à ce qu'on l'ait vue) */
+export type Pin = { signs: string[]; pending?: { sign_pk: string; box_pk: string }[]; verified?: boolean; changedAt?: number }
 export type Pins = Record<string, Pin>
 
 const store = createStore('lpg-e2ee', 'kv')

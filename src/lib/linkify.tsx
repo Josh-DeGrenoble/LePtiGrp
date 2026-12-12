@@ -30,7 +30,7 @@ export function linkify(text: string, key = 'l', inButton = false): ReactNode[] 
       const tel = num.replace(/\(0\)/, '').replace(/[^\d+]/g, '').replace(/^00/, '+')
       if (at > last) out.push(text.slice(last, at))
       out.push(inButton
-        ? <span key={`${key}${i++}`} className="msg-link" role="link" tabIndex={0} onClick={(e) => { e.stopPropagation(); location.href = `tel:${tel}` }}>{num}</span>
+        ? <span key={`${key}${i++}`} className="msg-link" role="link" tabIndex={0} onClick={(e) => { e.stopPropagation(); location.href = `tel:${tel}` }} onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); location.href = `tel:${tel}` } }}>{num}</span>
         : <a key={`${key}${i++}`} className="msg-link" href={`tel:${tel}`} onClick={(e) => e.stopPropagation()}>{num}</a>)
       last = at + num.length
       continue
@@ -40,7 +40,7 @@ export function linkify(text: string, key = 'l', inButton = false): ReactNode[] 
     if (at > last) out.push(text.slice(last, at))
     const href = /^https?:\/\//i.test(url) ? url : `https://${url}`
     out.push(inButton
-      ? <span key={`${key}${i++}`} className="msg-link" role="link" tabIndex={0} onClick={(e) => { e.stopPropagation(); window.open(href, '_blank', 'noopener') }}>{url}</span>
+      ? <span key={`${key}${i++}`} className="msg-link" role="link" tabIndex={0} onClick={(e) => { e.stopPropagation(); window.open(href, '_blank', 'noopener') }} onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); window.open(href, '_blank', 'noopener') } }}>{url}</span>
       : <a key={`${key}${i++}`} className="msg-link" href={href} target="_blank" rel="noopener noreferrer"
         onClick={(e) => e.stopPropagation()}>{url}</a>)
     last = at + url.length

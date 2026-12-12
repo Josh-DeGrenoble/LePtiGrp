@@ -1,0 +1,56 @@
+# Contrôle automatique de chaque PR et de chaque push sur main.
+# Rien n'est déployé ici : Vercel continue de déployer de son côté.
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: Appli (types, lint, tests, build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Types (tsc) + build (vite, contrôle « pas d'import.meta dans sw.js »)
+        run: npm run build
+      - name: Lint (oxlint)
+        run: npm run lint
+      - name: Tests unitaires
+        run: npm test --if-present
+      - name: Fonction push (non vérifiée par le build)
+        run: npx -y esbuild@0.25.12 supabase/functions/push/index.ts --format=esm --log-level=warning > /dev/null
+      - name: install.sql à jour
+        run: node scripts/build-install.mjs --check
+
+  sql:
+    name: SQL (install.sql lancé 2 fois + check.sql)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: supabase/setup-cli@v1
+        with: { version: 3.6.0 }
+      - name: Base Supabase locale (Postgres + auth + storage)
+        run: |
+          mkdir /tmp/sb && cd /tmp/sb && supabase init --force > /dev/null
+          supabase start -x studio,imgproxy,inbucket,mailpit,edge-runtime,logflare,vector,supavisor,postgres-meta,storage-api,realtime,kong,postgrest
+      - name: install.sql (1er passage, base vide)
+        env: { PGPASSWORD: postgres }
+        run: psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -q -v ON_ERROR_STOP=1 -f supabase/install.sql
+      - name: Données comme en prod (message supprimé, chiffré…)
+        env: { PGPASSWORD: postgres }
+        run: psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -q -v ON_ERROR_STOP=1 -f .github/sql/ci-data.sql
+      - name: install.sql (2e passage, doit être relançable)
+        env: { PGPASSWORD: postgres }
+        run: psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -q -v ON_ERROR_STOP=1 -f supabase/install.sql
+      - name: check.sql tout vert
+        env: { PGPASSWORD: postgres }
+        run: |
+          psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -q -f supabase/check.sql | tee /tmp/check.txt
+          if grep -E "PARTIEL|MANQUANT" /tmp/check.txt; then echo "::error::check.sql n'est pas tout vert"; exit 1; fi

@@ -82,6 +82,16 @@ create table if not exists public.conv_key_shares (
   primary key (conversation_id, epoch, user_id),
   foreign key (conversation_id, epoch) references public.conv_epochs on delete cascade
 );
+-- Plusieurs membres peuvent partager la même clé avec un nouveau (une copie chacun) : un membre malveillant qui
+-- envoie une fausse clé en premier ne prive plus le nouveau de l'historique (le téléphone essaie chaque copie
+-- et garde celle qui déchiffre vraiment les messages de l'epoch).
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'conv_key_shares_pkey'
+                 and pg_get_constraintdef(oid) ilike '%created_by%') then
+    alter table public.conv_key_shares drop constraint if exists conv_key_shares_pkey;
+    alter table public.conv_key_shares add primary key (conversation_id, epoch, user_id, created_by);
+  end if;
+end $$;
 alter table public.conv_key_shares enable row level security;
 drop policy if exists "shares read" on public.conv_key_shares;
 create policy "shares read" on public.conv_key_shares for select to authenticated using (public.is_member(conversation_id));

@@ -65,10 +65,14 @@ grant select, insert on public.conv_epochs to authenticated;
 alter table public.messages add column if not exists epoch int;
 alter table public.messages add column if not exists ciphertext text;
 alter table public.messages alter column content drop not null;
+-- deleted_at (deleted.sql) est déjà dans la contrainte : relancer ce fichier après deleted.sql
+-- ne doit pas refuser les messages supprimés (12/12).
+alter table public.messages add column if not exists deleted_at timestamptz;
 alter table public.messages drop constraint if exists messages_content_check;
 alter table public.messages add constraint messages_content_check check (
   (ciphertext is null and content is not null and length(content) between 1 and 4000)
   or (ciphertext is not null and content is null and epoch is not null and client_id is not null and length(ciphertext) <= 24000)
+  or (deleted_at is not null and ciphertext is null and content is null)
 );
 
 -- Plus aucun nouveau message en clair (sauf la carte d'un sondage, qui ne contient que son titre)

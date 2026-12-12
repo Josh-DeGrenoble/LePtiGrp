@@ -1,0 +1,47 @@
+# Sauvegarde quotidienne de la base Supabase (le plan gratuit n'en fait aucune).
+# Fichier chiffré (gpg) gardé 30 jours dans les « artifacts » de GitHub Actions.
+# Le même passage garde le projet éveillé (pause après 7 jours sans activité sur le plan gratuit).
+#
+# Secrets à créer une fois (GitHub > Settings > Secrets and variables > Actions) :
+#   SUPABASE_DB_URL    Supabase > Connect > « Session pooler » (URI avec le mot de passe de la base)
+#   BACKUP_PASSPHRASE  une longue phrase secrète, notée ailleurs : sans elle la sauvegarde est illisible
+# Restaurer : voir README, section « Sauvegardes ».
+name: Sauvegarde
+on:
+  schedule:
+    - cron: '17 3 * * *'   # chaque nuit, 3 h 17 UTC
+  workflow_dispatch:        # bouton « Run workflow » pour lancer à la main
+
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: supabase/setup-cli@v1
+        with: { version: 3.6.0 }
+      - name: Vérifier les secrets
+        env:
+          DB: ${{ secrets.SUPABASE_DB_URL }}
+          PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          if [ -z "$DB" ] || [ -z "$PASS" ]; then echo "::error::Secrets SUPABASE_DB_URL et BACKUP_PASSPHRASE manquants"; exit 1; fi
+      - name: Dump (rôles, structure, données : public, auth, storage…)
+        env: { DB: '${{ secrets.SUPABASE_DB_URL }}' }
+        run: |
+          mkdir dump && cd dump
+          supabase db dump --db-url "$DB" --role-only -f roles.sql
+          supabase db dump --db-url "$DB" -f schema.sql
+          supabase db dump --db-url "$DB" --data-only --use-copy -f data.sql
+          ls -la
+      - name: Chiffrer
+        env: { PASS: '${{ secrets.BACKUP_PASSPHRASE }}' }
+        run: |
+          name=leptigrp-$(date -u +%Y-%m-%d)
+          tar czf $name.tar.gz dump
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$PASS" --symmetric --cipher-algo AES256 -o $name.tar.gz.gpg $name.tar.gz
+          rm -rf dump $name.tar.gz
+          echo "NAME=$name" >> $GITHUB_ENV
+      - uses: actions/upload-artifact@v5
+        with:
+          name: ${{ env.NAME }}
+          path: ${{ env.NAME }}.tar.gz.gpg
+          retention-days: 30

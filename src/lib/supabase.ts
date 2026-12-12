@@ -24,6 +24,8 @@ export type ConvSummary = {
   show_tools?: ToolKey[] | null; notify_tools?: ToolKey[] | null; last_kind?: 'msg' | 'activity' | 'member'
   /** dernier message supprimé (deleted-preview.sql) et son type (photo, vidéo, fichier) */
   last_deleted?: boolean; last_media_kind?: 'photo' | 'video' | 'file' | null
+  /** nombre de membres (deleted-preview.sql) */
+  members?: number
 }
 
 export type Conversation = {
@@ -32,6 +34,8 @@ export type Conversation = {
   event_date?: string | null
   /** Les nouveaux membres reçoivent les clés des anciens messages (members.sql) */
   share_history?: boolean
+  /** Photos et vidéos effacées après N jours (media-ttl.sql) ; null = gardées */
+  media_ttl?: number | null
   everyone_admin: boolean; permissions: Partial<Record<string, 'all' | 'admins' | 'super'>>
 }
 
@@ -53,6 +57,8 @@ export type Message = {
   content: string | null; ciphertext?: string | null; epoch?: number | null; has_media?: boolean
   /** photo / vidéo / fichier (snap.sql) ; null = ancien message */
   media_kind?: 'photo' | 'video' | 'file' | null
+  /** photo / vidéo effacée par la durée de vie des médias de la conv */
+  media_expired_at?: string | null
   mentions: string[]; mention_all: boolean
   pinned_at: string | null; pinned_until: string | null; pinned_by: string | null; created_at: string
   client_id?: string | null; poll_id?: string | null

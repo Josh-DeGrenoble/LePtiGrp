@@ -8,8 +8,10 @@ export type { PhotoRef, FileRef }
 const BUCKET = 'media'
 const MAX = 1600       // côté le plus long, en pixels
 const QUALITY = 0.8
-/** Plafond d'une vidéo (le bucket accepte 50 Mo, chiffrement compris) */
-export const VIDEO_MAX = 45 * 1024 * 1024
+/** Taille max d'une vidéo envoyée (après compression) : le stockage gratuit fait 1 Go en tout */
+export const VIDEO_MAX = 20 * 1024 * 1024
+/** Taille max d'une vidéo choisie (elle est compressée en 720p avant l'envoi) */
+export const VIDEO_INPUT_MAX = 600 * 1024 * 1024
 /** Plafond d'un fichier joint */
 export const FILE_MAX = 20 * 1024 * 1024
 
@@ -250,10 +252,49 @@ async function probeVideo(file: Blob): Promise<{ w: number; h: number; d: number
   } finally { v.removeAttribute('src'); v.load(); URL.revokeObjectURL(url) }
 }
 
-/** Chiffre la vidéo telle quelle (pas de recompression) et l'envoie ; renvoie la référence à mettre dans le message */
-export async function uploadVideo(conv: string, clientId: string, file: File): Promise<PhotoRef> {
+const VIDEO_LONG_SIDE = 1280   // 720p
+const VIDEO_BITRATE = 1_800_000
+/** Vidéo recompressée sur le téléphone (720p, ~1,8 Mbit/s, ≈ 14 Mo la minute) avec WebCodecs.
+ *  null si le téléphone ne sait pas faire (navigateur trop ancien) ou si le résultat n'est pas plus léger. */
+export async function compressVideo(file: File, onPct?: (pct: number) => void): Promise<File | null> {
+  if (typeof VideoEncoder === 'undefined') return null
+  try {
+    const mb = await import('mediabunny')
+    const input = new mb.Input({ source: new mb.BlobSource(file), formats: mb.ALL_FORMATS })
+    const output = new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: 'in-memory' }), target: new mb.BufferTarget() })
+    const conv = await mb.Conversion.init({
+      input, output, showWarnings: false,
+      video: async (track) => {
+        const w = await track.getDisplayWidth(), h = await track.getDisplayHeight()
+        const big = Math.max(w, h) > VIDEO_LONG_SIDE
+        const size = !big ? {} : w >= h ? { width: VIDEO_LONG_SIDE } : { height: VIDEO_LONG_SIDE }
+        return { ...size, codec: 'avc', bitrate: VIDEO_BITRATE, forceTranscode: true }
+      },
+      audio: { codec: 'aac', bitrate: 96_000 },
+    })
+    // pas d'encodeur H.264 sur ce téléphone : la piste vidéo serait jetée (il ne resterait que le son)
+    if (!conv.isValid || !conv.utilizedTracks.some((t) => t.isVideoTrack())) return null
+    conv.onProgress = (p) => onPct?.(Math.round(p * 100))
+    await conv.execute()
+    const buf = output.target.buffer
+    if (!buf || buf.byteLength >= file.size) return null
+    return new File([buf], file.name.replace(/\.[^.]+$/, '') + '.mp4', { type: 'video/mp4' })
+  } catch (e) {
+    console.warn('Compression vidéo impossible', e)
+    return null
+  }
+}
+
+/** Compresse (si utile), chiffre et envoie la vidéo ; renvoie la référence à mettre dans le message.
+ *  onPct : avancement de la compression (0 à 100). */
+export async function uploadVideo(conv: string, clientId: string, original: File, onPct?: (pct: number) => void): Promise<PhotoRef> {
   if (!navigator.onLine) throw new Error('Il faut du réseau pour envoyer une vidéo.')
-  if (file.size > VIDEO_MAX) throw new Error(`Vidéo trop lourde (${Math.round(file.size / 1048576)} Mo) : 45 Mo maximum. Coupe-la ou filme en 720p.`)
+  if (original.size > VIDEO_INPUT_MAX) throw new Error(`Vidéo trop lourde (${Math.round(original.size / 1048576)} Mo). Coupe-la avant de l'envoyer.`)
+  let file = original
+  if (original.size > 6 * 1024 * 1024) file = (await compressVideo(original, onPct)) ?? original
+  if (file.size > VIDEO_MAX) throw new Error(file === original
+    ? `Vidéo trop lourde (${Math.round(file.size / 1048576)} Mo) : 20 Mo maximum, et ce téléphone ne sait pas la compresser. Coupe-la ou filme en 720p.`
+    : `Vidéo trop longue : ${Math.round(file.size / 1048576)} Mo même compressée, 20 Mo maximum (environ 1 min 30). Coupe-la en plusieurs morceaux.`)
   const info = await probeVideo(file)
   await ready()
   const plain = new Uint8Array(await file.arrayBuffer())

@@ -11,7 +11,7 @@ const MODES: { mode: Share['mode']; label: string }[] = [{ mode: 'me', label: 'M
 /** Avec qui partager un outil : moi seul, les membres d'une conv, ou des amis choisis (filtre par tags) */
 export function ShareChooser({ value, onChange, noSolo }: { value: Share; onChange: (s: Share) => void; noSolo?: boolean }) {
   const [convs, setConvs] = useState<ConvSummary[]>(cachedConversations)
-  const sizes = useConvSizes()
+  const sizes = useConvSizes(convs)
   useEffect(() => {
     fetchConversations().then((d) => { if (d) setConvs(d) })
   }, [])

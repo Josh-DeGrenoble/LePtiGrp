@@ -23,6 +23,19 @@ const SOFT: Record<string, string> = {
   '#92400e': '#8a5a36', // marron
 }
 export const appColor = (tag: string) => SOFT[tag] ?? tag
+
+/** Luminance relative (WCAG) d'une couleur #rrggbb */
+function luminance(hex: string) {
+  const [r, g, b] = [1, 3, 5].map((i) => { const c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4 })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+export const contrast = (a: string, b: string) => { const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05) }
+/** Texte lisible sur une couleur : blanc s'il atteint le seuil WCAG (4,5:1), sinon le plus contrasté des deux */
+export function textOn(bg: string) {
+  if (!/^#[0-9a-f]{6}$/i.test(bg)) return '#fff'
+  const white = contrast(bg, '#ffffff'), dark = contrast(bg, '#111111')
+  return white >= 4.5 || white >= dark ? '#fff' : '#111'
+}
 const KEY = 'accent'
 
 export function getAccent(): string {
@@ -32,6 +45,9 @@ export function applyAccent(v = getAccent()) {
   const root = document.documentElement
   root.style.setProperty('--primary', appColor(v))
   root.style.setProperty('--mine', appColor(v))
+  // jaune, vert, turquoise… : texte foncé sur les boutons et mes bulles (le blanc y serait illisible)
+  root.style.setProperty('--primary-text', textOn(appColor(v)))
+  root.style.setProperty('--mine-text', textOn(appColor(v)))
   // jaune : les messages épinglés (jaunes aussi) prennent une autre couleur
   if (v === '#f59e0b') root.dataset.accent = 'amber'; else delete root.dataset.accent
   const cal = calendarColors(appColor(v))

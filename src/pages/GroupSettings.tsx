@@ -12,6 +12,7 @@ import { FriendPicker } from '../components/FriendPicker'
 import { IconImages, IconPencil, IconLeave, IconPin, IconPlus, IconStar, IconTrash, IconUserMinus, IconCalendar, IconUserPlus } from '../components/Icons'
 import { SGroup, SRow } from '../components/SettingsRow'
 import { DatePicker } from '../components/DatePicker'
+import { SafetyRow } from '../components/SafetyCode'
 import { eventLabel } from '../lib/format'
 import { Sheet, SheetButton } from '../components/Sheet'
 import { ask, notify } from '../components/Dialog'
@@ -45,6 +46,7 @@ export default function GroupSettings() {
   const [copied, setCopied] = useState(false)
   useEffect(() => { loadFriends().then((d) => setFriendIds(d.friends.map((f) => f.id))).catch(() => {}) }, [])
 
+  const adminIds = useAdminIds()  // avant le return : un hook après un return conditionnel fait planter la page
   if (!c.conv || !c.mine) return null
   const conv = c.conv
   const isSuper = c.role === 'super_admin'
@@ -88,7 +90,6 @@ export default function GroupSettings() {
   }
 
   const other = c.other
-  const adminIds = useAdminIds()
   const isFriend = !!other && friendIds.includes(other.id)
   // l'admin de l'appli est ami avec tout le monde : on ne peut pas le retirer (ni lui retirer quelqu'un)
   const canUnfriend = isFriend && !adminIds.includes(other!.id) && !adminIds.includes(me ?? '')
@@ -158,6 +159,7 @@ export default function GroupSettings() {
         <SRow icon={<IconImages size={20} />} label="Médias" sub="Toutes les photos de la conversation" onClick={() => nav(`/c/${id}/media`)} />
         {other && <SRow icon={<IconUserPlus size={18} />} label="Code ami" onClick={copyCode} chevron={false}
           right={<span className="friend-code">{copied ? 'Copié !' : other.friend_code}</span>} />}
+        {other && <SafetyRow uid={other.id} name={other.display_name} me={me} />}
       </SGroup>
 
       <LinkedTools convId={id} />
@@ -185,6 +187,18 @@ export default function GroupSettings() {
         })}
         {c.can('invite') && <SRow icon={<IconPlus size={20} />} label="Ajouter des membres" onClick={() => setAdding(true)} chevron={false} />}
       </SGroup>}
+
+      <SGroup title="Photos et vidéos" note="Au-delà, les photos et vidéos de la conversation sont effacées du serveur (le message reste, marqué « expirée »). Les fichiers joints sont gardés. Pense à enregistrer celles que tu veux garder.">
+        <SRow icon={<IconImages size={20} />} label="Garder" chevron={false}
+          right={<select className="repeat-select" value={conv.media_ttl ?? ''} disabled={conv.is_group && !c.can('edit_info')} aria-label="Durée de conservation des photos et vidéos"
+            onChange={async (e) => {
+              const days = e.target.value ? Number(e.target.value) : null
+              if (days && !(await ask(`Effacer les photos et vidéos de plus de ${days} jours, pour tous les membres ? Elles ne pourront pas être récupérées.`))) return
+              call('set_media_ttl', { conv: id, days })
+            }}>
+            <option value="">Pour toujours</option><option value="365">1 an</option><option value="90">90 jours</option><option value="30">30 jours</option><option value="7">7 jours</option>
+          </select>} />
+      </SGroup>
 
       <SGroup title="Mes notifications">
         <NotifToggles prefs={c.mine} onChange={setNotif} />

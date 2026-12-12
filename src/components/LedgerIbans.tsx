@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Toggle } from './Sheet'
 import { notify } from './Dialog'
-import { IconCheck, IconCopy } from './Icons'
+import { IconCheck, IconCopy, IconEye, IconEyeOff } from './Icons'
 import { ProfileEditor } from './ProfileEditor'
 import { supabase, errMsg, type Profile, liveChannel } from '../lib/supabase'
 import { useE2EE } from '../lib/e2ee'
@@ -32,14 +32,20 @@ export function useLedgerIbans(ledgerId: string, people: string[], enabled: bool
 }
 
 /** IBAN d'une personne, déplié sous sa ligne quand on touche « IBAN » : titulaire, numéro complet, copier */
+/** IBAN masqué (4 premiers et 4 derniers caractères) : affiché en entier au toucher, remasqué après 20 s */
+const maskIban = (iban: string) => formatIban(iban.slice(0, 4) + '•'.repeat(Math.max(0, iban.length - 8)) + iban.slice(-4))
 export function IbanDetails({ iban }: { iban: SharedIban }) {
   const [copied, setCopied] = useState(false)
+  const [shown, setShown] = useState(false)
+  useEffect(() => { if (!shown) return; const t = setTimeout(() => setShown(false), 20000); return () => clearTimeout(t) }, [shown])
   const copy = async () => { await copyIban(iban.iban); setCopied(true); setTimeout(() => setCopied(false), 2000) }
   return (
     <div className="iban-details fade-in">
       <div className="iban-main">
         {iban.holder && <small>Titulaire : {iban.holder}</small>}
-        <span className="iban-num">{formatIban(iban.iban)}</span>
+        <button className="iban-num iban-reveal" onClick={() => setShown(!shown)} aria-label={shown ? 'Masquer l\'IBAN' : 'Afficher l\'IBAN en entier'}>
+          {shown ? formatIban(iban.iban) : maskIban(iban.iban)}{shown ? <IconEyeOff size={15} /> : <IconEye size={15} />}
+        </button>
         {!iban.verified && <small className="iban-warn">⚠️ Signature non vérifiée : demande-lui de confirmer avant de virer.</small>}
       </div>
       {iban.verified && <button className="iban-copy" onClick={copy}>{copied ? <><IconCheck size={16} /> Copié</> : <><IconCopy size={16} /> Copier</>}</button>}
