@@ -3,6 +3,7 @@
 -- À lancer APRÈS activity.sql, snap.sql et security2.sql (à relancer si activity.sql est relancé).
 --   1. my_conversations() renvoie aussi last_deleted / last_media_kind : l'accueil affiche
 --      « Message supprimé » / « Photo supprimée ».
+--      + members : nombre de membres (remplace l'appel séparé à conv_sizes())
 --   2. delete_message() prévient la fonction push (event 'deleted') : la notif déjà affichée
 --      chez les autres remplace le texte par « Message supprimé » (fonction push à redéployer).
 -- =====================================================================
@@ -16,7 +17,7 @@ returns table (
   last_message_at timestamptz, last_content text, last_author text, unread int,
   last_ciphertext text, last_epoch int, last_author_id uuid, last_client_id uuid,
   show_tools text[], notify_tools text[], last_kind text,
-  last_deleted boolean, last_media_kind text)
+  last_deleted boolean, last_media_kind text, members int)
 language sql stable security definer set search_path = public as $$
   select c.id, c.is_group,
          case when c.is_group then c.name else op.display_name end,
@@ -29,7 +30,8 @@ language sql stable security definer set search_path = public as $$
              and (x.kind = 'msg' or x.tool = any(sa.v))),
          lm.ciphertext, lm.epoch, lm.author_id, lm.client_id,
          m.show_tools, m.notify_tools, lm.kind,
-         lm.deleted_at is not null, lm.media_kind
+         lm.deleted_at is not null, lm.media_kind,
+         (select count(*)::int from members y where y.conversation_id = c.id)
     from members m
     join conversations c on c.id = m.conversation_id
     join profiles me on me.id = m.user_id

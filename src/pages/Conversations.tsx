@@ -27,7 +27,7 @@ export default function Conversations() {
   const showCal = useHomeCalendar()
   const me = useMe()
   const [convs, setConvs] = useState<ConvSummary[]>(cachedConversations)
-  const sizes = useConvSizes()
+  const sizes = useConvSizes(convs)
   const [loaded, setLoaded] = useState(false)
   const [selected, setSelected] = useState<ConvSummary | null>(null)
 

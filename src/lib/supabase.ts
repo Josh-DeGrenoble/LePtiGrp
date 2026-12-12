@@ -24,6 +24,8 @@ export type ConvSummary = {
   show_tools?: ToolKey[] | null; notify_tools?: ToolKey[] | null; last_kind?: 'msg' | 'activity' | 'member'
   /** dernier message supprimé (deleted-preview.sql) et son type (photo, vidéo, fichier) */
   last_deleted?: boolean; last_media_kind?: 'photo' | 'video' | 'file' | null
+  /** nombre de membres (deleted-preview.sql) */
+  members?: number
 }
 
 export type Conversation = {
