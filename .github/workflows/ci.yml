@@ -14,8 +14,8 @@ jobs:
     name: Appli (types, lint, tests, build)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - name: Types (tsc) + build (vite, contrôle « pas d'import.meta dans sw.js »)
@@ -33,9 +33,9 @@ jobs:
     name: SQL (install.sql lancé 2 fois + check.sql)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: supabase/setup-cli@v1
-        with: { version: latest }
+        with: { version: 3.6.0 }
       - name: Base Supabase locale (Postgres + auth + storage)
         run: |
           mkdir /tmp/sb && cd /tmp/sb && supabase init --force > /dev/null
