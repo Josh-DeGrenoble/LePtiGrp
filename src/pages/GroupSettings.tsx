@@ -46,6 +46,7 @@ export default function GroupSettings() {
   const [copied, setCopied] = useState(false)
   useEffect(() => { loadFriends().then((d) => setFriendIds(d.friends.map((f) => f.id))).catch(() => {}) }, [])
 
+  const adminIds = useAdminIds()  // avant le return : un hook après un return conditionnel fait planter la page
   if (!c.conv || !c.mine) return null
   const conv = c.conv
   const isSuper = c.role === 'super_admin'
@@ -89,7 +90,6 @@ export default function GroupSettings() {
   }
 
   const other = c.other
-  const adminIds = useAdminIds()
   const isFriend = !!other && friendIds.includes(other.id)
   // l'admin de l'appli est ami avec tout le monde : on ne peut pas le retirer (ni lui retirer quelqu'un)
   const canUnfriend = isFriend && !adminIds.includes(other!.id) && !adminIds.includes(me ?? '')
