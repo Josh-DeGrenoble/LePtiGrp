@@ -29,6 +29,11 @@ export function useLongPress(onLongPress: () => void, onClick?: (e: React.Pointe
     onPointerLeave: clear,
     onPointerCancel: clear,
     onContextMenu: (e: React.MouseEvent) => { e.preventDefault(); clear(); fired.current = true; onLongPress() },
+    // clavier / lecteur d'écran : touche Menu ou Maj+F10 = appui long
+    onKeyDown: (e: React.KeyboardEvent) => {
+      if (e.target !== e.currentTarget) return
+      if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); onLongPress() }
+    },
   }
 }
 

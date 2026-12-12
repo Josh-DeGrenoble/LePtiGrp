@@ -187,11 +187,11 @@ export default function LedgerPage() {
         <div className="ledger-rows">
           {shown.map(({ e }) => (
             <div key={e.id} className="expense">
-              <div className="expense-main" onClick={() => !ro && setEditing(e)}>
-                <div className="expense-label">{e.label}</div>
+              <button className="expense-main" disabled={ro} onClick={() => setEditing(e)} aria-label={`Modifier la dépense ${e.label}`}>
+                <span className="expense-label">{e.label}</span>
                 <small>{nameOf(e.paid_by)} a payé · {e.split.length === people.length && people.every((p) => e.split.includes(p.id)) ? 'pour tous' : `pour ${e.split.map(nameOf).join(', ')}`} · {when(e.spent_at ?? e.created_at)}
                   {e.repeat && ` · 🔁 ${REPEAT_LABEL[e.repeat]}${e.repeat_until ? ' (arrêtée)' : ''} · ${occurrences(e).length} fois`}</small>
-              </div>
+              </button>
               <b>{euro(Number(e.amount))}</b>
               {!ro && <button className="icon-btn" onClick={() => remove(e)} aria-label="Supprimer"><IconClose /></button>}
             </div>

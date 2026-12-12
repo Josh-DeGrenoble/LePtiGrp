@@ -116,10 +116,10 @@ export default function Friends() {
           <button className="me-avatar" onClick={() => setEditProfile(true)} aria-label="Modifier mon profil">
             <Avatar name={profile.display_name} url={profile.avatar_url} size={52} />
           </button>
-          <div className="me-info" onClick={() => setEditProfile(true)}>
-            <div className="me-name">{profile.display_name}</div>
-            <div className="me-code">Mon code : <b>{profile.friend_code}</b></div>
-          </div>
+          <button className="me-info" onClick={() => setEditProfile(true)} aria-label={`Modifier mon profil (${profile.display_name})`}>
+            <span className="me-name">{profile.display_name}</span>
+            <span className="me-code">Mon code : <b>{profile.friend_code}</b></span>
+          </button>
           <button className="icon-btn" onClick={() => setQr(true)} aria-label="Inviter"><IconShare /></button>
         </div>
       )}

@@ -864,7 +864,7 @@ function LineView({ m, plain, mine, names, onMenu, onPhoto, last, onTap, reactio
       <span className="msg-meta">{hhmm(new Date(m.created_at))}</span></div></div>
   )
   return (
-    <div className={`line${pinned ? ' pinned' : ''}${photo ? ' has-photo' : ''}`} {...press}>
+    <div className={`line${pinned ? ' pinned' : ''}${photo ? ' has-photo' : ''}`} tabIndex={0} {...press}>
       {plain?.reply && <Quote r={gone(plain.reply.c) ? { ...plain.reply, x: '🚫 Message supprimé' } : plain.reply} name={replyName(plain.reply.a)} onClick={() => onJump(plain.reply!.c)} />}
       {photo && <Photo photo={photo} onOpen={() => onPhoto(photo)} />}
       {plain?.file && <FileCard f={plain.file} />}
