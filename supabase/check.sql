@@ -153,6 +153,7 @@ with c(ordre, fichier, type, a, b) as (values
 
   (31, 'push-log.sql',      'table',  'push_log', null), (31, 'push-log.sql', 'svc', 'push_log', null),
   (31, 'push-log.sql',      'src',    'notify_push', 'timeout_milliseconds'),
+  (31, 'push-log.sql',      'pol',    'push_log', 'push log admin read|'),
 
   (32, 'security2.sql',     'trg',    'messages_client_guard', null), (32, 'security2.sql', 'src', 'delete_message', 'coalesce(m.author_id'),
   (32, 'security2.sql',     'src',    'leave_conversation', 'user_id = auth.uid()) then return'),

@@ -12,7 +12,6 @@ import { DevSection } from '../components/Feedback'
 import { AccountForm } from '../components/AccountForms'
 import { ask, notify } from '../components/Dialog'
 import { Sheet } from '../components/Sheet'
-import { PushHistory } from '../components/PushHistory'
 import { ToolPrefsGrid, ALL_TOOLS, DEFAULT_SHOW } from '../components/NotifToggles'
 import type { ToolKey } from '../lib/supabase'
 import { pushState, enablePush, disablePush, isIos, testPush, type PushState } from '../lib/push'
@@ -51,7 +50,6 @@ export default function Settings() {
   const [account, setAccount] = useState<'email' | 'password' | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [push, setPush] = useState<PushState | null>(null)
-  const [history, setHistory] = useState(false)
   useEffect(() => { pushState().then(setPush) }, [])
   // Au retour des réglages du téléphone : si l'autorisation a été donnée, on active tout de suite
   const recheck = useCallback(async () => {
@@ -100,9 +98,7 @@ export default function Settings() {
               </label>}
           {push === 'on' && <SRow icon={<IconSend size={16} />} label="Envoyer une notification de test" chevron={false}
             onClick={async () => notify(await testPush())} />}
-          {(push === 'on' || push === 'off') && <SRow icon={<IconBell size={16} />} label="Historique des notifications" sub="Envoyées, reçues, ou pourquoi pas" onClick={() => setHistory(true)} />}
         </SGroup>
-        <PushHistory open={history} onClose={() => setHistory(false)} />
 
         <SGroup title="Compte">
           {session && hasPassword(session.user) ? <>
