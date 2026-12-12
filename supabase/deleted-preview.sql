@@ -47,6 +47,7 @@ language sql stable security definer set search_path = public as $$
      and (m.hidden_at is null or c.last_message_at > m.hidden_at)
    order by m.is_favorite desc, c.last_message_at desc;
 $$;
+revoke all on function public.my_conversations() from public, anon;
 grant execute on function public.my_conversations() to authenticated;
 
 -- ---------- 2. Supprimer un message (même version que security2.sql) ----------
