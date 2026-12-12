@@ -1,3 +1,4 @@
+import { useTypingIn, typerName, typingLabel } from '../lib/typing'
 import { useConvSizes, isCrowd } from '../lib/convSizes'
 import { HeaderMenu } from '../components/HeaderMenu'
 import { ask, notify } from '../components/Dialog'
@@ -99,10 +100,17 @@ export default function Conversations() {
   const shown = convs.filter((c) => !q.trim() || norm(c.name ?? '').includes(norm(q.trim())))
   const favs = shown.filter((c) => c.is_favorite)
   const others = shown.filter((c) => !c.is_favorite)
+  const typingIn = useTypingIn(convs.map((c) => c.id), me)
+  const typingOf = (c: ConvSummary) => {
+    const us = typingIn[c.id]
+    if (!us?.length) return ''
+    if (!c.is_group) return 'écrit…'
+    return typingLabel(us.map((u) => typerName(c.id, u) || 'Quelqu\'un'))
+  }
   const row = (c: ConvSummary) => {
     const s = snapsOf(c)
     return <ConvRow key={c.id} c={c} last={lastText(c)} me={me} onMenu={() => setSelected(c)} crowd={isCrowd(sizes, c)}
-      pending={pendingOf(c)} snaps={s.length} snapVideo={s.length > 0 && s.every((x) => x.photo.v)} onSnaps={() => setSnaps(s)} />
+      pending={pendingOf(c)} typing={typingOf(c)} snaps={s.length} snapVideo={s.length > 0 && s.every((x) => x.photo.v)} onSnaps={() => setSnaps(s)} />
   }
 
   const updateMember = async (patch: Partial<ConvSummary> & { hidden_at?: string }) => {
@@ -175,8 +183,8 @@ export default function Conversations() {
   )
 }
 
-function ConvRow({ c, last, me, onMenu, crowd, snaps, snapVideo, onSnaps, pending }: {
-  c: ConvSummary; last: string | null; me: string; onMenu: () => void; crowd: boolean; snaps: number; snapVideo: boolean; onSnaps: () => void
+function ConvRow({ c, last, me, onMenu, crowd, snaps, snapVideo, onSnaps, pending, typing }: {
+  c: ConvSummary; last: string | null; me: string; onMenu: () => void; crowd: boolean; snaps: number; snapVideo: boolean; onSnaps: () => void; typing: string
   pending: Pending[]
 }) {
   const nav = useNavigate()
@@ -201,7 +209,7 @@ function ConvRow({ c, last, me, onMenu, crowd, snaps, snapVideo, onSnaps, pendin
             : <span className="conv-date">{shortDate(c.last_message_at)}</span>}
         </div>
         <div className="conv-bottom">
-          <span className="conv-last">{out ? <><b className={`conv-pending${out.failed ? ' failed' : ''}`}>{out.failed ? 'Non envoyé' : pending.length > 1 ? `${pending.length} en attente` : 'En attente'} : </b>{outText(out)}</>
+          <span className="conv-last">{typing ? <b className="conv-typing">{typing}</b> : out ? <><b className={`conv-pending${out.failed ? ' failed' : ''}`}>{out.failed ? 'Non envoyé' : pending.length > 1 ? `${pending.length} en attente` : 'En attente'} : </b>{outText(out)}</>
             : draft ? <><b className="conv-draft">Brouillon : </b>{draft}</> : last ? <>{who && <b>{who} : </b>}{last}</> : <i>Aucun message</i>}</span>
           {unread && !snaps && <span className="badge">{c.unread > 99 ? '99+' : c.unread}</span>}
         </div>
