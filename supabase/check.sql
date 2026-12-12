@@ -160,7 +160,7 @@ with c(ordre, fichier, type, a, b) as (values
   (32, 'security2.sql',     'trg',    'zz_conv_avatar_guard', null), (32, 'security2.sql', 'con', 'push_endpoint_check', 'googleapis'),
   (32, 'security2.sql',     'mime',   'media', 'application/octet-stream'), (32, 'security2.sql', 'noanon', 'public', null),
 
-  (33, 'snap.sql',          'col',    'messages', 'media_kind'), (33, 'snap.sql', 'table', 'media_views', null),
+  (33, 'snap.sql',          'col',    'messages', 'media_kind'), (33, 'snap.sql', 'col', 'messages', 'snap'), (33, 'snap.sql', 'src', 'unseen_media', 'm.snap'), (33, 'snap.sql', 'table', 'media_views', null),
   (33, 'snap.sql',          'fn',     'mark_media_seen', null), (33, 'snap.sql', 'fn', 'unseen_media', null),
 
   (34, 'scheduled.sql',     'table',  'scheduled_messages', null), (34, 'scheduled.sql', 'fn', 'send_scheduled_messages', null),
@@ -187,7 +187,7 @@ with c(ordre, fichier, type, a, b) as (values
   (39, 'media-ttl.sql',     'col',    'conversations', 'media_ttl'), (39, 'media-ttl.sql', 'col', 'messages', 'media_expired_at'),
   (39, 'media-ttl.sql',     'fn',     'set_media_ttl', null), (39, 'media-ttl.sql', 'cron', 'expire-media', null),
   (40, 'crashes.sql',       'table',  'crash_reports', null), (40, 'crashes.sql', 'trg', 'crash_guard', null),
-  (40, 'crashes.sql',       'cron',   'crash-cleanup', null),
+  (40, 'crashes.sql',       'cron',   'crash-cleanup', null), (40, 'crashes.sql', 'con', 'crash_reports_source_check', 'media'),
   (41, 'ratelimit.sql',     'table',  'rate_hits', null), (41, 'ratelimit.sql', 'fn', 'rate_limit', null),
   (41, 'ratelimit.sql',     'trg',    'rate_minute', null), (41, 'ratelimit.sql', 'cron', 'rate-cleanup', null),
 

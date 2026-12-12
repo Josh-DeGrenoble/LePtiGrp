@@ -86,7 +86,7 @@ export default function Settings() {
           </button>
         )}
 
-        {/* 3 blocs : Moi (notifications, compte, chiffrement), Appli (réglages de cet appareil), Avancé (replié) */}
+        {/* 3 blocs : Moi (notifications, compte, chiffrement), Appli (réglages de cet appareil), Avancé */}
         <h2 className="settings-block">Moi</h2>
         <SGroup title="Notifications" note={push === 'on' || push === 'off' ? 'Le détail (tous les messages, mentions, épinglés) se règle dans chaque conversation.' : undefined}>
           {push === 'needs-install' ? <p className="muted small help">Sur iPhone, installe d'abord l'appli sur l'écran d'accueil (Safari, Partager, « Sur l'écran d'accueil »), puis ouvre-la depuis l'icône.</p>
@@ -128,10 +128,8 @@ export default function Settings() {
 
         <WeatherSettings />
 
-        <details className="settings-adv">
-          <summary className="settings-block">Avancé</summary>
-          <DevSection />
-        </details>
+        <h2 className="settings-block">Avancé</h2>
+        <DevSection />
 
         <button className="delete-link" onClick={() => setDeleting(true)}>Supprimer mon compte</button>
       </div>

@@ -60,17 +60,17 @@ export function Composer({ convId, members, me, canMentionAll, reply, replyName,
   const mentionsOf = (t: string) => ({ mentions: others.filter((m) => t.includes(`@${m.profiles!.display_name}`)).map((m) => m.user_id), mention_all: canMentionAll && /(^|\s)@tous\b/.test(t) })
   // Chaque photo / vidéo / fichier = un message (chiffré puis envoyé) ; la légende va dans le message s'il n'y en a
   // qu'un, sinon dans un message texte à la suite (les photos restent groupées en grille)
-  const sendAttach = async (a: Attach, caption: string, progress: (i: number, pct?: number) => void) => {
+  const sendAttach = async (a: Attach, caption: string, progress: (i: number, pct?: number, slow?: boolean) => void, snap: boolean) => {
     const one = a.files.length === 1
     let first = true
     for (const [i, f] of a.files.entries()) {
       progress(i)
       const client_id = crypto.randomUUID()
       const text = one ? caption : ''
-      const base = { conversation_id: convId, author_id: me, content: text, ...mentionsOf(text), client_id, ...(first && reply ? { reply } : {}) }
+      const base = { conversation_id: convId, author_id: me, content: text, ...mentionsOf(text), client_id, ...(first && reply ? { reply } : {}), ...(snap && a.kind === 'media' ? { snap } : {}) }
       try {
         if (a.kind === 'file') queueMessage({ ...base, file: await uploadChatFile(convId, client_id, f) })
-        else if (isVideoFile(f)) queueMessage({ ...base, photo: await uploadVideo(convId, client_id, f, (p) => progress(i, p)) })
+        else if (isVideoFile(f)) queueMessage({ ...base, photo: await uploadVideo(convId, client_id, f, (p, slow) => progress(i, p, slow)) })
         else queueMessage({ ...base, photo: await uploadPhoto(convId, client_id, await orientedPhoto(f)) })
         first = false
       } catch (e) { notify(`${a.files.length > 1 ? `${f.name} : ` : ''}${errMsg(e)}`) }
@@ -80,11 +80,11 @@ export function Composer({ convId, members, me, canMentionAll, reply, replyName,
     setAttach(null)
   }
   // Photo : chiffrée puis envoyée tout de suite dans Storage ; le message (avec sa clé) suit le chemin habituel
-  const sendPhoto = async (canvas: HTMLCanvasElement, caption: string) => {
+  const sendPhoto = async (canvas: HTMLCanvasElement, caption: string, snap: boolean) => {
     const client_id = crypto.randomUUID()
     const photo = await uploadPhoto(convId, client_id, canvas)
     const mentions = others.filter((m) => caption.includes(`@${m.profiles!.display_name}`)).map((m) => m.user_id)
-    queueMessage({ conversation_id: convId, author_id: me, content: caption, mentions, mention_all: canMentionAll && /(^|\s)@tous\b/.test(caption), photo, client_id, ...(reply ? { reply } : {}) })
+    queueMessage({ conversation_id: convId, author_id: me, content: caption, mentions, mention_all: canMentionAll && /(^|\s)@tous\b/.test(caption), photo, client_id, ...(reply ? { reply } : {}), ...(snap ? { snap } : {}) })
     setFile(null); onCancelReply()
   }
 

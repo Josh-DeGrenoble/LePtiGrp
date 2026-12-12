@@ -6,7 +6,7 @@ import { readCache, writeCache } from './network'
  * Jamais de contenu de message : texte de l'erreur, pile, page (sans les paramètres), version, téléphone.
  * Sans réseau : gardés (10 max) et envoyés au prochain lancement.
  */
-export type CrashSource = 'boundary' | 'js' | 'promise' | 'offline'
+export type CrashSource = 'boundary' | 'js' | 'promise' | 'offline' | 'media'
 type Crash = { message: string; stack: string | null; page: string; version: string; device: string; source: CrashSource }
 
 const KEY = 'cache:crash-outbox'
@@ -21,7 +21,7 @@ const page = () => location.pathname.replace(/[0-9a-f]{8}-[0-9a-f-]{27,}/gi, ':i
 export function reportCrash(err: unknown, source: CrashSource = 'js') {
   const e = err instanceof Error ? err : new Error(typeof err === 'string' ? err : JSON.stringify(err ?? 'inconnue'))
   const message = (e.message || e.name || 'Erreur').slice(0, 500)
-  if (source !== 'offline' && NOISE.test(message)) return
+  if (source !== 'offline' && source !== 'media' && NOISE.test(message)) return
   const sig = `${source}|${message}`
   if (seen.has(sig)) return  // une seule fois par lancement
   seen.add(sig)

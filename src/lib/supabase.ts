@@ -57,6 +57,8 @@ export type Message = {
   content: string | null; ciphertext?: string | null; epoch?: number | null; has_media?: boolean
   /** photo / vidéo / fichier (snap.sql) ; null = ancien message */
   media_kind?: 'photo' | 'video' | 'file' | null
+  /** photo / vidéo envoyée en caché : invisible chez les autres tant qu'ils ne l'ont pas ouverte (snap.sql) */
+  snap?: boolean
   /** photo / vidéo effacée par la durée de vie des médias de la conv */
   media_expired_at?: string | null
   mentions: string[]; mention_all: boolean

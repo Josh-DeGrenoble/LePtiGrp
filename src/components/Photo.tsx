@@ -39,6 +39,7 @@ export function Photo({ photo, onOpen, square, more }: { photo: PhotoRef; onOpen
 function Slide({ photo, active }: { photo: PhotoRef | undefined; active: boolean }) {
   const [url, setUrl] = useState<string | null>(() => (photo ? cachedPhoto(photo) ?? null : null))
   const load = !!photo && (!photo.v || active)
+  const [bad, setBad] = useState(false)  // vidéo que ce téléphone ne sait pas lire
   useEffect(() => {
     if (!photo || !load) return
     let alive = true
@@ -47,8 +48,10 @@ function Slide({ photo, active }: { photo: PhotoRef | undefined; active: boolean
     return () => { alive = false }
   }, [photo?.path, load]) // eslint-disable-line react-hooks/exhaustive-deps
   if (photo?.v) return <div className="lb-slide">
-    {active && url
-      ? <video src={url} poster={photo.po} controls autoPlay playsInline onClick={(e) => e.stopPropagation()} onTouchStart={(e) => { if (e.touches[0].clientY > window.innerHeight - 90) e.stopPropagation() }} />
+    {active && url && bad
+      ? <div className="lb-video-wait"><img src={photo.po ?? photo.th} alt="" draggable={false} /><span className="lb-video-bad">Ce téléphone ne sait pas lire cette vidéo. Télécharge-la pour l'ouvrir avec une autre appli.</span></div>
+      : active && url
+      ? <video src={url} poster={photo.po} controls autoPlay playsInline onError={() => setBad(true)} onClick={(e) => e.stopPropagation()} onTouchStart={(e) => { if (e.touches[0].clientY > window.innerHeight - 90) e.stopPropagation() }} />
       : <div className="lb-video-wait"><img src={photo.po ?? photo.th} alt="" draggable={false} />{active && <span className="spinner" aria-label="Chargement de la vidéo" />}</div>}
   </div>
   return <div className="lb-slide">{photo && <img src={url ?? photo.th} className={url ? '' : 'blur'} alt="" draggable={false} onClick={(e) => e.stopPropagation()} />}</div>
