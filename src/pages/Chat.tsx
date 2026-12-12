@@ -27,7 +27,7 @@ import { EmptyState } from '../components/EmptyState'
 import { pollEmojiOf, withPollEmoji } from '../lib/polls'
 import { TOOL_PATH, type Reaction, Line, Activity, SeenRow, QuickBar, PendingLine, EMOJIS } from './chat/Line'
 import { Composer } from './chat/Composer'
-import { isPhotoMsg, SnapStub, PhotoGrid, type Seg } from './chat/Media'
+import { isPhotoMsg, PhotoGrid, type Seg } from './chat/Media'
 import { keepBig, MenuPreview, Fold, SwipeRow, ChatSkeleton, dayLabel, follows, type Item } from './chat/parts'
 /** Critères combinables : des types (épinglés, sondages, activité des outils) OU entre eux, ET des auteurs (OU entre eux) */
 type Kind = 'pinned' | 'polls' | 'photos' | 'files' | 'activity'
@@ -78,7 +78,7 @@ export default function Chat() {
   const [viewPhoto, setViewPhoto] = useState<PhotoRef | null>(null)
   // photos / vidéos des autres pas encore ouvertes : cachées (vignette « à voir ») jusqu'à leur ouverture
   const [snaps, setSnaps] = useState<Snap[] | null>(null)
-  useSnapVersion()
+  const snapV = useSnapVersion()
   useEffect(() => { loadSeen(id) }, [id])
   useOnResume(useCallback(() => { loadSeen(id) }, [id]))
   const [minute, tick] = useState(0)
@@ -90,6 +90,10 @@ export default function Chat() {
   // Déchiffrés d'abord : ceux à l'écran ; les autres juste après, sans bloquer l'ouverture
   const winRows = useMemo(() => messages.slice(-(limit + 20)), [messages, limit])
   const plainOf = useDecrypted(winRows)
+  // Photos / vidéos cachées des autres pas encore ouvertes (toute la conv, pas seulement la fenêtre dessinée)
+  const snapRows = useMemo(() => { const h = c.mine?.hidden_at; return messages.filter((m) => isHiddenSnap(m, me) && (!h || m.created_at > h)) },
+    [messages, me, snapV, c.mine?.hidden_at])  // eslint-disable-line react-hooks/exhaustive-deps
+  const plainSnap = useDecrypted(snapRows)
   useEffect(() => {
     if (messages.length <= winRows.length) return
     let alive = true
@@ -330,7 +334,7 @@ export default function Chat() {
   // Messages + envois en cours, puis regroupés : même auteur à moins de 5 min = une seule bulle.
   // Clé = client_id quand il existe : l'envoi en cours devient le message reçu sans rien redessiner.
   const items: Item[] = [
-    ...shown.map((m) => ({ key: m.client_id ?? `m${m.id}`, m, author: m.author_id, created_at: m.created_at })),
+    ...shown.filter((m) => !isHiddenSnap(m, me)).map((m) => ({ key: m.client_id ?? `m${m.id}`, m, author: m.author_id, created_at: m.created_at })),
     ...waiting.map((p) => ({ key: p.client_id, p, author: p.author_id, created_at: p.created_at })),
   ]
   const groups: Item[][] = []
@@ -392,20 +396,17 @@ export default function Chat() {
     if (error) notify(errMsg(error))
   }
   const reactsOf = (mid: number) => reactions.filter((r) => r.message_id === mid)
-  const hiddenSnap = (it: Item) => !!it.m && isHiddenSnap(it.m, me)
-  const snapOf = (m: Message): Snap[] => { const p = plainOf(m); return p?.photo ? [{ id: m.id, photo: p.photo, at: m.created_at, text: p.text || undefined, who: whoName(m.author_id) }] : [] }
-  // Dans une bulle : les photos / vidéos pas encore vues forment une vignette « à voir » ; 3 photos ou plus
-  // envoyées à la suite (sans texte) forment une grille des 4 premières
+  const snapOf = (m: Message): Snap[] => { const p = plainSnap(m) ?? plainOf(m); return p?.photo ? [{ id: m.id, photo: p.photo, at: m.created_at, text: p.text || undefined, who: whoName(m.author_id) }] : [] }
+  // Dans une bulle : 3 photos ou plus envoyées à la suite (sans texte) forment une grille des 4 premières
   const segsOf = (g: Item[]): Seg[] => {
     const bare = (it: Item) => {
-      if (!it.m || it.m.deleted_at || isPinned(it.m) || hiddenSnap(it)) return false
+      if (!it.m || it.m.deleted_at || isPinned(it.m)) return false
       const p = plainOf(it.m)
       return !!p?.photo && !p.text && !p.reply
     }
     const out: Seg[] = []
     for (let j = 0; j < g.length;) {
       let k = j
-      if (hiddenSnap(g[j])) { while (k < g.length && hiddenSnap(g[k])) k++; out.push({ kind: 'stub', its: g.slice(j, k), j }); j = k; continue }
       if (bare(g[j])) { while (k < g.length && bare(g[k])) k++; if (k - j >= 3) { out.push({ kind: 'grid', its: g.slice(j, k), j }); j = k; continue } }
       out.push({ kind: 'one', its: [g[j]], j }); j++
     }
@@ -426,6 +427,9 @@ export default function Chat() {
         {hiddenNew > 0 && <span className="filter-dot fade-in">{hiddenNew > 3 ? '+' : hiddenNew}</span>}</button>
     </>} footer={!active && c.mine && <div className="chat-foot">
       <KeyChangeBar members={c.members} me={me} />
+      {snapRows.length > 0 && <button className="snap-float pop-in" onClick={() => setSnaps(snapRows.flatMap(snapOf))}
+        aria-label={`Voir ${snapRows.length} photo${snapRows.length > 1 ? 's' : ''} cachée${snapRows.length > 1 ? 's' : ''}`}>
+        <IconImage size={18} />{snapRows.length > 99 ? '99+' : snapRows.length} à voir</button>}
       {!atBottom && <button className="scroll-down pop-in" onClick={toBottom} aria-label={unseen ? `${unseen} nouveaux messages` : 'Aller en bas'}>
         <IconArrowDown />{unseen > 0 && <span className="scroll-badge">{unseen > 99 ? '99+' : unseen}</span>}</button>}
       {c.can('write')
@@ -494,9 +498,6 @@ export default function Chat() {
                   {showWho && <div className="bubble-name" style={{ color: colorOf(name) }}>{name}</div>}
                   {segsOf(g).map(({ kind, its, j }) => {
                     const it = its[0], lastIt = its[its.length - 1]
-                    if (kind === 'stub') return <Fold key={it.key} line hidden={!its.some(keep)} dataKey={it.key} mid={it.m?.id} arrive={j > 0 && !mine && recent(it.created_at)}>
-                      <SnapStub ms={its.map((x) => x.m!)} plainOf={plainOf} onOpen={() => setSnaps(its.flatMap((x) => snapOf(x.m!)))} />
-                    </Fold>
                     if (kind === 'grid') return <Fold key={it.key} line hidden={!its.some(keep)} dataKey={it.key} mid={it.m?.id} arrive={j > 0 && !mine && recent(it.created_at)}>
                       <PhotoGrid ms={its.map((x) => x.m!)} plainOf={plainOf} mine={mine} last={j + its.length === g.length}
                         onPhoto={setViewPhoto} onMenu={(m) => { setSelected(m); setSelGroup(its.map((x) => x.m!)) }} at={lastIt.created_at} />

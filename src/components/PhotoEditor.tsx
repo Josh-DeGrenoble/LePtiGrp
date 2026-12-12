@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { orientedPhoto } from '../lib/media'
 import { IconClose, IconSend } from './Icons'
+import { SnapToggle } from './SnapToggle'
 import { useBackClose } from '../lib/backClose'
 
 type Pt = { x: number; y: number }
@@ -15,7 +16,7 @@ const COLORS = ['#ffffff', '#111111', '#ef4444', '#f59e0b', '#22c55e', '#2563eb'
  * Le rendu se fait directement à la taille d'envoi (1600 px max).
  */
 export function PhotoEditor({ file, onCancel, onSend }: {
-  file: Blob; onCancel: () => void; onSend: (canvas: HTMLCanvasElement, caption: string) => Promise<void>
+  file: Blob; onCancel: () => void; onSend: (canvas: HTMLCanvasElement, caption: string, snap: boolean) => Promise<void>
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const [img, setImg] = useState<HTMLCanvasElement | null>(null)
@@ -108,10 +109,11 @@ export function PhotoEditor({ file, onCancel, onSend }: {
     else setTexts((ts) => ts.filter((t) => t.id !== last.id))
     setOps((o) => o.slice(0, -1))
   }
+  const [snap, setSnap] = useState(false)
   const send = async () => {
     if (!canvas.current) return
     setBusy(true); setErr('')
-    try { await onSend(canvas.current, caption.trim()) } catch (e) { setErr((e as Error).message ?? String(e)); setBusy(false) }
+    try { await onSend(canvas.current, caption.trim(), snap) } catch (e) { setErr((e as Error).message ?? String(e)); setBusy(false) }
   }
 
   return (
@@ -141,6 +143,7 @@ export function PhotoEditor({ file, onCancel, onSend }: {
       {mode === 'move' && texts.length > 0 && typing === null && <p className="pe-hint">Fais glisser un texte pour le déplacer</p>}
       <div className="pe-bottom">
         {err && img && <p className="pe-error">{err}</p>}
+        <SnapToggle dark snap={snap} onChange={setSnap} disabled={busy} />
         <div className="composer">
           <input value={caption} onChange={(e) => setCaption(e.target.value)} placeholder="Ajouter une légende…" maxLength={1000} />
           <button className="send" onClick={send} disabled={busy || !img} aria-label="Envoyer la photo">{busy ? <span className="spinner" /> : <IconSend />}</button>

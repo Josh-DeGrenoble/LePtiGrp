@@ -3,6 +3,7 @@ import { supabase } from './supabase'
 import { ready, sealFile, openFile, type PhotoRef, type FileRef } from './crypto/core'
 import { detectType, cleanName, downloadName } from './eventFiles'
 import { zip, type ZipEntry } from './zip'
+import { reportCrash } from './crash'
 
 export type { PhotoRef, FileRef }
 const BUCKET = 'media'
@@ -232,30 +233,52 @@ const VIDEO_TYPES = ['video/mp4', 'video/webm', 'video/quicktime', 'video/3gpp']
 /** Type de vidéo lisible ; tout le reste est traité comme du mp4 (jamais de type choisi par l'expéditeur tel quel) */
 const safeVideoType = (m: string) => VIDEO_TYPES.includes(m) ? m : 'video/mp4'
 
-/** Durée, taille et image d'aperçu d'une vidéo du téléphone */
-async function probeVideo(file: Blob): Promise<{ w: number; h: number; d: number; th: string; po: string }> {
+type VideoInfo = { w: number; h: number; d: number; th: string; po: string }
+const mb = (n: number) => `${Math.round(n / 1048576)} Mo`
+/** Diagnostic (/admin > Plantages) : jamais le contenu, seulement le type, le poids et l'erreur */
+const mediaReport = (what: string, file: Blob, extra = '') => reportCrash(new Error(`${what} : ${file.type || 'type ?'}, ${mb(file.size)}${extra ? `, ${extra}` : ''}`), 'media')
+
+/** Image d'attente quand le téléphone ne sait pas afficher la vidéo (elle part quand même, le destinataire saura peut-être la lire) */
+function placeholderPoster(w: number, h: number) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h
+  const g = c.getContext('2d')!
+  g.fillStyle = '#2a2e37'; g.fillRect(0, 0, w, h)
+  g.fillStyle = '#ffffffcc'; const r = Math.min(w, h) / 5
+  g.beginPath(); g.moveTo(w / 2 - r * 0.6, h / 2 - r); g.lineTo(w / 2 + r, h / 2); g.lineTo(w / 2 - r * 0.6, h / 2 + r); g.closePath(); g.fill()
+  return c.toDataURL('image/jpeg', 0.6)
+}
+
+/** Durée, taille et image d'aperçu d'une vidéo du téléphone. Ne bloque jamais l'envoi : au pire, aperçu neutre. */
+async function probeVideo(file: Blob): Promise<VideoInfo> {
   const url = URL.createObjectURL(file)
   const v = document.createElement('video')
   v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url
+  const neutral = (d = 0): VideoInfo => ({ w: 16, h: 9, d, th: placeholderPoster(32, 18), po: placeholderPoster(240, 135) })
   try {
-    await new Promise<void>((res, rej) => { v.onloadeddata = () => res(); v.onerror = () => rej(new Error('Vidéo illisible sur ce téléphone.')); setTimeout(() => rej(new Error('Vidéo illisible sur ce téléphone.')), 15000) })
+    const meta = await new Promise<boolean>((res) => { v.onloadedmetadata = () => res(true); v.onerror = () => res(false); setTimeout(() => res(false), 15000) })
+    const d = Math.round(isFinite(v.duration) ? v.duration : 0)
+    if (!meta || !v.videoWidth) {
+      mediaReport('Vidéo pas lue par le téléphone (aperçu)', file, `erreur ${v.error?.code ?? (meta ? 'pas d\'image' : 'délai')}${v.error?.message ? ` ${v.error.message}` : ''}`)
+      return neutral(d)
+    }
     // une image un peu après le début (souvent noire à 0 s)
-    await new Promise<void>((res) => { v.onseeked = () => res(); v.currentTime = Math.min(0.5, (v.duration || 1) / 3); setTimeout(res, 3000) })
-    const w = v.videoWidth || 320, h = v.videoHeight || 240
+    await new Promise<void>((res) => { v.onseeked = () => res(); v.currentTime = Math.min(0.5, (v.duration || 1) / 3); setTimeout(res, 4000) })
+    const w = v.videoWidth, h = v.videoHeight
     const snap = (max: number, q: number) => {
       const t = fitSize(w, h, max)
       const c = document.createElement('canvas'); c.width = t.w; c.height = t.h
       c.getContext('2d')!.drawImage(v, 0, 0, t.w, t.h)
       return c.toDataURL('image/jpeg', q)
     }
-    return { w, h, d: Math.round(isFinite(v.duration) ? v.duration : 0), th: snap(24, 0.5), po: snap(240, 0.55) }
+    try { return { w, h, d, th: snap(24, 0.5), po: snap(240, 0.55) } }
+    catch { return { ...neutral(d), w, h } }
   } finally { v.removeAttribute('src'); v.load(); URL.revokeObjectURL(url) }
 }
 
 const VIDEO_LONG_SIDE = 1280   // 720p
 const VIDEO_BITRATE = 1_800_000
-/** Vidéo recompressée sur le téléphone (720p, ~1,8 Mbit/s, ≈ 14 Mo la minute) avec WebCodecs.
- *  null si le téléphone ne sait pas faire (navigateur trop ancien) ou si le résultat n'est pas plus léger. */
+/** Vidéo recompressée sur le téléphone (720p, ~1,8 Mbit/s, ≈ 14 Mo la minute) avec WebCodecs (rapide).
+ *  null si le téléphone ne sait pas faire (format pas décodable, pas d'encodeur) ou si le résultat n'est pas plus léger. */
 export async function compressVideo(file: File, onPct?: (pct: number) => void): Promise<File | null> {
   if (typeof VideoEncoder === 'undefined') return null
   try {
@@ -268,34 +291,100 @@ export async function compressVideo(file: File, onPct?: (pct: number) => void): 
         const w = await track.getDisplayWidth(), h = await track.getDisplayHeight()
         const big = Math.max(w, h) > VIDEO_LONG_SIDE
         const size = !big ? {} : w >= h ? { width: VIDEO_LONG_SIDE } : { height: VIDEO_LONG_SIDE }
-        return { ...size, codec: 'avc', bitrate: VIDEO_BITRATE, forceTranscode: true }
+        // H.264 de préférence (lu partout), sinon ce que le téléphone sait encoder
+        const codec = await mb.getFirstEncodableVideoCodec(['avc', 'vp9', 'vp8'], { width: Math.min(w, VIDEO_LONG_SIDE), height: Math.min(h, VIDEO_LONG_SIDE), bitrate: VIDEO_BITRATE })
+        return { ...size, codec: codec ?? 'avc', bitrate: VIDEO_BITRATE, forceTranscode: true }
       },
-      audio: { codec: 'aac', bitrate: 96_000 },
+      audio: async () => ({ codec: (await mb.getFirstEncodableAudioCodec(['aac', 'opus'])) ?? 'aac', bitrate: 96_000 }),
     })
-    // pas d'encodeur H.264 sur ce téléphone : la piste vidéo serait jetée (il ne resterait que le son)
-    if (!conv.isValid || !conv.utilizedTracks.some((t) => t.isVideoTrack())) return null
+    // piste vidéo impossible (format pas décodable, pas d'encodeur) : il ne resterait que le son
+    if (!conv.isValid || !conv.utilizedTracks.some((t) => t.isVideoTrack())) {
+      mediaReport('Compression rapide impossible', file, conv.discardedTracks.map((t) => `${t.track.type} ${t.reason}`).join(' ; ') || 'invalide')
+      return null
+    }
     conv.onProgress = (p) => onPct?.(Math.round(p * 100))
     await conv.execute()
     const buf = output.target.buffer
     if (!buf || buf.byteLength >= file.size) return null
     return new File([buf], file.name.replace(/\.[^.]+$/, '') + '.mp4', { type: 'video/mp4' })
   } catch (e) {
-    console.warn('Compression vidéo impossible', e)
+    mediaReport('Compression rapide plantée', file, (e as Error)?.message ?? String(e))
     return null
   }
 }
 
+/** Plan B : la vidéo est rejouée par le lecteur du téléphone et réenregistrée en 720p (MediaRecorder).
+ *  Marche avec tout ce que le téléphone sait lire (HEVC compris), mais prend la durée de la vidéo. */
+export async function recordVideo(file: File, onPct?: (pct: number) => void): Promise<File | null> {
+  if (typeof MediaRecorder === 'undefined' || !HTMLCanvasElement.prototype.captureStream) return null
+  const types = ['video/mp4;codecs=avc1.42E01F,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']
+  const type = types.find((t) => MediaRecorder.isTypeSupported(t))
+  if (!type) return null
+  const url = URL.createObjectURL(file)
+  const v = document.createElement('video')
+  v.playsInline = true; v.preload = 'auto'; v.src = url
+  let ac: AudioContext | null = null
+  try {
+    const ok = await new Promise<boolean>((res) => { v.onloadedmetadata = () => res(true); v.onerror = () => res(false); setTimeout(() => res(false), 15000) })
+    if (!ok || !v.videoWidth || !isFinite(v.duration)) { mediaReport('Lecture impossible pour réenregistrer', file, `erreur ${v.error?.code ?? '-'}`); return null }
+    const t = fitSize(v.videoWidth, v.videoHeight, VIDEO_LONG_SIDE)
+    const w = t.w & ~1, h = t.h & ~1
+    const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h
+    const g = canvas.getContext('2d')!
+    const stream = canvas.captureStream(30)
+    // le son passe par WebAudio : capté sans sortir du haut-parleur
+    try {
+      ac = new AudioContext()
+      const dest = ac.createMediaStreamDestination()
+      ac.createMediaElementSource(v).connect(dest)
+      dest.stream.getAudioTracks().forEach((tr) => stream.addTrack(tr))
+      await ac.resume()
+    } catch { v.muted = true }
+    const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: VIDEO_BITRATE, audioBitsPerSecond: 96_000 })
+    const chunks: Blob[] = []
+    rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data) }
+    const stopped = new Promise<void>((res) => { rec.onstop = () => res() })
+    let live = true
+    const draw = () => {
+      if (!live) return
+      g.drawImage(v, 0, 0, w, h)
+      onPct?.(Math.min(99, Math.round((v.currentTime / v.duration) * 100)))
+      requestAnimationFrame(draw)
+    }
+    rec.start(1000)
+    await v.play()
+    draw()
+    await new Promise<void>((res, rej) => { v.onended = () => res(); v.onerror = () => rej(new Error('lecture interrompue')) })
+    live = false
+    rec.stop(); await stopped
+    const out = new Blob(chunks, { type: type.split(';')[0] })
+    if (!out.size || out.size >= file.size) return null
+    return new File([out], file.name.replace(/\.[^.]+$/, '') + (type.startsWith('video/mp4') ? '.mp4' : '.webm'), { type: out.type })
+  } catch (e) {
+    mediaReport('Réenregistrement planté', file, (e as Error)?.message ?? String(e))
+    return null
+  } finally {
+    ac?.close().catch(() => {})
+    v.pause(); v.removeAttribute('src'); v.load(); URL.revokeObjectURL(url)
+  }
+}
+
 /** Compresse (si utile), chiffre et envoie la vidéo ; renvoie la référence à mettre dans le message.
- *  onPct : avancement de la compression (0 à 100). */
-export async function uploadVideo(conv: string, clientId: string, original: File, onPct?: (pct: number) => void): Promise<PhotoRef> {
+ *  onPct : avancement de la compression (0 à 100) ; slow = plan B en cours (prend la durée de la vidéo). */
+export async function uploadVideo(conv: string, clientId: string, original: File, onPct?: (pct: number, slow?: boolean) => void): Promise<PhotoRef> {
   if (!navigator.onLine) throw new Error('Il faut du réseau pour envoyer une vidéo.')
-  if (original.size > VIDEO_INPUT_MAX) throw new Error(`Vidéo trop lourde (${Math.round(original.size / 1048576)} Mo). Coupe-la avant de l'envoyer.`)
+  if (original.size > VIDEO_INPUT_MAX) throw new Error(`Vidéo trop lourde (${mb(original.size)}). Coupe-la avant de l'envoyer.`)
+  // aperçu et durée pris sur l'original (le fichier réenregistré n'a pas toujours sa durée)
+  const info = await probeVideo(original)
   let file = original
-  if (original.size > 6 * 1024 * 1024) file = (await compressVideo(original, onPct)) ?? original
+  if (original.size > 6 * 1024 * 1024) {
+    file = (await compressVideo(original, (p) => onPct?.(p)))
+      ?? (await recordVideo(original, (p) => onPct?.(p, true)))
+      ?? original
+  }
   if (file.size > VIDEO_MAX) throw new Error(file === original
-    ? `Vidéo trop lourde (${Math.round(file.size / 1048576)} Mo) : 20 Mo maximum, et ce téléphone ne sait pas la compresser. Coupe-la ou filme en 720p.`
-    : `Vidéo trop longue : ${Math.round(file.size / 1048576)} Mo même compressée, 20 Mo maximum (environ 1 min 30). Coupe-la en plusieurs morceaux.`)
-  const info = await probeVideo(file)
+    ? `Vidéo trop lourde (${mb(file.size)}) : 20 Mo maximum, et ce téléphone n'a pas réussi à la compresser. Coupe-la ou filme en 720p.`
+    : `Vidéo trop longue : ${mb(file.size)} même compressée, 20 Mo maximum (environ 1 min 30). Coupe-la en plusieurs morceaux.`)
   await ready()
   const plain = new Uint8Array(await file.arrayBuffer())
   const { key, data } = sealFile(plain)

@@ -1,6 +1,7 @@
 /**
- * Photos et vidéos « façon Snap » (snap.sql) : celles des autres restent cachées dans le chat tant que je ne les ai
- * pas ouvertes (bouton sur la liste des discussions, ou la vignette « à voir » du chat). Une fois vues, elles restent.
+ * Photos et vidéos envoyées « en caché » (snap.sql, messages.snap) : chez les autres, elles n'apparaissent pas dans le
+ * chat tant qu'elles n'ont pas été ouvertes (bouton photo du chat ou de l'accueil). Une fois vues, elles s'affichent
+ * normalement. Les photos envoyées normalement s'affichent tout de suite.
  */
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { supabase, type Message } from './supabase'
@@ -17,9 +18,9 @@ const changed = () => { version++; writeCache(KEY, [...seen].slice(-3000)); list
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l) } }
 
 const SNAP_DAYS = 30
-/** Photo / vidéo d'un autre, pas encore ouverte (au-delà de 30 jours, elle s'affiche d'office) */
+/** Photo / vidéo cachée d'un autre, pas encore ouverte (au-delà de 30 jours, elle s'affiche d'office) */
 export function isHiddenSnap(m: Message, me: string) {
-  return (m.media_kind === 'photo' || m.media_kind === 'video') && !!m.author_id && m.author_id !== me && !m.deleted_at && !m.media_expired_at
+  return !!m.snap && !!m.has_media && !!m.author_id && m.author_id !== me && !m.deleted_at && !m.media_expired_at
     && !seen.has(m.id) && Date.now() - Date.parse(m.created_at) < SNAP_DAYS * 86400e3
 }
 

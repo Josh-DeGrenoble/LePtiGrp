@@ -15,6 +15,9 @@ create table if not exists public.crash_reports (
   source     text not null default 'js' check (source in ('boundary', 'js', 'promise', 'offline')),
   created_at timestamptz not null default now()
 );
+-- 'media' : vidéo que le téléphone n'arrive pas à lire / compresser (diagnostic, 12/12)
+alter table public.crash_reports drop constraint if exists crash_reports_source_check;
+alter table public.crash_reports add constraint crash_reports_source_check check (source in ('boundary', 'js', 'promise', 'offline', 'media'));
 create index if not exists crash_reports_created on public.crash_reports (created_at desc);
 alter table public.crash_reports enable row level security;
 drop policy if exists "crash send" on public.crash_reports;

@@ -8,7 +8,7 @@ type Crash = {
   id: number; message: string; stack: string | null; page: string | null; version: string | null; device: string | null
   source: string; created_at: string; profiles: { display_name: string } | null
 }
-const SOURCE: Record<string, string> = { boundary: 'Écran « Oups »', js: 'Erreur', promise: 'Erreur (async)', offline: 'Écriture hors ligne refusée' }
+const SOURCE: Record<string, string> = { boundary: 'Écran « Oups »', js: 'Erreur', promise: 'Erreur (async)', offline: 'Écriture hors ligne refusée', media: 'Vidéo (lecture / compression)' }
 
 /** /admin : plantages remontés automatiquement par les téléphones (crash_reports, 30 derniers jours) */
 export function AdminCrashes() {
