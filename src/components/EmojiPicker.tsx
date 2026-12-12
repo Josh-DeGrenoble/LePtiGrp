@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Sheet } from './Sheet'
+import { notify } from './Dialog'
 
 type Group = { key: string; name: string; list: [string, string][] }
 let data: Promise<Group[]> | null = null
-const load = () => (data ??= import('../data/emojis-fr.json').then((m) => m.default as Group[]))
+// hors précache : hors ligne et jamais ouverte, la liste n'est pas là (on réessaiera à la prochaine ouverture)
+const load = () => (data ??= import('../data/emojis-fr.json').then((m) => m.default as Group[]).catch((e) => { data = null; throw e }))
 
 const RECENT = 'emoji-recent'
 const recents = (): string[] => { try { return JSON.parse(localStorage.getItem(RECENT) ?? '[]') } catch { return [] } }
@@ -18,7 +20,7 @@ export function EmojiPicker({ open, onClose, onPick, picked }: { open: boolean; 
   const [q, setQ] = useState('')
   const [recent, setRecent] = useState(recents)
   const box = useRef<HTMLDivElement>(null)
-  useEffect(() => { if (open) { setRecent(recents()); setQ(''); load().then(setGroups) } }, [open])
+  useEffect(() => { if (open) { setRecent(recents()); setQ(''); load().then(setGroups).catch(() => notify('Liste des emojis indisponible hors ligne (les récents restent là).')) } }, [open])
 
   const found = useMemo(() => {
     const terms = norm(q).split(/\s+/).filter(Boolean)

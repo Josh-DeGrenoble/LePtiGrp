@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
+import { lazyOnline, OFFLINE_PDF } from '../lib/lazyOnline'
 import { Sheet, SheetButton, Toggle } from './Sheet'
 import { notify, ask } from './Dialog'
 import { IconCamera, IconClose, IconDownload, IconImage, IconInbox, IconLock, IconMore, IconPlus } from './Icons'
@@ -6,7 +7,7 @@ import { useBackClose } from '../lib/backClose'
 import { ZoomImage } from './ZoomImage'
 
 // pdf.js (~1 Mo) chargé seulement à l'ouverture d'un PDF
-const PdfViewer = lazy(() => import('./PdfViewer'))
+const PdfViewer = lazyOnline(() => import('./PdfViewer'), (p) => { notify(OFFLINE_PDF); p.onClose() })
 import { supabase, errMsg, type Profile, liveChannel } from '../lib/supabase'
 import { readCache, writeCache, useOnline } from '../lib/network'
 import {
