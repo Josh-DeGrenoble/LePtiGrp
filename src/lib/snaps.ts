@@ -19,7 +19,7 @@ const subscribe = (l: () => void) => { listeners.add(l); return () => { listener
 const SNAP_DAYS = 30
 /** Photo / vidéo d'un autre, pas encore ouverte (au-delà de 30 jours, elle s'affiche d'office) */
 export function isHiddenSnap(m: Message, me: string) {
-  return (m.media_kind === 'photo' || m.media_kind === 'video') && !!m.author_id && m.author_id !== me && !m.deleted_at
+  return (m.media_kind === 'photo' || m.media_kind === 'video') && !!m.author_id && m.author_id !== me && !m.deleted_at && !m.media_expired_at
     && !seen.has(m.id) && Date.now() - Date.parse(m.created_at) < SNAP_DAYS * 86400e3
 }
 

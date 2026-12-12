@@ -188,6 +188,18 @@ export default function GroupSettings() {
         {c.can('invite') && <SRow icon={<IconPlus size={20} />} label="Ajouter des membres" onClick={() => setAdding(true)} chevron={false} />}
       </SGroup>}
 
+      <SGroup title="Photos et vidéos" note="Au-delà, les photos et vidéos de la conversation sont effacées du serveur (le message reste, marqué « expirée »). Les fichiers joints sont gardés. Pense à enregistrer celles que tu veux garder.">
+        <SRow icon={<IconImages size={20} />} label="Garder" chevron={false}
+          right={<select className="repeat-select" value={conv.media_ttl ?? ''} disabled={conv.is_group && !c.can('edit_info')} aria-label="Durée de conservation des photos et vidéos"
+            onChange={async (e) => {
+              const days = e.target.value ? Number(e.target.value) : null
+              if (days && !(await ask(`Effacer les photos et vidéos de plus de ${days} jours, pour tous les membres ? Elles ne pourront pas être récupérées.`))) return
+              call('set_media_ttl', { conv: id, days })
+            }}>
+            <option value="">Pour toujours</option><option value="365">1 an</option><option value="90">90 jours</option><option value="30">30 jours</option><option value="7">7 jours</option>
+          </select>} />
+      </SGroup>
+
       <SGroup title="Mes notifications">
         <NotifToggles prefs={c.mine} onChange={setNotif} />
       </SGroup>

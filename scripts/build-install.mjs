@@ -12,7 +12,7 @@ export const ORDER = [
   'stats.sql', 'usage.sql', 'santa.sql', 'deleted.sql', 'share.sql', 'friends.sql', 'circles.sql',
   'orphans.sql', 'members.sql', 'rights-defaults.sql', 'grants.sql', 'security.sql', 'push-log.sql',
   'security2.sql', 'snap.sql', 'scheduled.sql', 'poll_types.sql', 'iban.sql', 'deleted-preview.sql',
-  'ledger_members.sql', 'conv-defaults.sql', 'crashes.sql', 'ratelimit.sql',
+  'ledger_members.sql', 'conv-defaults.sql', 'media-ttl.sql', 'crashes.sql', 'ratelimit.sql',
   // Toujours à la fin : referment ce que les fichiers précédents ont pu rouvrir
   'security.sql', 'security2.sql', 'deleted-preview.sql',
 ]

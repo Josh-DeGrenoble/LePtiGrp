@@ -458,10 +458,12 @@ export async function encryptMessage(p: { conversation_id: string; client_id: st
 
 /** ok : chiffré et signé par une clé de confiance · unverified : signature valide mais clé non confirmée
  *  legacy : ancien message en clair · locked : clé indisponible · invalid : altéré ou signature fausse */
-export type Plain = { status: 'ok' | 'unverified' | 'legacy' | 'locked' | 'invalid'; text: string; mentions: string[]; mention_all: boolean; photo?: PhotoRef; file?: FileRef; reply?: ReplyRef }
+/** expired : photo / vidéo effacée par la durée de vie des médias de la conv (media-ttl.sql) */
+export type Plain = { status: 'ok' | 'unverified' | 'legacy' | 'locked' | 'invalid'; text: string; mentions: string[]; mention_all: boolean; photo?: PhotoRef; file?: FileRef; reply?: ReplyRef; expired?: boolean }
 export type CipherRow = {
   conversation_id: string; author_id: string | null; content: string | null
   ciphertext?: string | null; epoch?: number | null; client_id?: string | null; mentions?: string[]; mention_all?: boolean
+  media_expired_at?: string | null
 }
 
 const plainCache = new Map<string, Plain>()
@@ -542,5 +544,14 @@ export function useDecrypted(rows: CipherRow[]) {
     decryptRows(rows).then(() => { if (alive) force((n) => n + 1) }).catch(() => {})
     return () => { alive = false }
   }, [rows])
-  return (r: CipherRow) => cachedPlain(r)
+  return (r: CipherRow) => withExpiry(r, cachedPlain(r))
+}
+
+// Photo / vidéo expirée : le fichier n'existe plus, on retire la référence (même objet à chaque rendu)
+const expiredPlain = new WeakMap<Plain, Plain>()
+function withExpiry(r: CipherRow, p: Plain | undefined) {
+  if (!p || !r.media_expired_at || !p.photo) return p
+  let x = expiredPlain.get(p)
+  if (!x) { x = { ...p, photo: undefined, expired: true }; expiredPlain.set(p, x) }
+  return x
 }

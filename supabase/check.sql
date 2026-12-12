@@ -184,6 +184,8 @@ with c(ordre, fichier, type, a, b) as (values
 
   (39, 'conv-defaults.sql', 'def', 'profiles', 'show_tools_default|ledger,event,santa'),
   (39, 'conv-defaults.sql', 'def', 'conversations', 'share_history|true'),
+  (39, 'media-ttl.sql',     'col',    'conversations', 'media_ttl'), (39, 'media-ttl.sql', 'col', 'messages', 'media_expired_at'),
+  (39, 'media-ttl.sql',     'fn',     'set_media_ttl', null), (39, 'media-ttl.sql', 'cron', 'expire-media', null),
   (40, 'crashes.sql',       'table',  'crash_reports', null), (40, 'crashes.sql', 'trg', 'crash_guard', null),
   (40, 'crashes.sql',       'cron',   'crash-cleanup', null),
   (41, 'ratelimit.sql',     'table',  'rate_hits', null), (41, 'ratelimit.sql', 'fn', 'rate_limit', null),

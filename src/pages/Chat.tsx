@@ -868,7 +868,8 @@ function LineView({ m, plain, mine, names, onMenu, onPhoto, last, onTap, reactio
       {plain?.reply && <Quote r={gone(plain.reply.c) ? { ...plain.reply, x: '🚫 Message supprimé' } : plain.reply} name={replyName(plain.reply.a)} onClick={() => onJump(plain.reply!.c)} />}
       {photo && <Photo photo={photo} onOpen={() => onPhoto(photo)} />}
       {plain?.file && <FileCard f={plain.file} />}
-      {!(photo && !plain.text) && <div className="bubble-text">{!plain ? <i className="muted">🔒 Déchiffrement…</i>
+      {plain?.expired && <div className="bubble-text"><i className="muted">⌛ {m.media_kind === 'video' ? 'Vidéo expirée' : 'Photo expirée'}</i>{!plain.text && <span className="msg-meta">{hhmm(new Date(m.created_at))}</span>}</div>}
+      {!(photo && !plain.text) && !(plain?.expired && !plain.text) && <div className="bubble-text">{!plain ? <i className="muted">🔒 Déchiffrement…</i>
         : plain.status === 'locked' ? <i className="muted">🔒 Message illisible : envoyé avant ton arrivée ou avec une ancienne phrase</i>
         : plain.status === 'invalid' ? <i className="muted">⚠️ Message altéré ou signature invalide</i>
         : renderMentions(m.poll_id ? withPollEmoji(plain.text, pollEmoji) : plain.text, names)}
@@ -963,7 +964,7 @@ function Composer({ convId, members, me, canMentionAll, reply, replyName, onCanc
   const mentionsOf = (t: string) => ({ mentions: others.filter((m) => t.includes(`@${m.profiles!.display_name}`)).map((m) => m.user_id), mention_all: canMentionAll && /(^|\s)@tous\b/.test(t) })
   // Chaque photo / vidéo / fichier = un message (chiffré puis envoyé) ; la légende va dans le message s'il n'y en a
   // qu'un, sinon dans un message texte à la suite (les photos restent groupées en grille)
-  const sendAttach = async (a: Attach, caption: string, progress: (i: number) => void) => {
+  const sendAttach = async (a: Attach, caption: string, progress: (i: number, pct?: number) => void) => {
     const one = a.files.length === 1
     let first = true
     for (const [i, f] of a.files.entries()) {
@@ -973,7 +974,7 @@ function Composer({ convId, members, me, canMentionAll, reply, replyName, onCanc
       const base = { conversation_id: convId, author_id: me, content: text, ...mentionsOf(text), client_id, ...(first && reply ? { reply } : {}) }
       try {
         if (a.kind === 'file') queueMessage({ ...base, file: await uploadChatFile(convId, client_id, f) })
-        else if (isVideoFile(f)) queueMessage({ ...base, photo: await uploadVideo(convId, client_id, f) })
+        else if (isVideoFile(f)) queueMessage({ ...base, photo: await uploadVideo(convId, client_id, f, (p) => progress(i, p)) })
         else queueMessage({ ...base, photo: await uploadPhoto(convId, client_id, await orientedPhoto(f)) })
         first = false
       } catch (e) { notify(`${a.files.length > 1 ? `${f.name} : ` : ''}${errMsg(e)}`) }
