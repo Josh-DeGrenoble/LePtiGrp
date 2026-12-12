@@ -32,6 +32,23 @@ registerRoute(({ url, request }) => request.method === 'GET' && url.pathname.inc
   return res
 })
 
+// Fichiers de l'appli sortis du précache (vite.config.ts, globIgnores) : téléchargés à la 1re utilisation puis gardés.
+// Nom avec empreinte (hash) : un fichier en cache ne change jamais ; les anciennes versions sont effacées au-delà de LAZY_MAX.
+const LAZY = 'lazy-v1'
+const LAZY_MAX = 12
+const LAZY_FILE = /^\/assets\/(PdfViewer-|pdf\.worker|jsQR-|emojis-fr-|vendor-video-)[^/]*\.m?js$/
+registerRoute(({ url, request }) => request.method === 'GET' && url.origin === self.location.origin && LAZY_FILE.test(url.pathname), async ({ request, event }) => {
+  const cache = await caches.open(LAZY)
+  const hit = await cache.match(request.url)
+  if (hit) return hit
+  const res = await fetch(request)
+  if (res.ok) (event as ExtendableEvent | undefined)?.waitUntil(cache.put(request.url, res.clone()).then(async () => {
+    const keys = await cache.keys()
+    for (const k of keys.slice(0, Math.max(0, keys.length - LAZY_MAX))) await cache.delete(k)
+  }).catch(() => {}))
+  return res
+})
+
 type Payload = { title: string; body: string; url: string; tag: string
   /** conv et date (serveur) du message : pas de notif s'il a déjà été lu dans l'appli */
   conv?: string; at?: string

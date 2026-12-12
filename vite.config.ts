@@ -47,8 +47,10 @@ export default defineConfig({
       // Manifeste servi par api/manifest.ts (icône de l'écran d'accueil selon la saison) : lien dans index.html
       manifest: false,
       injectManifest: {
-        globPatterns: ['**/*.{js,mjs,css,html,svg,png,woff2}'],  // mjs : moteur pdf.js (PDF joints lisibles hors ligne)
-        globIgnores: ['**/vendor-video-*.js'],
+        globPatterns: ['**/*.{js,mjs,css,html,svg,png,woff2}'],
+        // Rarement utilisés : pas téléchargés à l'installation, mis en cache par sw.ts à la 1re utilisation (cache « lazy »)
+        // pdf.js (lecteur + moteur ~1,7 Mo), jsQR (scan QR sans BarcodeDetector), liste d'emojis, compression vidéo
+        globIgnores: ['**/vendor-video-*.js', '**/PdfViewer-*.js', '**/pdf.worker*.mjs', '**/jsQR-*.js', '**/emojis-fr-*.js'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         // Le service worker est un script classique : `import.meta` (utilisé par libsodium) y est interdit
         // et empêcherait toute mise à jour de l'appli. On le remplace par l'adresse du service worker.

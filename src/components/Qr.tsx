@@ -83,7 +83,9 @@ export function QrScanner({ open, onClose }: { open: boolean; onClose: () => voi
       const BD = (window as unknown as { BarcodeDetector?: new (o: object) => Detector }).BarcodeDetector
       let detector: Detector | null = null
       if (BD) try { detector = new BD({ formats: ['qr_code'] }) } catch { detector = null }
-      const jsQR = detector ? null : (await import('jsqr')).default
+      let jsQR: typeof import('jsqr').default | null = null
+      // hors précache : hors ligne et jamais utilisé, le lecteur de QR n'est pas sur le téléphone
+      if (!detector) try { jsQR = (await import('jsqr')).default } catch { setErr('Lecteur de QR indisponible hors ligne : réessaie une fois connecté.'); stream.getTracks().forEach((t) => t.stop()); return }
       const tick = async () => {
         if (stop || !video.current) return
         const v = video.current

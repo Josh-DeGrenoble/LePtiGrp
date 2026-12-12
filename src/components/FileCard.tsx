@@ -1,11 +1,12 @@
-import { lazy, Suspense, useState } from 'react'
+import { Suspense, useState } from 'react'
+import { lazyOnline, OFFLINE_PDF } from '../lib/lazyOnline'
 import { chatFileBlob, saveChatFile, type FileRef } from '../lib/media'
 import { fileSize } from '../lib/eventFiles'
 import { errMsg } from '../lib/supabase'
 import { notify } from './Dialog'
 import { IconDownload } from './Icons'
 
-const PdfViewer = lazy(() => import('./PdfViewer'))
+const PdfViewer = lazyOnline(() => import('./PdfViewer'), (p) => { notify(OFFLINE_PDF); p.onClose() })
 export const fileIcon = (mime: string) => (mime === 'application/pdf' ? '📄' : mime.startsWith('image/') ? '🖼️' : mime.includes('pkpass') ? '🎫' : '📝')
 
 /** Fichier joint dans le chat : PDF ouvert dans l'appli, les autres types téléchargés (extension imposée par le type vérifié) */
