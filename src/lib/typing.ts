@@ -1,60 +1,105 @@
 /**
  * « En train d'écrire… » : simple signal en direct (Supabase Realtime broadcast), rien n'est enregistré.
  * Le signal ne contient que mon id ; il est répété toutes les 2,5 s tant que j'écris et expire au bout de 5 s.
- * Réglage « Montrer quand j'écris » (Paramètres > Appli) : coupé = je n'envoie rien (je vois toujours les autres).
+ * Vu dans le chat (au-dessus du champ) et dans la liste des conversations de l'accueil.
+ *
+ * Un seul canal par conversation (`typing-<conv>`), partagé entre le chat et l'accueil (compteur d'abonnés) :
+ * le nom doit être le même chez tous les membres, donc pas de liveChannel, et jamais deux supabase.channel()
+ * du même nom (le 2e renverrait le 1er, déjà abonné, et .on() planterait).
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from './supabase'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 
-const PREF = 'typing-share'
-export const shareTyping = () => { try { return localStorage.getItem(PREF) !== '0' } catch { return true } }
-export const setShareTyping = (on: boolean) => { try { localStorage.setItem(PREF, on ? '1' : '0') } catch { /* rien */ } }
-
 const EVERY = 2500, TTL = 5000
+const HOME_MAX = 20   // l'accueil n'écoute que les 20 premières convs
 
-/** Qui écrit dans cette conv (sauf moi), et ping() à appeler à chaque frappe / stop() à l'envoi */
-export function useTyping(convId: string, me: string) {
-  const [typers, setTypers] = useState<string[]>([])
-  const until = useRef(new Map<string, number>())
-  const ch = useRef<RealtimeChannel | null>(null)
-  const last = useRef(0)
+type Room = { ch: RealtimeChannel; users: number; until: Map<string, number>; names: Map<string, string>; listeners: Set<() => void>; last: number }
+const rooms = new Map<string, Room>()
 
-  useEffect(() => {
-    // Le même nom de canal doit être partagé par tous les membres (broadcast) : pas de liveChannel ici.
-    // Un canal du même nom resté ouvert (page rouverte) est fermé avant, sinon .on() sur un canal déjà abonné plante.
-    const name = `typing-${convId}`
-    for (const c of supabase.getChannels()) if (c.topic === `realtime:${name}`) supabase.removeChannel(c)
-    const refresh = () => {
-      const now = Date.now()
-      for (const [u, t] of until.current) if (t < now) until.current.delete(u)
-      setTypers((prev) => { const next = [...until.current.keys()]; return prev.length === next.length && prev.every((u, i) => u === next[i]) ? prev : next })
-    }
-    const c = supabase.channel(name, { config: { broadcast: { self: false } } })
+function join(conv: string, me: string, onChange: () => void): () => void {
+  let r = rooms.get(conv)
+  if (!r) {
+    const room: Room = { ch: null as unknown as RealtimeChannel, users: 0, until: new Map(), names: new Map(), listeners: new Set(), last: 0 }
+    room.ch = supabase.channel(`typing-${conv}`, { config: { broadcast: { self: false } } })
       .on('broadcast', { event: 'typing' }, ({ payload }) => {
-        const u = (payload as { u?: string; stop?: boolean })?.u
-        if (!u || u === me) return
-        if ((payload as { stop?: boolean }).stop) until.current.delete(u); else until.current.set(u, Date.now() + TTL)
-        refresh()
+        const p = payload as { u?: string; n?: string; stop?: boolean }
+        if (!p?.u || p.u === me) return
+        if (typeof p.n === 'string') room.names.set(p.u, p.n.slice(0, 40))
+        if (p.stop) room.until.delete(p.u); else room.until.set(p.u, Date.now() + TTL)
+        room.listeners.forEach((l) => l())
       })
       .subscribe()
-    ch.current = c
-    const t = window.setInterval(refresh, 1000)
-    return () => { window.clearInterval(t); ch.current = null; until.current.clear(); setTypers([]); supabase.removeChannel(c) }
-  }, [convId, me])
+    rooms.set(conv, room)
+    r = room
+  }
+  r.users++
+  r.listeners.add(onChange)
+  const room = r
+  return () => {
+    room.listeners.delete(onChange)
+    if (--room.users > 0) return
+    rooms.delete(conv)
+    supabase.removeChannel(room.ch)
+  }
+}
 
+const whoTypes = (conv: string) => {
+  const r = rooms.get(conv)
+  if (!r) return []
+  const now = Date.now()
+  for (const [u, t] of r.until) if (t < now) r.until.delete(u)
+  return [...r.until.keys()]
+}
+const same = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i])
+
+/** Qui écrit dans ces convs (sauf moi) : { conv: [ids] } ; rafraîchi chaque seconde (expirations) */
+function useRooms(convs: string[], me: string) {
+  const key = convs.join(',')
+  const [state, setState] = useState<Record<string, string[]>>({})
+  useEffect(() => {
+    const ids = key ? key.split(',') : []
+    const refresh = () => setState((prev) => {
+      let changed = false
+      const next: Record<string, string[]> = {}
+      for (const c of ids) { const w = whoTypes(c); if (w.length) next[c] = w; if (!same(prev[c] ?? [], w)) changed = true }
+      if (Object.keys(prev).some((c) => !ids.includes(c))) changed = true
+      return changed ? next : prev
+    })
+    const leaves = ids.map((c) => join(c, me, refresh))
+    const t = window.setInterval(refresh, 1000)
+    return () => { window.clearInterval(t); leaves.forEach((l) => l()); setState({}) }
+  }, [key, me])
+  return state
+}
+
+/** Chat : qui écrit, et ping() à chaque frappe / stop() à l'envoi ou champ vidé */
+export function useTyping(convId: string, me: string, myName = '') {
+  const convs = useMemo(() => [convId], [convId])
+  const typers = useRooms(convs, me)[convId] ?? []
   const ping = useCallback(() => {
-    if (!shareTyping() || !ch.current || Date.now() - last.current < EVERY) return
-    last.current = Date.now()
-    ch.current.send({ type: 'broadcast', event: 'typing', payload: { u: me } }).catch(() => {})
-  }, [me])
+    const r = rooms.get(convId)
+    if (!r || Date.now() - r.last < EVERY) return
+    r.last = Date.now()
+    r.ch.send({ type: 'broadcast', event: 'typing', payload: { u: me, n: myName.split(' ')[0] } }).catch(() => {})
+  }, [convId, me, myName])
   const stop = useCallback(() => {
-    if (!last.current || !ch.current) return
-    last.current = 0
-    ch.current.send({ type: 'broadcast', event: 'typing', payload: { u: me, stop: true } }).catch(() => {})
-  }, [me])
+    const r = rooms.get(convId)
+    if (!r || !r.last) return
+    r.last = 0
+    r.ch.send({ type: 'broadcast', event: 'typing', payload: { u: me, stop: true } }).catch(() => {})
+  }, [convId, me])
   return { typers, ping, stop }
 }
+
+/** Accueil : { conv: [ids qui écrivent] } pour les premières convs de la liste */
+export function useTypingIn(convIds: string[], me: string) {
+  const ids = useMemo(() => convIds.slice(0, HOME_MAX), [convIds.slice(0, HOME_MAX).join(',')])  // eslint-disable-line react-hooks/exhaustive-deps
+  return useRooms(ids, me)
+}
+
+/** Prénom envoyé avec le signal (accueil : pas la liste des membres sous la main) */
+export const typerName = (conv: string, u: string) => rooms.get(conv)?.names.get(u)
 
 /** « Tibo écrit… », « Tibo et Léa écrivent… », « 3 personnes écrivent… » */
 export function typingLabel(names: string[]) {

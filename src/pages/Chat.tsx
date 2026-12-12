@@ -91,7 +91,7 @@ export default function Chat() {
   // Déchiffrés d'abord : ceux à l'écran ; les autres juste après, sans bloquer l'ouverture
   const winRows = useMemo(() => messages.slice(-(limit + 20)), [messages, limit])
   const plainOf = useDecrypted(winRows)
-  const typing = useTyping(id, me)
+  const typing = useTyping(id, me, profile?.display_name ?? '')
   // Photos / vidéos cachées des autres pas encore ouvertes (toute la conv, pas seulement la fenêtre dessinée)
   const snapRows = useMemo(() => { const h = c.mine?.hidden_at; return messages.filter((m) => isHiddenSnap(m, me) && (!h || m.created_at > h)) },
     [messages, me, snapV, c.mine?.hidden_at])  // eslint-disable-line react-hooks/exhaustive-deps
