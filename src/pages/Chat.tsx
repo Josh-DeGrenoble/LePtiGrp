@@ -443,7 +443,7 @@ export default function Chat() {
     </div>}>
       <div className="messages">
         {active && <div className="filter-chips-bar fade-in">
-          {filter.kinds.map((k) => <span key={k} className="filter-chip">{kindLabel[k]}
+          {filter.kinds.map((k) => <span key={k} className={`filter-chip${k === 'pinned' ? ' pinned-chip' : ''}`}>{kindLabel[k]}
             <button onClick={() => setFilter({ ...filter, kinds: flip(filter.kinds, k) })} aria-label="Retirer ce critère"><IconClose size={14} /></button></span>)}
           {filter.authors.map((a) => <span key={a} className="filter-chip">
             <Avatar name={names.get(a) ?? '?'} url={c.members.find((m) => m.user_id === a)?.profiles?.avatar_url} size={20} /> {a === me ? 'Moi' : names.get(a) ?? '?'}

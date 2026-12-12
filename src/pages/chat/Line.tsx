@@ -109,7 +109,7 @@ export function LineView({ m, plain, mine, names, onMenu, onPhoto, last, onTap, 
       {photo && !plain.text && <span className="msg-meta photo-meta">{hhmm(new Date(m.created_at))}
         {mine && last && <span className="tick" aria-label="Envoyé">✓</span>}</span>}
       {m.poll_id && <PollCard pollId={m.poll_id} compact />}
-      {pinned && <div className="pin-until">{pinUntil(m.pinned_until)}</div>}
+      {pinned && <div className="pin-until"><IconPin size={12} filled /> {pinUntil(m.pinned_until)}</div>}
       {counts.size > 0 && <div className="react-chips">
         {[...counts].map(([e, x]) => <button key={e} className={`react-chip${x.mine ? ' mine' : ''}`} onClick={() => onReactions(counts.size > 1 ? e : null)} aria-label={`Voir qui a réagi ${e}`}>{e}{x.n > 1 && <small>{x.n}</small>}</button>)}
       </div>}

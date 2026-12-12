@@ -1,7 +1,7 @@
 :root {
   --bg: #ffffff; --surface: #f2f3f5; --surface2: #e4e6ea; --text: #16181d; --muted: #6b7280;
   --primary: #2563eb; --primary-text: #fff; --mine: #2563eb; --mine-text: #fff;
-  --pinned: #ffd76a; --pinned-text: #3b2f00; --danger: #e11d48; --border: #e5e7eb;
+  --pinned: #ffd76a; --pinned-text: #3b2f00; --pinned-bar: #d18a00; --danger: #e11d48; --border: #e5e7eb;
   --mention: color-mix(in srgb, var(--primary) 12%, transparent); --shadow: 0 4px 24px #0002;
   --chat-bg: color-mix(in srgb, var(--primary) 7%, #f1f3f7); --bubble: #ffffff;
   color-scheme: light;
@@ -10,7 +10,7 @@
   :root {
     --bg: #111318; --surface: #1c1f26; --surface2: #2a2e37; --text: #eceef2; --muted: #9aa1ad;
     --primary: #2563eb; --primary-text: #fff; --mine: #2563eb; --mine-text: #fff;
-    --pinned: #c99a1c; --pinned-text: #1c1400; --danger: #fb7185; --border: #2a2e37;
+    --pinned: #c99a1c; --pinned-text: #1c1400; --pinned-bar: #ffe08a; --danger: #fb7185; --border: #2a2e37;
     --mention: color-mix(in srgb, var(--primary) 25%, transparent); --shadow: 0 4px 24px #0008;
     --chat-bg: color-mix(in srgb, var(--primary) 8%, #0b0d12); --bubble: #1f232b;
     color-scheme: dark;
@@ -582,7 +582,7 @@ button.srow:active, label.srow:active { background: var(--surface2); }
 .fold.line > .fold-in { padding: 0 8px; }
 .fold.line + .fold.line > .fold-in > .line { margin-top: 4px; }
 .line { border-radius: 8px; }
-.bubble.pinned { background: var(--pinned); color: var(--pinned-text); }
+.bubble.pinned { background-color: var(--pinned); color: var(--pinned-text); }
 .line.pinned .bubble-head { opacity: .7; }
 .bubble.mentioned { box-shadow: inset 3px 0 0 var(--primary); }
 .line.new { animation: lineIn .22s ease-out; }
@@ -646,7 +646,7 @@ button.srow:active, label.srow:active { background: var(--surface2); }
 .msg-avatar { flex: none; margin-bottom: 2px; }
 .chat-screen .bubble { background: var(--bubble); border-radius: 18px 18px 18px 6px; padding: 7px 12px 6px; box-shadow: 0 1px 1.5px #0000001a; max-width: min(82%, 480px); }
 .chat-screen .bubble.mine { background: var(--mine); border-radius: 18px 18px 6px 18px; }
-.chat-screen .bubble.pinned { background: var(--pinned); }
+.chat-screen .bubble.pinned { background-color: var(--pinned); }
 .chat-screen .bubble.has-poll { width: min(82%, 480px); }
 .bubble-name { font-size: 13px; font-weight: 700; margin-bottom: 2px; }
 .bubble-text { line-height: 1.35; }
@@ -1133,8 +1133,8 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
 .sheet-btn.danger.with-icon > svg { color: var(--danger); }
 
 /* Appli en jaune : les épinglés passent en violet doux pour rester distincts */
-:root[data-accent="amber"] { --pinned: #ddd6fe; --pinned-text: #2e1065; }
-@media (prefers-color-scheme: dark) { :root[data-accent="amber"] { --pinned: #6d5bd0; --pinned-text: #f5f3ff; } }
+:root[data-accent="amber"] { --pinned: #ddd6fe; --pinned-text: #2e1065; --pinned-bar: #7c3aed; }
+@media (prefers-color-scheme: dark) { :root[data-accent="amber"] { --pinned: #6d5bd0; --pinned-text: #f5f3ff; --pinned-bar: #ddd6fe; } }
 
 /* Appui court sur un message : smileys + épingler sous la bulle */
 .quick-bar { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 6px 0 4px; animation: lineIn .18s ease-out; }
@@ -1671,3 +1671,13 @@ button.chip { font: inherit; font-size: 12px; font-weight: 600; line-height: inh
 .typing-dots i:nth-child(2) { animation-delay: .2s; } .typing-dots i:nth-child(3) { animation-delay: .4s; }
 @keyframes typing-dot { 0%, 60%, 100% { opacity: .3; transform: none; } 30% { opacity: 1; transform: translateY(-2px); } }
 .conv-typing { color: var(--primary); font-weight: 600; }
+
+/* Messages épinglés : bande de l'appli (comme .fade-bar) + contour couleur épinglée, bien visibles en clair comme en sombre */
+.bubble.pinned, .line.pinned, .chat-screen .bubble.mine.pinned { --bar: var(--primary); background-image: linear-gradient(var(--bar), color-mix(in srgb, var(--bar) 0%, transparent)); background-size: 3px 100%; background-repeat: no-repeat; }
+.chat-screen .bubble.pinned { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--pinned-bar) 55%, transparent), 0 2px 10px color-mix(in srgb, var(--pinned-bar) 30%, transparent); }
+.chat-screen .bubble.pinned, .chat-screen .bubble.mine.pinned { border-radius: 5px 18px 18px 5px; }
+.bubble.pinned .line.pinned { background-image: none; }
+.bubble:not(.pinned) .line.pinned { background-color: var(--pinned); color: var(--pinned-text); margin: 3px -8px; padding: 5px 10px 5px 12px; border-radius: 4px 10px 10px 4px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--pinned-bar) 45%, transparent); }
+.pin-until { display: flex; align-items: center; gap: 4px; }
+.pin-until svg { flex: none; }
+.filter-chip.pinned-chip { background: var(--pinned); color: var(--pinned-text); }
