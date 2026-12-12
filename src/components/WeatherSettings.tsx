@@ -3,6 +3,7 @@ import { SGroup, SRow } from './SettingsRow'
 import { Sheet } from './Sheet'
 import { IconCalendar, IconPinMap, IconSun } from './Icons'
 import { setHomeCalendar, useHomeCalendar } from '../lib/homeStrip'
+import { getAutoPhoneCal, setAutoPhoneCal, type PhoneCal } from '../lib/phoneCalendar'
 import { getWeatherSettings, searchCities, setWeatherSettings, type City } from '../lib/weather'
 import { useOnline } from '../lib/network'
 
@@ -21,6 +22,7 @@ export function WeatherSettings() {
         <span className="toggle" />
       </label>
     </SGroup>
+    <PhoneCalendar />
     <SGroup title="Météo" note="Sur les 7 premiers jours du calendrier de l'accueil, et dans le calendrier.">
       <label className="srow toggle-row">
         <span className="srow-icon"><IconSun /></span>
@@ -59,4 +61,23 @@ function CityPicker({ open, onClose, onPick }: { open: boolean; onClose: () => v
       </div>}
     </Sheet>
   )
+}
+
+/** Paramètres > Calendrier du téléphone : « Je viens » ouvre l'ajout (désactivé par défaut, sur cet appareil) */
+function PhoneCalendar() {
+  const [v, setV] = useState(getAutoPhoneCal)
+  const save = (x: PhoneCal | null) => { setV(x); setAutoPhoneCal(x) }
+  return <SGroup title="Calendrier du téléphone" note={v ? "Au « Je viens », l'appli calendrier s'ouvre : il reste à confirmer l'ajout." : 'Sinon : bouton « Ajouter à mon calendrier » sur chaque événement.'}>
+    <label className="srow toggle-row">
+      <span className="srow-icon"><IconCalendar /></span>
+      <span className="srow-text">Ajouter quand je dis « Je viens »</span>
+      <input type="checkbox" checked={!!v} onChange={(e) => save(e.target.checked ? 'google' : null)} />
+      <span className="toggle" />
+    </label>
+    {v && <div className="ts-chips">
+      {([['google', 'Google Agenda'], ['ics', 'Autre (.ics)']] as const).map(([k, l]) => (
+        <button key={k} className={`pref-chip${v === k ? ' on' : ''}`} onClick={() => save(k)}>{l}</button>
+      ))}
+    </div>}
+  </SGroup>
 }

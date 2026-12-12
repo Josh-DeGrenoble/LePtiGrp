@@ -4,7 +4,7 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Screen } from '../components/Layout'
 import { BackButton, goBack, toolBack } from '../components/BackButton'
 import { HeaderMenu } from '../components/HeaderMenu'
-import { Sheet, SheetAction } from '../components/Sheet'
+import { Sheet, SheetAction, SheetButton } from '../components/Sheet'
 import { Avatar } from '../components/Avatar'
 import { EventForm, type EventFields } from '../components/EventForm'
 import { ask, notify } from '../components/Dialog'
@@ -17,6 +17,7 @@ import { useMe } from '../lib/auth'
 import { OfflineBanner, OfflineLocked } from '../components/OfflineLocked'
 import { EventFiles } from '../components/EventFiles'
 import { eventWhen, repeatLabel, usePeople, forgetTool } from '../lib/tools'
+import { addToPhoneCalendar, getAutoPhoneCal } from '../lib/phoneCalendar'
 
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
@@ -41,6 +42,7 @@ export default function EventPage() {
   const [missing, setMissing] = useState(false)
   const online = useOnline()
   const [editing, setEditing] = useState(false)
+  const [adding, setAdding] = useState(false)
   const [form, setForm] = useState<EventFields>({ title: '', day: null, end: null, time: '', place: '', repeat: null, until: null })
   const people = usePeople(ev)
 
@@ -80,6 +82,9 @@ export default function EventPage() {
       if (error) { setReplies(prev); notify(errMsg(error)) }
       return
     }
+    // option Paramètres : « Je viens » ouvre l'ajout au calendrier du téléphone (avant tout await, sinon bloqué)
+    const auto = getAutoPhoneCal()
+    if (going && auto && ev) addToPhoneCalendar(ev, auto)
     setReplies([...replies.filter((r) => r.user_id !== me), { event_id: id, user_id: me, going }])
     const { error } = await dbWrite({ table: 'event_replies', op: 'upsert', values: { event_id: id, user_id: me, going }, onConflict: 'event_id,user_id' })
     if (error) { setReplies(prev); notify(errMsg(error)) }
@@ -150,12 +155,21 @@ export default function EventPage() {
         {/* hors ligne : seulement les fichiers déjà ouverts sur ce téléphone (gardés en cache) */}
         <EventFiles eventId={id} me={me} people={people} shared={shared} offline={ro} />
 
+        <button className="btn wide add-file" onClick={() => setAdding(true)}><IconCalendar size={18} /> Ajouter à mon calendrier</button>
         {ev.conversation_id && <button className="btn wide" onClick={() => nav(`/c/${ev.conversation_id}`)}>Voir dans la conversation</button>}
         {!ro && <>
           <ShareTool kind="calendar" item={ev} me={me} onShared={(patch) => setEv((e) => { const n = e && { ...e, ...patch }; if (n) writeCache(`event:${id}`, n); return n })} />
           <button className="settings-row danger note-delete" onClick={destroy}><IconTrash /><span>Supprimer l'événement</span></button>
         </>}
       </>}
+
+      <Sheet open={adding} onClose={() => setAdding(false)} title="Ajouter à mon calendrier">
+        <p className="muted small" style={{ margin: '0 4px 8px' }}>L'appli calendrier s'ouvre : il reste à confirmer l'ajout.</p>
+        {ev && <>
+          <SheetButton onClick={() => { addToPhoneCalendar(ev, 'google'); setAdding(false) }}>Google Agenda</SheetButton>
+          <SheetButton onClick={() => { addToPhoneCalendar(ev, 'ics'); setAdding(false) }}>Autre agenda (fichier .ics)</SheetButton>
+        </>}
+      </Sheet>
 
       <Sheet open={editing} onClose={() => setEditing(false)} title="Modifier l'événement" form>
         <EventForm value={form} onChange={setForm} />
