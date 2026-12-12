@@ -3,6 +3,7 @@ import { ask, notify } from '../../components/Dialog'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { errMsg, type Member } from '../../lib/supabase'
 import { queueMessage, readCache, writeCache } from '../../lib/network'
+import { spaceBlock } from '../../lib/usage'
 import { Avatar } from '../../components/Avatar'
 import { IconClose, IconSend, IconCamera, IconImage, IconTrash, IconClock, IconReply, IconClip } from '../../components/Icons'
 import { Sheet } from '../../components/Sheet'
@@ -15,9 +16,11 @@ import { AttachSheet, type Attach } from '../../components/AttachSheet'
 import { useDecrypted, type ReplyRef } from '../../lib/e2ee'
 import { renderMentions, Quote } from './Line'
 
-export function Composer({ convId, members, me, canMentionAll, reply, replyName, onCancelReply }: {
+export function Composer({ convId, members, me, canMentionAll, reply, replyName, onCancelReply, onTyping }: {
   convId: string; members: Member[]; me: string; canMentionAll: boolean
   reply: ReplyRef | null; replyName: string; onCancelReply: () => void
+  /** « En train d'écrire… » : true à chaque frappe, false quand le champ est vidé ou le message envoyé */
+  onTyping?: (typing: boolean) => void
 }) {
   // Brouillon gardé par conversation (survit à une mise à jour de l'appli ou à un changement de page)
   const [text, setText] = useState(() => readCache<string>(`draft:${convId}`, ''))
@@ -61,6 +64,8 @@ export function Composer({ convId, members, me, canMentionAll, reply, replyName,
   // Chaque photo / vidéo / fichier = un message (chiffré puis envoyé) ; la légende va dans le message s'il n'y en a
   // qu'un, sinon dans un message texte à la suite (les photos restent groupées en grille)
   const sendAttach = async (a: Attach, caption: string, progress: (i: number, pct?: number, slow?: boolean) => void, snap: boolean) => {
+    const full = await spaceBlock(true)
+    if (full) { notify(full); return }
     const one = a.files.length === 1
     let first = true
     for (const [i, f] of a.files.entries()) {
@@ -81,6 +86,8 @@ export function Composer({ convId, members, me, canMentionAll, reply, replyName,
   }
   // Photo : chiffrée puis envoyée tout de suite dans Storage ; le message (avec sa clé) suit le chemin habituel
   const sendPhoto = async (canvas: HTMLCanvasElement, caption: string, snap: boolean) => {
+    const full = await spaceBlock(true)
+    if (full) throw new Error(full)
     const client_id = crypto.randomUUID()
     const photo = await uploadPhoto(convId, client_id, canvas)
     const mentions = others.filter((m) => caption.includes(`@${m.profiles!.display_name}`)).map((m) => m.user_id)
@@ -91,10 +98,12 @@ export function Composer({ convId, members, me, canMentionAll, reply, replyName,
   const send = async () => {
     const content = text.trim()
     if (!content) return
+    const full = await spaceBlock(false)
+    if (full) { notify(full); return }
     const mentions = others.filter((m) => content.includes(`@${m.profiles!.display_name}`)).map((m) => m.user_id)
     // Le message part dans la file d'attente : envoyé tout de suite, ou au retour du réseau
     queueMessage({ conversation_id: convId, author_id: me, content, mentions, mention_all: canMentionAll && /(^|\s)@tous\b/.test(content), ...(reply ? { reply } : {}) })
-    setText(''); onCancelReply()
+    setText(''); onCancelReply(); onTyping?.(false)
     try { localStorage.removeItem(`cache:draft:${convId}`) } catch { /* rien */ }
     input.current?.focus()
   }
@@ -108,7 +117,7 @@ export function Composer({ convId, members, me, canMentionAll, reply, replyName,
     try {
       await scheduleMessage({ conversation_id: convId, author_id: me, content, ...mentionsOf(content), ...(reply ? { reply } : {}) }, at)
     } catch (e) { return notify(errMsg(e)) }
-    setScheduling(false); setText(''); onCancelReply()
+    setScheduling(false); setText(''); onCancelReply(); onTyping?.(false)
     try { localStorage.removeItem(`cache:draft:${convId}`) } catch { /* rien */ }
     scheduled.reload()
   }
@@ -148,7 +157,7 @@ export function Composer({ convId, members, me, canMentionAll, reply, replyName,
             <input type="file" accept="application/pdf,.pdf,application/vnd.apple.pkpass,.pkpass,text/plain,.txt" hidden onChange={pickDoc} /></label>
         </>}
         <textarea ref={input} rows={1} placeholder="Message…" value={text}
-          onChange={(e) => { setText(e.target.value); setCaret(e.target.selectionStart) }}
+          onChange={(e) => { setText(e.target.value); setCaret(e.target.selectionStart); onTyping?.(!!e.target.value.trim()) }}
           onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !('ontouchstart' in window)) { e.preventDefault(); send() } }} />
         <button className="send" {...sendPress} onPointerDown={(e) => { e.preventDefault(); sendPress.onPointerDown(e) }} onMouseDown={(e) => e.preventDefault()}

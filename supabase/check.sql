@@ -99,6 +99,7 @@ with c(ordre, fichier, type, a, b) as (values
 
   (20, 'usage.sql',         'table',  'usage_alerts', null), (20, 'usage.sql', 'fn', 'app_usage', null),
   (20, 'usage.sql',         'fn',     'check_usage', null), (20, 'usage.sql', 'cron', 'check-usage', null),
+  (20, 'usage.sql',         'fn',     'usage_status', null), (20, 'usage.sql', 'trg', 'usage_guard', null), (20, 'usage.sql', 'col', 'usage_alerts', 'pct'),
 
   (21, 'santa.sql',         'table',  'santas', null), (21, 'santa.sql', 'table', 'santa_players', null),
   (21, 'santa.sql',         'table',  'santa_pairs', null), (21, 'santa.sql', 'fn', 'draw_santa', null),

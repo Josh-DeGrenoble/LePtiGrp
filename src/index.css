@@ -859,7 +859,7 @@ h1, .chat-title-text > span, .conv-name, .me-name, .sheet-title, .sgroup-title, 
 .file-viewer-bar span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .file-viewer-body { flex: 1; min-height: 0; overflow: auto; display: grid; place-items: center; padding: 8px; touch-action: none; }
 .pdf-pages { flex: 1; min-height: 0; overflow: auto; background: #e5e7eb; padding: 8px; overscroll-behavior: contain; }
-.pdf-list { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; }
+.pdf-list { display: flex; flex-direction: column; align-items: center; gap: 8px; width: max-content; min-width: 100%; will-change: transform; }
 .pdf-list canvas { display: block; background: #fff; box-shadow: 0 1px 4px #0003; max-width: none; }
 .pdf-more { text-align: center; color: #555; font-size: 14px; padding: 16px; }
 .pdf-zoom { font-size: 24px; font-weight: 600; }
@@ -1664,3 +1664,10 @@ button.chip { font: inherit; font-size: 12px; font-weight: 600; line-height: inh
 .settings-adv > summary::-webkit-details-marker { display: none; }
 .settings-adv > summary::after { content: '›'; font-size: 1.3em; line-height: 1; color: var(--muted); transition: transform .2s; }
 .settings-adv[open] > summary::after { transform: rotate(90deg); }
+/* « En train d'écrire… » au-dessus du champ */
+.typing-row { display: flex; align-items: center; gap: 8px; padding: 2px 16px 4px; font-size: 13px; color: var(--muted); }
+.typing-dots { display: inline-flex; gap: 3px; }
+.typing-dots i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .4; animation: typing-dot 1.2s infinite; }
+.typing-dots i:nth-child(2) { animation-delay: .2s; } .typing-dots i:nth-child(3) { animation-delay: .4s; }
+@keyframes typing-dot { 0%, 60%, 100% { opacity: .3; transform: none; } 30% { opacity: 1; transform: translateY(-2px); } }
+.conv-typing { color: var(--primary); font-weight: 600; }
