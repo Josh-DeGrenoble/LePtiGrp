@@ -4426,6 +4426,130 @@ alter table public.conversations alter column share_history set default true;
 
 
 -- #####################################################################
+-- crashes.sql
+-- #####################################################################
+-- =====================================================================
+-- LePtiGrp - plantages remontés automatiquement par l'appli (écran « Oups », erreurs JavaScript)
+-- Vus par les admins dans /admin > Plantages. Relançable sans risque.
+-- Aucun contenu de message : seulement le texte de l'erreur, la page, la version et le téléphone.
+-- Max 30 remontées par personne et par heure ; effacées après 30 jours (pg_cron).
+-- =====================================================================
+create table if not exists public.crash_reports (
+  id         bigint generated always as identity primary key,
+  user_id    uuid default auth.uid() references public.profiles on delete set null,
+  message    text not null check (char_length(message) between 1 and 500),
+  stack      text check (char_length(stack) <= 4000),
+  page       text check (char_length(page) <= 200),
+  version    text check (char_length(version) <= 200),
+  device     text check (char_length(device) <= 300),
+  source     text not null default 'js' check (source in ('boundary', 'js', 'promise', 'offline')),
+  created_at timestamptz not null default now()
+);
+create index if not exists crash_reports_created on public.crash_reports (created_at desc);
+alter table public.crash_reports enable row level security;
+drop policy if exists "crash send" on public.crash_reports;
+create policy "crash send" on public.crash_reports for insert to authenticated with check (user_id = auth.uid());
+drop policy if exists "crash admin read" on public.crash_reports;
+create policy "crash admin read" on public.crash_reports for select to authenticated using (public.is_app_admin());
+drop policy if exists "crash admin delete" on public.crash_reports;
+create policy "crash admin delete" on public.crash_reports for delete to authenticated using (public.is_app_admin());
+revoke all on public.crash_reports from anon;
+grant select, insert, delete on public.crash_reports to authenticated;
+
+-- Pas plus de 30 par heure et par personne (une boucle d'erreurs ne remplit pas la base) ; heure du serveur
+create or replace function public.crash_guard() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  new.created_at := now();
+  if (select count(*) from crash_reports where user_id = new.user_id and created_at > now() - interval '1 hour') >= 30 then
+    return null;  -- ignoré sans erreur
+  end if;
+  return new;
+end $$;
+revoke all on function public.crash_guard() from public, anon, authenticated;
+drop trigger if exists crash_guard on public.crash_reports;
+create trigger crash_guard before insert on public.crash_reports for each row execute function public.crash_guard();
+
+-- Ménage quotidien
+do $$ begin
+  if to_regclass('cron.job') is not null then
+    perform cron.unschedule(jobid) from cron.job where jobname = 'crash-cleanup';
+    perform cron.schedule('crash-cleanup', '23 4 * * *', $c$delete from public.crash_reports where created_at < now() - interval '30 days'$c$);
+  end if;
+end $$;
+
+
+-- #####################################################################
+-- ratelimit.sql
+-- #####################################################################
+-- =====================================================================
+-- LePtiGrp - limite de débit : un compte ne peut pas remplir la base en boucle (script, bug, appui bloqué).
+-- Relançable sans risque. Compteur par personne, par table et par fenêtre (minute / heure / jour).
+-- Les écritures faites par d'autres triggers (activité, journal…) et par le serveur (cron, fonction push) ne comptent pas.
+-- Limites larges : un usage normal ne les touche jamais. À ajuster dans la liste en bas.
+-- =====================================================================
+create table if not exists public.rate_hits (
+  user_id uuid not null,
+  what    text not null,
+  win     timestamptz not null,
+  n       int not null default 1,
+  primary key (user_id, what, win)
+);
+alter table public.rate_hits enable row level security;  -- aucune policy : personne ne lit ni n'écrit directement
+revoke all on public.rate_hits from anon, authenticated;
+
+-- Arguments du trigger : max, fenêtre ('minute' | 'hour' | 'day')
+create or replace function public.rate_limit() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+  lim int := TG_ARGV[0]::int;
+  per text := TG_ARGV[1];
+  c int;
+begin
+  if uid is null or pg_trigger_depth() > 1 then return new; end if;
+  insert into rate_hits (user_id, what, win) values (uid, TG_TABLE_NAME || ':' || per, date_trunc(per, now()))
+  on conflict (user_id, what, win) do update set n = rate_hits.n + 1
+  returning n into c;
+  if c > lim then
+    raise exception 'Trop d''actions d''un coup : attends un peu avant de recommencer.' using errcode = 'P0429';
+  end if;
+  return new;
+end $$;
+revoke all on function public.rate_limit() from public, anon, authenticated;
+
+-- Pose (ou repose) les triggers ; une table absente (fichier pas lancé) est ignorée
+do $$
+declare r record;
+begin
+  for r in select * from (values
+    ('messages', 40, 'minute'), ('messages', 3000, 'day'),
+    ('message_reactions', 60, 'minute'),
+    ('scheduled_messages', 30, 'hour'),
+    ('conversations', 20, 'hour'),
+    ('lists', 30, 'hour'), ('list_items', 300, 'hour'),
+    ('ledgers', 30, 'hour'), ('expenses', 200, 'hour'),
+    ('events', 30, 'hour'), ('polls', 30, 'hour'), ('poll_answers', 200, 'hour'),
+    ('santas', 20, 'hour'),
+    ('feedback', 10, 'hour')
+  ) as t(tbl, lim, per) loop
+    if to_regclass('public.' || r.tbl) is null then continue; end if;
+    execute format('drop trigger if exists %I on public.%I', 'rate_' || r.per, r.tbl);
+    execute format('create trigger %I before insert on public.%I for each row execute function public.rate_limit(%L, %L)',
+                   'rate_' || r.per, r.tbl, r.lim, r.per);
+  end loop;
+end $$;
+
+-- Ménage : compteurs de plus de 2 jours
+do $$ begin
+  if to_regclass('cron.job') is not null then
+    perform cron.unschedule(jobid) from cron.job where jobname = 'rate-cleanup';
+    perform cron.schedule('rate-cleanup', '41 4 * * *', $c$delete from public.rate_hits where win < now() - interval '2 days'$c$);
+  end if;
+end $$;
+
+
+-- #####################################################################
 -- security.sql
 -- #####################################################################
 -- =====================================================================

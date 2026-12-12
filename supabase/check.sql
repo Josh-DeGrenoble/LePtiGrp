@@ -184,6 +184,10 @@ with c(ordre, fichier, type, a, b) as (values
 
   (39, 'conv-defaults.sql', 'def', 'profiles', 'show_tools_default|ledger,event,santa'),
   (39, 'conv-defaults.sql', 'def', 'conversations', 'share_history|true'),
+  (40, 'crashes.sql',       'table',  'crash_reports', null), (40, 'crashes.sql', 'trg', 'crash_guard', null),
+  (40, 'crashes.sql',       'cron',   'crash-cleanup', null),
+  (41, 'ratelimit.sql',     'table',  'rate_hits', null), (41, 'ratelimit.sql', 'fn', 'rate_limit', null),
+  (41, 'ratelimit.sql',     'trg',    'rate_minute', null), (41, 'ratelimit.sql', 'cron', 'rate-cleanup', null),
 
   -- contrôles généraux (pas un fichier) : toutes les tables protégées par RLS, aucun compte de test (outils/seed.sql)
   (99, 'contrôles généraux', 'rls', 'public', null), (99, 'contrôles généraux', 'notest', null, null)

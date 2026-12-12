@@ -9,6 +9,8 @@ import { applyTextScale } from './lib/textScale'
 import { applyAccent } from './lib/accent'
 import { applySeasonLogo } from './lib/season'
 import { seedHome } from './components/BackButton'
+import { startCrashReports } from './lib/crash'
+startCrashReports()
 seedHome()
 applyTextScale()
 applyAccent()
@@ -32,6 +34,17 @@ if ('serviceWorker' in navigator) {
     if (document.visibilityState === 'visible') navigator.serviceWorker.getRegistration().then((r) => r?.update()).catch(() => {})
   })
 }
+
+// Page chargée à la demande introuvable (nouvelle version déployée entre-temps) : on recharge une fois
+window.addEventListener('vite:preloadError', (ev) => {
+  try {
+    if (sessionStorage.getItem('preload-reload')) return
+    sessionStorage.setItem('preload-reload', '1')
+  } catch { return }
+  ev.preventDefault()
+  location.reload()
+})
+setTimeout(() => { try { sessionStorage.removeItem('preload-reload') } catch { /* rien */ } }, 10000)
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -4,6 +4,7 @@ import { AdminUsage } from '../components/AdminUsage'
 import { AdminStats } from '../components/AdminStats'
 import { AdminCircles } from '../components/Circles'
 import { AdminBeers, AdminFeedback } from '../components/Feedback'
+import { AdminCrashes } from '../components/AdminCrashes'
 import { useIsAdmin } from '../lib/admin'
 
 /** Espace admin de l'appli (icône en haut à droite des Paramètres, visible seulement par les admins) */
@@ -15,6 +16,7 @@ export default function AdminPage() {
         <BuildInfo />
         {!admin && <p className="empty">Réservé aux admins de l'appli.</p>}
         {admin && <AdminStats />}
+        {admin && <AdminCrashes />}
         <AdminUsage />
         <AdminCircles />
         <AdminBeers />
