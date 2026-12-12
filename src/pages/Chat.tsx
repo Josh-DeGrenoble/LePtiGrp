@@ -21,6 +21,7 @@ import { EmojiPicker } from '../components/EmojiPicker'
 import { Lightbox } from '../components/Photo'
 import { downloadPhoto, downloadPhotosZip, saveChatFile, type PhotoRef } from '../lib/media'
 import { isHiddenSnap, loadSeen, useSnapVersion } from '../lib/snaps'
+import { useTyping, typingLabel } from '../lib/typing'
 import { SnapViewer, type Snap } from '../components/SnapViewer'
 import { useDecrypted, decryptRows, shareHistory, type ReplyRef } from '../lib/e2ee'
 import { EmptyState } from '../components/EmptyState'
@@ -90,6 +91,7 @@ export default function Chat() {
   // Déchiffrés d'abord : ceux à l'écran ; les autres juste après, sans bloquer l'ouverture
   const winRows = useMemo(() => messages.slice(-(limit + 20)), [messages, limit])
   const plainOf = useDecrypted(winRows)
+  const typing = useTyping(id, me)
   // Photos / vidéos cachées des autres pas encore ouvertes (toute la conv, pas seulement la fenêtre dessinée)
   const snapRows = useMemo(() => { const h = c.mine?.hidden_at; return messages.filter((m) => isHiddenSnap(m, me) && (!h || m.created_at > h)) },
     [messages, me, snapV, c.mine?.hidden_at])  // eslint-disable-line react-hooks/exhaustive-deps
@@ -432,8 +434,10 @@ export default function Chat() {
         <IconImage size={18} />{snapRows.length > 99 ? '99+' : snapRows.length} à voir</button>}
       {!atBottom && <button className="scroll-down pop-in" onClick={toBottom} aria-label={unseen ? `${unseen} nouveaux messages` : 'Aller en bas'}>
         <IconArrowDown />{unseen > 0 && <span className="scroll-badge">{unseen > 99 ? '99+' : unseen}</span>}</button>}
+      {typing.typers.length > 0 && <div className="typing-row fade-in" aria-live="polite"><span className="typing-dots" aria-hidden><i /><i /><i /></span>
+        {typingLabel(typing.typers.map((u) => c.members.find((m) => m.user_id === u)?.profiles?.display_name).filter((n): n is string => !!n))}</div>}
       {c.can('write')
-        ? <Composer key={id} convId={id} members={c.members} me={me} canMentionAll={c.can('mention_all')}
+        ? <Composer key={id} onTyping={(t) => t ? typing.ping() : typing.stop()} convId={id} members={c.members} me={me} canMentionAll={c.can('mention_all')}
             reply={reply} replyName={reply ? whoName(reply.a) : ''} onCancelReply={() => setReply(null)} />
         : <div className="composer-locked">Seuls les admins peuvent écrire dans ce groupe.</div>}
     </div>}>

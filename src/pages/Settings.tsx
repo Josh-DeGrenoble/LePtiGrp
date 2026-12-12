@@ -25,6 +25,7 @@ import { ACCENTS, appColor, getAccent, setAccent } from '../lib/accent'
 import { Link } from 'react-router-dom'
 import { WeatherSettings } from '../components/WeatherSettings'
 import { MySafetyRow } from '../components/SafetyCode'
+import { shareTyping, setShareTyping } from '../lib/typing'
 
 /** Réglages par défaut de l'activité des outils (enregistrés sur le profil) */
 function ActivityDefaults() {
@@ -126,6 +127,8 @@ export default function Settings() {
 
         <TextSize />
 
+        <TypingSetting />
+
         <WeatherSettings />
 
         <h2 className="settings-block">Avancé</h2>
@@ -155,6 +158,17 @@ function AccentColor() {
 }
 
 /** Taille du texte des conversations (sur cet appareil) */
+function TypingSetting() {
+  const [on, setOn] = useState(shareTyping)
+  return <SGroup title="« En train d'écrire… »" note="Coupé : les autres ne voient pas quand tu écris (toi, tu les vois toujours).">
+    <label className="srow toggle-row">
+      <span className="srow-text">Montrer quand j'écris</span>
+      <input type="checkbox" checked={on} onChange={(e) => { setOn(e.target.checked); setShareTyping(e.target.checked) }} />
+      <span className="toggle" />
+    </label>
+  </SGroup>
+}
+
 function TextSize() {
   const [v, setV] = useState(getTextScale)
   return <SGroup title="Mode Lucas" note="Pour les messages et la liste des conversations.">
