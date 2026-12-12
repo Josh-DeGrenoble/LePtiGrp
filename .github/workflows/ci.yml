@@ -43,6 +43,9 @@ jobs:
       - name: install.sql (1er passage, base vide)
         env: { PGPASSWORD: postgres }
         run: psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -q -v ON_ERROR_STOP=1 -f supabase/install.sql
+      - name: Données comme en prod (message supprimé, chiffré…)
+        env: { PGPASSWORD: postgres }
+        run: psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -q -v ON_ERROR_STOP=1 -f .github/sql/ci-data.sql
       - name: install.sql (2e passage, doit être relançable)
         env: { PGPASSWORD: postgres }
         run: psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -q -v ON_ERROR_STOP=1 -f supabase/install.sql

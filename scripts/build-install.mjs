@@ -29,6 +29,8 @@ const out = [
   'create extension if not exists pg_cron;',
   'create extension if not exists pg_net with schema extensions;',
   '',
+  '-- Tout ou rien : une erreur annule tout le fichier (pas de base à moitié modifiée).',
+  'begin;',
 ]
 for (const f of ORDER) {
   let sql = readFileSync(join(dir, f), 'utf8').trimEnd()
@@ -37,6 +39,7 @@ for (const f of ORDER) {
   if (f === 'schema.sql') sql = `do $install$ begin\n  if to_regclass('public.profiles') is null then\n    execute $schema$\n${sql}\n$schema$;\n  end if;\nend $install$;`
   out.push('', `-- #####################################################################`, `-- ${f}`, `-- #####################################################################`, sql, '')
 }
+out.push('commit;')
 const text = out.join('\n') + '\n'
 if (process.argv.includes('--check')) {
   const cur = (() => { try { return readFileSync(join(dir, 'install.sql'), 'utf8') } catch { return '' } })()
