@@ -3626,7 +3626,7 @@ alter default privileges in schema public grant execute on functions to service_
 --
 -- La fonction push écrit une ligne par destinataire et par appareil : envoyée, refusée par le service
 -- push (code), pas envoyée à cause des réglages, ou aucun appareil enregistré. Gardé 7 jours.
--- Chacun voit ses lignes (Paramètres > Notifications > Historique), les admins de l'appli toutes.
+-- Lisible seulement par les admins de l'appli (Admin > Notifications > Historique).
 -- Redéfinit aussi notify_push() avec un délai d'attente plus long (démarrage à froid de la fonction).
 -- =====================================================================
 
@@ -3644,8 +3644,9 @@ create table if not exists public.push_log (
 create index if not exists push_log_user_idx on public.push_log (user_id, at desc);
 alter table public.push_log enable row level security;
 drop policy if exists "push log read" on public.push_log;
-create policy "push log read" on public.push_log for select to authenticated
-  using (user_id = auth.uid() or public.is_app_admin());
+drop policy if exists "push log admin read" on public.push_log;
+create policy "push log admin read" on public.push_log for select to authenticated
+  using (public.is_app_admin());
 revoke all on public.push_log from anon, authenticated;
 grant select on public.push_log to authenticated;
 grant all on public.push_log to service_role;
