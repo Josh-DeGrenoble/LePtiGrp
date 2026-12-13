@@ -69,6 +69,8 @@ export type Message = {
   /** 'activity' : modif d'un outil rattaché à la conv, écrite par le serveur, en clair */
   /** 'member' : arrivée / départ / exclusion (members.sql), en clair */
   kind?: 'msg' | 'activity' | 'member'; tool?: ToolKey | null; tool_id?: string | null; tool_name?: string | null
+  /** création d'un outil : toujours affichée, quels que soient les réglages (tool-created.sql) */
+  tool_new?: boolean
 }
 
 export function isPinned(m: Message, now = Date.now()) {

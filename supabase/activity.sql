@@ -44,6 +44,7 @@ alter table public.messages add constraint messages_kind_check check (kind in ('
 alter table public.messages add column if not exists tool text check (tool in ('list', 'ledger', 'poll'));
 alter table public.messages add column if not exists tool_id uuid;
 alter table public.messages add column if not exists tool_name text;
+alter table public.messages add column if not exists tool_new boolean not null default false;  -- création d'outil, toujours affichée (tool-created.sql)
 
 -- Chiffrement obligatoire, sauf cartes de sondage et messages d'activité écrits par le serveur
 create or replace function public.messages_require_e2ee()
@@ -178,7 +179,7 @@ language sql stable security definer set search_path = public as $$
          c.last_message_at, lm.content, la.display_name,
          (select count(*)::int from messages x where x.conversation_id = c.id
              and x.created_at > m.last_read_at and x.author_id <> auth.uid()
-             and (x.kind = 'msg' or x.tool = any(sa.v))),
+             and (x.kind = 'msg' or x.tool = any(sa.v) or x.tool_new)),
          lm.ciphertext, lm.epoch, lm.author_id, lm.client_id,
          m.show_tools, m.notify_tools, lm.kind
     from members m
@@ -191,7 +192,7 @@ language sql stable security definer set search_path = public as $$
     left join lateral (
       select * from messages x where x.conversation_id = c.id
          and (m.hidden_at is null or x.created_at > m.hidden_at)
-         and (x.kind in ('msg', 'member') or x.tool = any(sa.v))
+         and (x.kind in ('msg', 'member') or x.tool = any(sa.v) or x.tool_new)
        order by x.created_at desc limit 1) lm on true
     left join profiles la on la.id = lm.author_id
    where m.user_id = auth.uid()
