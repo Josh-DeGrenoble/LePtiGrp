@@ -304,11 +304,12 @@ export default function Chat() {
   if (c.notFound) return <Screen header={<><BackButton to="/" /><h1>Introuvable</h1><span className="icon-btn" /></>}><p className="empty">Cette conversation n'existe plus ou tu n'en fais plus partie.</p></Screen>
 
   // Activité des outils (par outil) : réglage de la conv, sinon celui par défaut (Paramètres). Le filtre « Activité » la montre toujours.
+  // La création d'un outil (tool_new, tool-created.sql) s'affiche toujours.
   const showTools = c.mine?.show_tools ?? profile?.show_tools_default ?? DEFAULT_SHOW
   // conversation supprimée puis revenue (nouveau message) : l'ancien historique reste effacé pour moi
   const hiddenAt = c.mine?.hidden_at ?? null
   const visible = hiddenAt ? messages.filter((m) => m.created_at > hiddenAt) : messages
-  const allShown = filter.kinds.includes('activity') ? visible : visible.filter((m) => m.kind !== 'activity' || (!!m.tool && showTools.includes(m.tool)))
+  const allShown = filter.kinds.includes('activity') ? visible : visible.filter((m) => m.kind !== 'activity' || m.tool_new || (!!m.tool && showTools.includes(m.tool)))
   // fenêtre dessinée : les `limit` derniers (tout, quand un filtre est actif)
   const shown = active ? allShown : allShown.slice(-limit)
   const moreAbove = !active && (allShown.length > limit || hasMore)
