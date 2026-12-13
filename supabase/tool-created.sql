@@ -17,7 +17,6 @@ declare
   name_ text := coalesce(to_jsonb(new)->>'name', to_jsonb(new)->>'title');  -- name (listes, comptes) ou title
   conv uuid := new.conversation_id;
   me uuid := auth.uid();
-  done uuid;
 begin
   if conv is null or me is null then return null; end if;
   if tg_op = 'UPDATE' and old.conversation_id is not null then return null; end if;
@@ -25,9 +24,8 @@ begin
   -- Événement / Père Noël : leur trigger a déjà écrit la ligne de création (📅…, 🎅…) → on la marque
   update messages set tool_new = true
    where id = (select id from messages where conversation_id = conv and kind = 'activity'
-                 and tool_id = new.id and author_id = me order by created_at desc limit 1)
-  returning id into done;
-  if done is not null then return null; end if;
+                 and tool_id = new.id and author_id = me order by created_at desc limit 1);
+  if found then return null; end if;  -- (messages.id est un bigint : pas de returning dans une variable uuid)
   perform set_config('leptigrp.activity', 'on', true);
   insert into messages (conversation_id, author_id, content, kind, tool, tool_id, tool_name, mentions, mention_all, tool_new)
   values (conv, me, case kind_
