@@ -124,7 +124,8 @@ with c(ordre, fichier, type, a, b) as (values
   (25, 'circles.sql',       'src',    'circle_add', 'is_friend'),
 
   (26, 'orphans.sql',       'fn',     'admin_orphan_accounts', null), (26, 'orphans.sql', 'fn', 'admin_delete_orphans', null),
-  (26, 'orphans.sql',       'src',    'orphan_protected', 'app_admins'),
+  (26, 'orphans.sql',       'src',    'orphan_protected', 'app_admins'), (26, 'orphans.sql', 'fn', 'orphan_candidates', null),
+  (26, 'orphans.sql',       'fn',     'delete_orphans', null),
 
   (27, 'members.sql',       'col',    'conversations', 'share_history'), (27, 'members.sql', 'table', 'conv_key_shares', null),
   (27, 'members.sql',       'fn',     'set_share_history', null), (27, 'members.sql', 'fn', 'log_member', null),
@@ -194,6 +195,9 @@ with c(ordre, fichier, type, a, b) as (values
   (41, 'ratelimit.sql',     'trg',    'rate_minute', null), (41, 'ratelimit.sql', 'cron', 'rate-cleanup', null),
   (42, 'tool-created.sql',  'col',    'messages', 'tool_new'), (42, 'tool-created.sql', 'trg', 'zz_on_tool_created', null),
   (42, 'tool-created.sql',  'src',    'my_conversations', 'tool_new'), (42, 'tool-created.sql', 'trg', 'zz_on_tool_deleted', null),
+  (43, 'housekeeping.sql',  'table',  'housekeeping_log', null), (43, 'housekeeping.sql', 'fn', 'orphan_files', null),
+  (43, 'housekeeping.sql',  'fn',     'run_housekeeping', null), (43, 'housekeeping.sql', 'cron', 'housekeeping', null),
+  (43, 'housekeeping.sql',  'noexec', 'public.run_housekeeping()', null),
 
   -- contrôles généraux (pas un fichier) : toutes les tables protégées par RLS, aucun compte de test (outils/seed.sql)
   (99, 'contrôles généraux', 'rls', 'public', null), (99, 'contrôles généraux', 'notest', null, null)

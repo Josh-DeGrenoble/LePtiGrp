@@ -152,7 +152,9 @@ export function openEpoch(me: Identity, r: EpochRow): Uint8Array | null {
 /** Photo jointe : chemin du fichier chiffré dans Storage, sa clé (32 octets, base64), taille, miniature floue */
 export type PhotoRef = { path: string; k: string; w: number; h: number; th: string
   /** vidéo : type (video/mp4…), durée en secondes, taille en octets ; po = petite image d'aperçu (≈ 8 Ko) */
-  v?: { m: string; d: number; s: number }; po?: string }
+  v?: { m: string; d: number; s: number }; po?: string
+  /** photo en WebP (absent = JPEG) */
+  t?: 'webp' }
 /** Fichier joint (PDF, billet…) : chemin chiffré dans Storage, clé, nom, type vérifié, taille */
 export type FileRef = { path: string; k: string; n: string; m: string; s: number }
 /** r : réponse à un message (client_id, auteur, extrait) */

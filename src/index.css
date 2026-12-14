@@ -1654,6 +1654,10 @@ button.chip { font: inherit; font-size: 12px; font-weight: 600; line-height: inh
 .snap-toggle button.on { background: var(--primary); color: var(--primary-text); }
 .snap-toggle-hint { flex-basis: 100%; font-size: 12px; color: var(--muted); }
 .snap-toggle.dark button { background: #ffffff22; color: #fff; }
+.hd-toggle { display: flex; align-items: center; gap: 8px; margin: -4px 0 10px; font-size: 14px; color: var(--text); }
+.hd-toggle input { width: 18px; height: 18px; accent-color: var(--primary); margin: 0; }
+.hd-toggle small { color: var(--muted); font-size: 12px; }
+.hd-toggle.dark, .hd-toggle.dark small { color: #ffffffcc; }
 .snap-toggle.dark button.on { background: #fff; color: #111; }
 .snap-toggle.dark .snap-toggle-hint { color: #ffffffb0; }
 /* Chat : photos / vidéos cachées à voir */
