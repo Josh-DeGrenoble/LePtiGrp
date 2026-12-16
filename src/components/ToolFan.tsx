@@ -6,11 +6,11 @@ import { useBackClose } from '../lib/backClose'
 import { TOOLS, type ToolKind } from '../lib/tools'
 
 const KINDS: ToolKind[] = ['notes', 'accounts', 'polls', 'calendar', 'santa']
-const R = 118 // rayon de l'arc (px)
-const FROM = 90, TO = -45 // degrés : 90 = à gauche, 0 = au-dessus, -45 = en haut à droite (au-dessus du +, sans le toucher)
+const R = 125 // rayon de l'arc (px)
+const FROM = 30, TO = -60 // degrés : 0 = au-dessus, 30 = en haut à gauche (reste dans l'écran), -60 = en haut à droite (sans toucher le +)
 
 /**
- * Bouton rond de l'accueil, à gauche de la ligne outils, +, photo : déploie en arc de cercle un petit bouton par outil. Toucher à côté (ou retour) les fait rentrer.
+ * Bouton rond de l'accueil, entre le bord gauche et le + (ligne outils, +, photo) : déploie en arc de cercle un petit bouton par outil. Toucher à côté (ou retour) les fait rentrer.
  */
 export function ToolFan() {
   const nav = useNavigate()
