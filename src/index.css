@@ -628,7 +628,7 @@ button.srow:active, label.srow:active { background: var(--surface2); }
 .filter-sheet .srow > .avatar { flex: none; }
 .filter-chip { gap: 6px; }
 .filter-chip .avatar { font-size: 9px !important; }
-.conv-section:last-of-type { padding-bottom: 210px; }
+.conv-section:last-of-type { padding-bottom: 110px; }
 
 /* Écran de discussion */
 .chat-screen .content { background: var(--chat-bg); padding: 8px 10px 12px; }
@@ -1420,9 +1420,9 @@ input, textarea, select { transition: border-color .2s; }
 .wx-snow-dot { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--primary); }
 
 /* Accueil : bouton des outils au-dessus du +, petits boutons en arc */
-/* accueil : photo, + et outils en quart de cercle (rayon 100 px) autour de la place habituelle du + */
-.home-plus { right: calc(max(20px, calc(50vw - 300px)) + 71px); bottom: calc(24px + 71px + env(safe-area-inset-bottom)); }
-.fan { position: fixed; right: max(20px, calc(50vw - 300px)); bottom: calc(24px + 100px + env(safe-area-inset-bottom)); width: 60px; height: 60px; z-index: 5; }  /* fermé : sous toutes les pop-ups et feuilles (≥ 10) */
+/* accueil : outils, + et photo en ligne en bas à droite (60 px + 14 px d'écart) */
+.home-plus { right: calc(max(20px, calc(50vw - 300px)) + 74px); }
+.fan { position: fixed; right: calc(max(20px, calc(50vw - 300px)) + 148px); bottom: calc(24px + env(safe-area-inset-bottom)); width: 60px; height: 60px; z-index: 5; }  /* fermé : sous toutes les pop-ups et feuilles (≥ 10) */
 .fan.open { z-index: 31; }  /* ouvert : au-dessus de son voile (30) */
 .fan-main { position: absolute; inset: 0; border-radius: 50%; background: var(--primary); color: var(--primary-text); display: grid; place-items: center; box-shadow: 0 6px 20px color-mix(in srgb, var(--primary) 40%, transparent); transition: transform .2s ease, filter .2s; }
 .fan-main:active { transform: scale(.95); }
@@ -1431,8 +1431,8 @@ input, textarea, select { transition: border-color .2s; }
   opacity: 0; transform: translate(0, 0) scale(.3); pointer-events: none; transition: transform .26s cubic-bezier(.3, 1.4, .5, 1) var(--d), opacity .18s var(--d); }
 .fan.open .fan-item { opacity: 1; transform: translate(var(--x), var(--y)) scale(1); pointer-events: auto; }
 .fan-item:active { filter: brightness(.92); }
-/* bouton photo de l'accueil : bas de l'arc (sous le voile des outils quand ils sont ouverts) */
-.cam-fab { right: calc(max(20px, calc(50vw - 300px)) + 100px); }
+/* bouton photo de l'accueil : tout à droite (sous le voile des outils quand ils sont ouverts) */
+.cam-fab { right: max(20px, calc(50vw - 300px)); }
 .cam-send .sheet-backdrop { z-index: 60; }  /* au-dessus de l'éditeur photo (50) */
 .fan-backdrop { position: fixed; inset: 0; z-index: 30; background: color-mix(in srgb, var(--bg) 55%, transparent); animation: fade .15s; }
 @media (prefers-reduced-motion: reduce) { .fan-item, .fan-main { transition: none; } }

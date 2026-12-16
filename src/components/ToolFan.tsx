@@ -7,10 +7,10 @@ import { TOOLS, type ToolKind } from '../lib/tools'
 
 const KINDS: ToolKind[] = ['notes', 'accounts', 'polls', 'calendar', 'santa']
 const R = 118 // rayon de l'arc (px)
-const FROM = 0, TO = 100 // degrés : 0 = au-dessus, 90 = à gauche (s'arrête avant le + en diagonale)
+const FROM = 90, TO = -45 // degrés : 90 = à gauche, 0 = au-dessus, -45 = en haut à droite (au-dessus du +, sans le toucher)
 
 /**
- * Bouton rond de l'accueil, en haut de l'arc (outils, +, photo) : déploie en arc de cercle un petit bouton par outil. Toucher à côté (ou retour) les fait rentrer.
+ * Bouton rond de l'accueil, à gauche de la ligne outils, +, photo : déploie en arc de cercle un petit bouton par outil. Toucher à côté (ou retour) les fait rentrer.
  */
 export function ToolFan() {
   const nav = useNavigate()
