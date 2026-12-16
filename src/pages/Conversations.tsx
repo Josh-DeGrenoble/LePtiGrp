@@ -155,7 +155,7 @@ export default function Conversations() {
         <div className="conv-list">{others.map(row)}</div>
       </section>}
       {q && shown.length === 0 && <p className="empty">Aucune discussion trouvée.</p>}
-      <Link to="/new" className="fab" aria-label="Nouveau groupe"><IconPlus size={32} /></Link>
+      <Link to="/new" className="fab home-plus" aria-label="Nouveau groupe"><IconPlus size={32} /></Link>
       <ToolFan />
       <HomeCamera convs={convs} me={me} />
       <SnapViewer snaps={snaps} onClose={() => setSnaps(null)} />
