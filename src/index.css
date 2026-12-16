@@ -1429,6 +1429,9 @@ input, textarea, select { transition: border-color .2s; }
   opacity: 0; transform: translate(0, 0) scale(.3); pointer-events: none; transition: transform .26s cubic-bezier(.3, 1.4, .5, 1) var(--d), opacity .18s var(--d); }
 .fan.open .fan-item { opacity: 1; transform: translate(var(--x), var(--y)) scale(1); pointer-events: auto; }
 .fan-item:active { filter: brightness(.92); }
+/* bouton photo de l'accueil : à gauche du + (sous le voile des outils quand ils sont ouverts) */
+.cam-fab { right: calc(max(20px, calc(50vw - 300px)) + 60px + 14px); }
+.cam-send .sheet-backdrop { z-index: 60; }  /* au-dessus de l'éditeur photo (50) */
 .fan-backdrop { position: fixed; inset: 0; z-index: 30; background: color-mix(in srgb, var(--bg) 55%, transparent); animation: fade .15s; }
 @media (prefers-reduced-motion: reduce) { .fan-item, .fan-main { transition: none; } }
 
