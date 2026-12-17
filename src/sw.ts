@@ -88,8 +88,12 @@ async function setRead(conv: string, at: string) {
     await (await caches.open(READ)).put(readKey(conv), new Response(at))
   } catch { /* cache indisponible */ }
 }
-const closeWhere = async (keep: (n: Notification) => boolean) =>
-  (await self.registration.getNotifications()).forEach((n) => { if (!keep(n)) n.close() })
+/** Ferme les notifs qui ne passent pas `keep` ; renvoie combien ont été fermées (historique des notifs) */
+const closeWhere = async (keep: (n: Notification) => boolean) => {
+  let k = 0
+  ;(await self.registration.getNotifications()).forEach((n) => { if (!keep(n)) { n.close(); k++ } })
+  return k
+}
 
 // Historique des notifs reçues par ce téléphone (Paramètres > Notifications > Historique) : 40 dernières
 const PLOG = 'push-log-v1'
@@ -180,7 +184,8 @@ self.addEventListener('message', (event) => {
     const conv = url.startsWith('/c/') ? url.slice(3) : null
     event.waitUntil(Promise.all([
       conv && d.at ? setRead(conv, d.at) : null,
-      closeWhere((n) => !((n.data as { url?: string } | null)?.url === url || (!!conv && n.tag.startsWith(conv)))),
+      closeWhere((n) => !((n.data as { url?: string } | null)?.url === url || (!!conv && n.tag.startsWith(conv))))
+        .then((k) => k && phoneLog({ t: Date.now(), title: `${k} notif${k > 1 ? 's' : ''} effacée${k > 1 ? 's' : ''}`, shown: false, why: 'conv ouverte dans l\'appli' })),
     ]))
   } else if (d?.type === 'push-log') {
     // l'appli demande l'historique des notifs reçues par ce téléphone
@@ -189,7 +194,8 @@ self.addEventListener('message', (event) => {
       .then((list) => port?.postMessage(list)))
   } else if (d?.type === 'clear-convs' && d.convs?.length) {
     const tags = new Set(d.convs.map((c) => `${c}-message`))
-    event.waitUntil(closeWhere((n) => !tags.has(n.tag)))
+    event.waitUntil(closeWhere((n) => !tags.has(n.tag))
+      .then((k) => k && phoneLog({ t: Date.now(), title: `${k} notif${k > 1 ? 's' : ''} effacée${k > 1 ? 's' : ''}`, shown: false, why: 'convs déjà lues (liste des discussions)' })))
   }
 })
 
