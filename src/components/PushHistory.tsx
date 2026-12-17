@@ -7,7 +7,7 @@ import { SGroup, SRow } from './SettingsRow'
 import { IconBell } from './Icons'
 
 type Row = { id: number; at: string; event: string; message_id: number | null; conv: string | null; user_id: string | null; device: string | null; status: number | null; note: string | null }
-const EVENT = { message: 'Message', pin: 'Épinglé', activity: 'Activité', member: 'Arrivée / départ', reminder: 'Rappel' } as Record<string, string>
+const EVENT = { message: 'Message', pin: 'Épinglé', activity: 'Activité', member: 'Arrivée / départ', reminder: 'Rappel', new_user: 'Nouveau compte' } as Record<string, string>
 const when = (t: number) => new Date(t).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 
 /**
