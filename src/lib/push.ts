@@ -88,6 +88,10 @@ export async function testPush(retry = true): Promise<string> {
   return `Notification envoyée à ${r.sent} appareil${r.sent > 1 ? 's' : ''}. Si rien n'arrive, vérifie que Chrome a le droit d'afficher les notifications (réglages Android).`
 }
 
+/** Appli vraiment à l'écran : visible ET au premier plan. Téléphone verrouillé avec l'appli ouverte, Android la dit
+ *  encore « visible » : sans hasFocus(), les messages reçus étaient marqués lus et leurs notifs effacées / jamais affichées. */
+export const onScreen = () => document.visibilityState === 'visible' && document.hasFocus()
+
 /** Efface les notifs déjà affichées pour cette page (sinon la pile de messages de la conv continue de grossir).
  *  `at` = date (serveur) du dernier message lu : une notif de ce message arrivée en retard ne s'affichera pas. */
 export function clearNotifs(url: string, at?: string) {
@@ -104,7 +108,7 @@ export function clearNotifs(url: string, at?: string) {
 
 /** Convs sans message non lu (lues ici ou sur un autre appareil) : leurs notifs de messages n'ont plus lieu d'être */
 export function clearReadConvs(convs: string[]) {
-  if (!convs.length || !('serviceWorker' in navigator) || document.visibilityState !== 'visible') return
+  if (!convs.length || !('serviceWorker' in navigator) || !onScreen()) return
   navigator.serviceWorker.getRegistration().then(async (r) => {
     ;(navigator.serviceWorker.controller ?? r?.active)?.postMessage({ type: 'clear-convs', convs })
     const set = new Set(convs.map((c) => `${c}-message`))

@@ -3,7 +3,7 @@ import { HeaderMenu } from '../components/HeaderMenu'
 import { BackButton } from '../components/BackButton'
 import { DEFAULT_SHOW } from '../components/NotifToggles'
 import { ask, notify } from '../components/Dialog'
-import { clearNotifs } from '../lib/push'
+import { clearNotifs, onScreen } from '../lib/push'
 import { useBackClose } from '../lib/backClose'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
@@ -111,10 +111,11 @@ export default function Chat() {
   useEffect(() => { if (shareOn) shareHistory(id) }, [id, shareOn, c.members.length])
   // conv ouverte : ses notifs n'ont plus lieu d'être
   useEffect(() => {
-    const clear = () => { if (document.visibilityState === 'visible') clearNotifs(`/c/${id}`) }
+    const clear = () => { if (onScreen()) clearNotifs(`/c/${id}`) }
     clear()
     document.addEventListener('visibilitychange', clear)
-    return () => document.removeEventListener('visibilitychange', clear)
+    window.addEventListener('focus', clear)
+    return () => { document.removeEventListener('visibilitychange', clear); window.removeEventListener('focus', clear) }
   }, [id])
   // Bas du fil : on suit les nouveaux messages seulement si on y est ; sinon bouton ↓ avec le nombre de nouveaux
   const names = useMemo(() => new Map(c.members.map((m) => [m.user_id, m.profiles?.display_name ?? '?'])), [c.members])
@@ -145,7 +146,7 @@ export default function Chat() {
   const myReadRef = useRef<string | undefined>(undefined)
   useEffect(() => { readUpTo.current = 0 }, [id])
   const markRead = useCallback((at?: string) => {
-    if (document.visibilityState !== 'visible') return
+    if (!onScreen()) return
     const last = at ?? msgsRef.current[msgsRef.current.length - 1]?.created_at
     if (!last) return
     // notifs de la conv effacées, et celles de ces messages arrivées en retard (veille) ne s'afficheront pas
@@ -158,7 +159,8 @@ export default function Chat() {
   useEffect(() => {
     const on = () => markRead()
     document.addEventListener('visibilitychange', on)
-    return () => document.removeEventListener('visibilitychange', on)
+    window.addEventListener('focus', on)
+    return () => { document.removeEventListener('visibilitychange', on); window.removeEventListener('focus', on) }
   }, [markRead])
 
   // Chargement (et rechargement au retour du réseau, pour rattraper les messages manqués)

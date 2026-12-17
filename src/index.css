@@ -628,7 +628,7 @@ button.srow:active, label.srow:active { background: var(--surface2); }
 .filter-sheet .srow > .avatar { flex: none; }
 .filter-chip { gap: 6px; }
 .filter-chip .avatar { font-size: 9px !important; }
-.conv-section:last-of-type { padding-bottom: 150px; }
+.conv-section:last-of-type { padding-bottom: 110px; }
 
 /* Écran de discussion */
 .chat-screen .content { background: var(--chat-bg); padding: 8px 10px 12px; }
@@ -1420,15 +1420,23 @@ input, textarea, select { transition: border-color .2s; }
 .wx-snow-dot { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--primary); }
 
 /* Accueil : bouton des outils au-dessus du +, petits boutons en arc */
-.fan { position: fixed; right: max(20px, calc(50vw - 300px)); bottom: calc(24px + 60px + 14px + env(safe-area-inset-bottom)); width: 60px; height: 60px; z-index: 5; }  /* fermé : sous toutes les pop-ups et feuilles (≥ 10) */
+/* accueil : + centré en bas ; outils et photo centrés entre le + et chaque bord (au quart et aux trois quarts de l'écran, 640 px max) */
+/* hiérarchie (PR 135, choix Jo) : + plus gros et plein avec anneau couleur du fond ; outils et photo plus petits, teintés, icône en couleur */
+.home-plus { right: auto; left: calc(50vw - 35px); bottom: calc(20px + env(safe-area-inset-bottom)); width: 70px; height: 70px; border: 3px solid var(--bg);
+  box-shadow: 0 10px 26px -4px color-mix(in srgb, var(--primary) 65%, transparent), 0 2px 6px #0003; }
+.fan { position: fixed; left: calc(50vw - min(25vw, 160px) - 27px); bottom: calc(28px + env(safe-area-inset-bottom)); width: 54px; height: 54px; z-index: 5; }  /* fermé : sous toutes les pop-ups et feuilles (≥ 10) */
 .fan.open { z-index: 31; }  /* ouvert : au-dessus de son voile (30) */
-.fan-main { position: absolute; inset: 0; border-radius: 50%; background: var(--primary); color: var(--primary-text); display: grid; place-items: center; box-shadow: 0 6px 20px color-mix(in srgb, var(--primary) 40%, transparent); transition: transform .2s ease, filter .2s; }
+.fan-main, .cam-fab { background: color-mix(in srgb, var(--primary) 16%, var(--bg)); color: var(--primary); border: 2px solid color-mix(in srgb, var(--primary) 45%, transparent); box-shadow: 0 6px 18px #0003; }
+.fan-main { position: absolute; inset: 0; border-radius: 50%; display: grid; place-items: center; transition: transform .2s ease, filter .2s; }
 .fan-main:active { transform: scale(.95); }
 .fan.open .fan-main { filter: brightness(.9); }
-.fan-item { position: absolute; left: 9px; top: 9px; width: 42px; height: 42px; border-radius: 50%; background: color-mix(in srgb, var(--primary) 12%, var(--bg)); color: var(--primary); border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent); box-shadow: var(--shadow); display: grid; place-items: center;
+.fan-item { position: absolute; left: 6px; top: 6px; width: 42px; height: 42px; border-radius: 50%; background: color-mix(in srgb, var(--primary) 12%, var(--bg)); color: var(--primary); border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent); box-shadow: var(--shadow); display: grid; place-items: center;
   opacity: 0; transform: translate(0, 0) scale(.3); pointer-events: none; transition: transform .26s cubic-bezier(.3, 1.4, .5, 1) var(--d), opacity .18s var(--d); }
 .fan.open .fan-item { opacity: 1; transform: translate(var(--x), var(--y)) scale(1); pointer-events: auto; }
 .fan-item:active { filter: brightness(.92); }
+/* bouton photo de l'accueil : entre le + et le bord droit (sous le voile des outils quand ils sont ouverts) */
+.cam-fab { right: auto; left: calc(50vw + min(25vw, 160px) - 27px); bottom: calc(28px + env(safe-area-inset-bottom)); width: 54px; height: 54px; }
+.cam-send .sheet-backdrop { z-index: 60; }  /* au-dessus de l'éditeur photo (50) */
 .fan-backdrop { position: fixed; inset: 0; z-index: 30; background: color-mix(in srgb, var(--bg) 55%, transparent); animation: fade .15s; }
 @media (prefers-reduced-motion: reduce) { .fan-item, .fan-main { transition: none; } }
 

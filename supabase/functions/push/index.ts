@@ -90,6 +90,17 @@ async function sendUsage(kind: 'db' | 'storage', pct: number) {
   return Response.json({ usage: kind, pct })
 }
 
+// Nouveau compte (new-users.sql) : notification aux admins de l'appli, texte préparé par le SQL (nom, cercle)
+async function sendNewUser(userId: string, title: string, text: string) {
+  const { data: admins } = await db.from('app_admins').select('user_id')
+  const users = (admins ?? []).map((a) => a.user_id as string)
+  const { data: subs } = await db.from('push_subscriptions').select('*').in('user_id', users)
+  const payload = JSON.stringify({ title: short(title, 80), body: short(text), url: '/admin', tag: `new-user-${userId}` })
+  const results = await sendAll(subs ?? [], payload)
+  await writeLog(logRows({ event: 'new_user' }, users, subs ?? [], results))
+  return Response.json({ sent: results.filter((r) => r.status === 'fulfilled').length, total: results.length })
+}
+
 // Conversation supprimée : efface ses photos (dossier media/<conv>/), par paquets
 async function purgeMedia(conv: string) {
   if (!/^[0-9a-f-]{36}$/.test(conv)) return new Response('bad conv', { status: 400 })
@@ -231,7 +242,7 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   if (!req.headers.get('x-push-secret')) return sendTest(req)
   if (req.headers.get('x-push-secret') !== Deno.env.get('PUSH_SECRET')) return new Response('forbidden', { status: 403 })
-  const body = await req.json() as { event: 'message' | 'pin' | 'reminders' | 'usage' | 'purge' | 'purge_file' | 'purge_event_file' | 'purge_paths' | 'invite' | 'santa' | 'shared' | 'deleted'; message_id: number; event_id?: string; santa_id?: string; actor?: string; kind?: string; tool_id?: string; to?: string[]; pct?: number; conv?: string; file?: string; bucket?: string; paths?: unknown }
+  const body = await req.json() as { event: 'message' | 'pin' | 'reminders' | 'usage' | 'purge' | 'purge_file' | 'purge_event_file' | 'purge_paths' | 'invite' | 'santa' | 'shared' | 'deleted' | 'new_user'; message_id: number; user_id?: string; title?: string; body?: string; event_id?: string; santa_id?: string; actor?: string; kind?: string; tool_id?: string; to?: string[]; pct?: number; conv?: string; file?: string; bucket?: string; paths?: unknown }
   const { event, message_id } = body
   if (event === 'reminders') return sendReminders()
   if (event === 'usage') return sendUsage(body.kind as 'db' | 'storage', body.pct!)
@@ -241,6 +252,7 @@ Deno.serve(async (req) => {
   if (event === 'purge_event_file') return purgeEventFile(body.event_id ?? '', body.file ?? '')
   if (event === 'invite') return sendInvite(body.event_id ?? '')
   if (event === 'deleted') return sendDeleted(message_id)
+  if (event === 'new_user') return sendNewUser(body.user_id ?? '', body.title ?? '👤 Nouveau compte', body.body ?? '')
   if (event === 'santa') return sendSanta(body.santa_id ?? '', body.actor)
   if (event === 'shared') return sendShared(body.kind ?? '', body.tool_id ?? '', body.actor ?? '', body.to ?? [])
 
