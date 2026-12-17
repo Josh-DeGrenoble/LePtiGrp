@@ -194,6 +194,9 @@ with c(ordre, fichier, type, a, b) as (values
   (41, 'ratelimit.sql',     'trg',    'rate_minute', null), (41, 'ratelimit.sql', 'cron', 'rate-cleanup', null),
   (42, 'tool-created.sql',  'col',    'messages', 'tool_new'), (42, 'tool-created.sql', 'trg', 'zz_on_tool_created', null),
   (42, 'tool-created.sql',  'src',    'my_conversations', 'tool_new'), (42, 'tool-created.sql', 'trg', 'zz_on_tool_deleted', null),
+  (43, 'new-users.sql',     'table',  'new_user_alerts', null), (43, 'new-users.sql', 'fn', 'send_new_user_alert', null),
+  (43, 'new-users.sql',     'trg',    'on_profile_new_user_alert', null), (43, 'new-users.sql', 'trg', 'on_circle_new_user_alert', null),
+  (43, 'new-users.sql',     'cron',   'new-user-alerts', null),
 
   -- contrôles généraux (pas un fichier) : toutes les tables protégées par RLS, aucun compte de test (outils/seed.sql)
   (99, 'contrôles généraux', 'rls', 'public', null), (99, 'contrôles généraux', 'notest', null, null)
