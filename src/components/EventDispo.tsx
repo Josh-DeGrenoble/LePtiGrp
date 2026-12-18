@@ -87,7 +87,7 @@ export function DispoBar({ yes }: { yes: Person[] }) {
   const timed = yes.filter((p) => p.from != null)
   const here = (i: number) => { const a = start + i * STEP; return timed.filter((p) => p.from! < a + STEP && (p.to ?? DAY) > a) }
   const max = Math.max(...cells)
-  const first = cells.indexOf(max), last = cells.lastIndexOf(max)
+  const first = cells.indexOf(max)
   // pic = 1re suite de tranches au maximum
   let peakEnd = first; while (peakEnd + 1 < cells.length && cells[peakEnd + 1] === max) peakEnd++
   const pct = (i: number) => `${(i / cells.length) * 100}%`
@@ -102,7 +102,6 @@ export function DispoBar({ yes }: { yes: Person[] }) {
     <div className="dispo-ticks">{hours.map((h, i) => <span key={h} style={{ left: pct((h - start) / STEP) }}>{i % every === 0 || i === hours.length - 1 ? hm(h) : ''}</span>)}</div>
     {/* portail : la carte du chat peut être animée (transform) ; les clics ne remontent pas jusqu'à la carte */}
     {slot != null && <SlotSheet slot={slot} setSlot={setSlot} count={cells.length} label={(i) => `${hm(start + i * STEP)} – ${hm(start + (i + 1) * STEP)}`} here={here} />}
-    <div className="dispo-peak">{max} {max > 1 ? 'personnes' : 'personne'} {last > peakEnd ? 'au plus fort à partir de' : 'de'} {hm(start + first * STEP)}{last > peakEnd ? '' : ` à ${hm(start + (peakEnd + 1) * STEP)}`}</div>
   </div>
 }
 
