@@ -73,6 +73,7 @@ const STEP = 30
  * plus foncée quand il y a plus de monde. 👥 au-dessus du moment où il y a le plus de monde.
  */
 export function DispoBar({ yes }: { yes: Person[] }) {
+  const [slot, setSlot] = useState<number | null>(null)
   const spans = yes.filter((p) => p.from != null).map((p) => [p.from!, p.to ?? DAY] as const)
   if (!spans.length) return null
   const start = Math.floor(Math.min(...spans.map((s) => s[0])) / 60) * 60
@@ -82,7 +83,6 @@ export function DispoBar({ yes }: { yes: Person[] }) {
     return spans.filter(([f, t]) => f < a + STEP && t > a).length  // présent pendant (une partie de) la tranche
   })
   // toucher une tranche : qui est là (même feuille que « Vu par » / réactions), ← → tranche d'avant / d'après
-  const [slot, setSlot] = useState<number | null>(null)
   const timed = yes.filter((p) => p.from != null)
   const here = (i: number) => { const a = start + i * STEP; return timed.filter((p) => p.from! < a + STEP && (p.to ?? DAY) > a) }
   const max = Math.max(...cells)
