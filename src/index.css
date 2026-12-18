@@ -1757,3 +1757,4 @@ button.chip { font: inherit; font-size: 12px; font-weight: 600; line-height: inh
 .slot-nav b small { font-size: 13px; font-weight: 500; color: var(--muted); }
 .slot-nav .icon-btn:disabled { opacity: .3; }
 .slot-empty { text-align: center; margin: 16px 0; }
+.slot-body { min-height: 200px; touch-action: pan-y; }

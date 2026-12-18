@@ -7,6 +7,7 @@ import { dbWrite } from '../lib/offlineDb'
 import { Sheet, SheetAction } from './Sheet'
 import { Avatar } from './Avatar'
 import { IconBack } from './Icons'
+import { useSwipeX } from '../lib/swipeX'
 
 /** Message « 📅 … » de création d'un événement (pas celui de sa suppression) */
 export const isEventCreation = (m: Message) => m.kind === 'activity' && m.tool === 'event' && !!m.tool_new && !!m.tool_id && !(m.content ?? '').startsWith('🗑')
@@ -100,23 +101,36 @@ export function DispoBar({ yes }: { yes: Person[] }) {
     </div>
     <div className="dispo-ticks">{hours.map((h, i) => <span key={h} style={{ left: pct((h - start) / STEP) }}>{i % every === 0 || i === hours.length - 1 ? hm(h) : ''}</span>)}</div>
     {/* portail : la carte du chat peut être animée (transform) ; les clics ne remontent pas jusqu'à la carte */}
-    {slot != null && createPortal(<div onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}><Sheet open onClose={() => setSlot(null)} title="Qui est là ?">
-      <div>
+    {slot != null && <SlotSheet slot={slot} setSlot={setSlot} count={cells.length} label={(i) => `${hm(start + i * STEP)} – ${hm(start + (i + 1) * STEP)}`} here={here} />}
+    <div className="dispo-peak">👥 {max} {max > 1 ? 'personnes' : 'personne'} {last > peakEnd ? 'au plus fort à partir de' : 'de'} {hm(start + first * STEP)}{last > peakEnd ? '' : ` à ${hm(start + (peakEnd + 1) * STEP)}`}</div>
+  </div>
+}
+
+/** « Qui est là ? » sur un créneau : ‹ › ou balayer pour le créneau d'avant / d'après */
+function SlotSheet({ slot, setSlot, count, label, here }: {
+  slot: number; setSlot: (n: number | null) => void; count: number; label: (i: number) => string; here: (i: number) => Person[]
+}) {
+  const prev = () => setSlot(Math.max(0, slot - 1)), next = () => setSlot(Math.min(count - 1, slot + 1))
+  const swipe = useSwipeX(prev, next, { canPrev: slot > 0, canNext: slot < count - 1 })
+  const list = here(slot)
+  // portail : la carte du chat peut être animée (transform) ; les clics ne remontent pas jusqu'à la carte
+  return createPortal(<div onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+    <Sheet open onClose={() => setSlot(null)} title="Qui est là ?">
+      <div {...swipe} className="slot-body">
         <div className="slot-nav">
-          <button type="button" className="icon-btn" disabled={slot === 0} onClick={() => setSlot(slot - 1)} aria-label="Créneau d'avant"><IconBack size={20} /></button>
-          <b>{hm(start + slot * STEP)} – {hm(start + (slot + 1) * STEP)}<small>{cells[slot]} présent{cells[slot] > 1 ? 's' : ''}</small></b>
-          <button type="button" className="icon-btn dp-next" disabled={slot === cells.length - 1} onClick={() => setSlot(slot + 1)} aria-label="Créneau d'après"><IconBack size={20} /></button>
+          <button type="button" className="icon-btn" disabled={slot === 0} onClick={prev} aria-label="Créneau d'avant"><IconBack size={20} /></button>
+          <b>{label(slot)}<small>{list.length} présent{list.length > 1 ? 's' : ''}</small></b>
+          <button type="button" className="icon-btn dp-next" disabled={slot === count - 1} onClick={next} aria-label="Créneau d'après"><IconBack size={20} /></button>
         </div>
-        {here(slot).length ? <div className="sgroup-card who-list">
-          {here(slot).map((p) => <div key={p.id} className="srow">
+        {list.length ? <div className="sgroup-card who-list">
+          {list.map((p) => <div key={p.id} className="srow">
             <Avatar name={p.name} url={p.avatar} size={32} />
             <span className="srow-text">{p.name}<small>{spanLabel(p.from, p.to)}</small></span>
           </div>)}
         </div> : <p className="muted small slot-empty">Personne sur ce créneau.</p>}
       </div>
-    </Sheet></div>, document.body)}
-    <div className="dispo-peak">👥 {max} {max > 1 ? 'personnes' : 'personne'} {last > peakEnd ? 'au plus fort à partir de' : 'de'} {hm(start + first * STEP)}{last > peakEnd ? '' : ` à ${hm(start + (peakEnd + 1) * STEP)}`}</div>
-  </div>
+    </Sheet>
+  </div>, document.body)
 }
 
 /** Ma réponse : je viens (avec mes heures si « chacun ses heures ») / je ne viens pas / effacer */
