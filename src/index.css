@@ -1730,8 +1730,8 @@ button.chip { font: inherit; font-size: 12px; font-weight: 600; line-height: inh
 /* barre des heures : plus foncé = plus de monde (--n = part du maximum, 0 → 1) */
 .dispo-bar-wrap { position: relative; padding-top: 18px; margin-top: 2px; }
 .dispo-peak-mark { position: absolute; top: 0; min-width: 28px; text-align: center; font-size: 11px; font-weight: 700; color: var(--primary); white-space: nowrap; }
-.dispo-bar { display: flex; gap: 1px; height: 12px; border-radius: 99px; overflow: hidden; background: color-mix(in srgb, var(--primary) 8%, transparent); }
-.dispo-bar i { flex: 1; background: color-mix(in srgb, var(--primary) calc(10% + 90% * var(--n)), var(--bubble)); }
+.dispo-bar { display: flex; gap: 1px; height: 14px; border-radius: 99px; overflow: hidden; background: color-mix(in srgb, var(--primary) 8%, transparent); }
+.dispo-bar button { flex: 1; padding: 0; min-height: 0; border-radius: 0; background: color-mix(in srgb, var(--primary) calc(10% + 90% * var(--n)), var(--bubble)); }
 .dispo-ticks { position: relative; height: 14px; font-size: 10px; color: var(--muted); }
 .dispo-ticks span { position: absolute; top: 2px; transform: translateX(-50%); white-space: nowrap; }
 .dispo-ticks span:first-child { transform: none; }
@@ -1751,3 +1751,9 @@ button.chip { font: inherit; font-size: 12px; font-weight: 600; line-height: inh
 .event-notes .section-title { margin: 0; padding: 0; }
 .event-notes-text { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); font-size: 15px; line-height: 1.4; }
 .event-notes-input { width: 100%; resize: vertical; min-height: 70px; }
+.dispo-bar button:active { filter: brightness(.85); }
+.slot-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 10px; }
+.slot-nav b { display: flex; flex-direction: column; align-items: center; font-size: 17px; }
+.slot-nav b small { font-size: 13px; font-weight: 500; color: var(--muted); }
+.slot-nav .icon-btn:disabled { opacity: .3; }
+.slot-empty { text-align: center; margin: 16px 0; }

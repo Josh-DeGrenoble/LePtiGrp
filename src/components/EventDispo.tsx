@@ -1,9 +1,12 @@
 // Qui vient / ne vient pas à un événement : lignes ✓ ✗ ?, barre des heures (« chacun ses heures »),
 // feuille pour répondre avec ses heures. Sert sur la page de l'événement et sur sa carte dans le chat.
 import { Fragment, useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { supabase, liveChannel, type EventReply, type Message } from '../lib/supabase'
 import { dbWrite } from '../lib/offlineDb'
 import { Sheet, SheetAction } from './Sheet'
+import { Avatar } from './Avatar'
+import { IconBack } from './Icons'
 
 /** Message « 📅 … » de création d'un événement (pas celui de sa suppression) */
 export const isEventCreation = (m: Message) => m.kind === 'activity' && m.tool === 'event' && !!m.tool_new && !!m.tool_id && !(m.content ?? '').startsWith('🗑')
@@ -78,6 +81,10 @@ export function DispoBar({ yes }: { yes: Person[] }) {
     const a = start + i * STEP
     return spans.filter(([f, t]) => f < a + STEP && t > a).length  // présent pendant (une partie de) la tranche
   })
+  // toucher une tranche : qui est là (même feuille que « Vu par » / réactions), ← → tranche d'avant / d'après
+  const [slot, setSlot] = useState<number | null>(null)
+  const timed = yes.filter((p) => p.from != null)
+  const here = (i: number) => { const a = start + i * STEP; return timed.filter((p) => p.from! < a + STEP && (p.to ?? DAY) > a) }
   const max = Math.max(...cells)
   const first = cells.indexOf(max), last = cells.lastIndexOf(max)
   // pic = 1re suite de tranches au maximum
@@ -88,9 +95,26 @@ export function DispoBar({ yes }: { yes: Person[] }) {
   return <div className="dispo-bar-wrap">
     <div className="dispo-peak-mark" style={{ left: pct(first), width: `calc(${pct(peakEnd + 1)} - ${pct(first)})` }}>👥 {max}</div>
     <div className="dispo-bar">
-      {cells.map((n, i) => <i key={i} style={{ '--n': n / max } as React.CSSProperties} />)}
+      {cells.map((n, i) => <button type="button" key={i} style={{ '--n': n / max } as React.CSSProperties} aria-label={`${hm(start + i * STEP)} : ${n} présent${n > 1 ? 's' : ''}`}
+        onClick={(e) => { e.stopPropagation(); setSlot(i) }} />)}
     </div>
     <div className="dispo-ticks">{hours.map((h, i) => <span key={h} style={{ left: pct((h - start) / STEP) }}>{i % every === 0 || i === hours.length - 1 ? hm(h) : ''}</span>)}</div>
+    {/* portail : la carte du chat peut être animée (transform) ; les clics ne remontent pas jusqu'à la carte */}
+    {slot != null && createPortal(<div onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}><Sheet open onClose={() => setSlot(null)} title="Qui est là ?">
+      <div>
+        <div className="slot-nav">
+          <button type="button" className="icon-btn" disabled={slot === 0} onClick={() => setSlot(slot - 1)} aria-label="Créneau d'avant"><IconBack size={20} /></button>
+          <b>{hm(start + slot * STEP)} – {hm(start + (slot + 1) * STEP)}<small>{cells[slot]} présent{cells[slot] > 1 ? 's' : ''}</small></b>
+          <button type="button" className="icon-btn dp-next" disabled={slot === cells.length - 1} onClick={() => setSlot(slot + 1)} aria-label="Créneau d'après"><IconBack size={20} /></button>
+        </div>
+        {here(slot).length ? <div className="sgroup-card who-list">
+          {here(slot).map((p) => <div key={p.id} className="srow">
+            <Avatar name={p.name} url={p.avatar} size={32} />
+            <span className="srow-text">{p.name}<small>{spanLabel(p.from, p.to)}</small></span>
+          </div>)}
+        </div> : <p className="muted small slot-empty">Personne sur ce créneau.</p>}
+      </div>
+    </Sheet></div>, document.body)}
     <div className="dispo-peak">👥 {max} {max > 1 ? 'personnes' : 'personne'} {last > peakEnd ? 'au plus fort à partir de' : 'de'} {hm(start + first * STEP)}{last > peakEnd ? '' : ` à ${hm(start + (peakEnd + 1) * STEP)}`}</div>
   </div>
 }
