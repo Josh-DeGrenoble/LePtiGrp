@@ -28,6 +28,7 @@ import { EmptyState } from '../components/EmptyState'
 import { pollEmojiOf, withPollEmoji } from '../lib/polls'
 import { TOOL_PATH, type Reaction, Line, Activity, SeenRow, QuickBar, PendingLine, EMOJIS } from './chat/Line'
 import { Composer } from './chat/Composer'
+import { isEventCreation, useEventReplies, dispoOf, DispoRow, DispoList } from './chat/EventDispo'
 import { isPhotoMsg, PhotoGrid, type Seg } from './chat/Media'
 import { keepBig, MenuPreview, Fold, SwipeRow, ChatSkeleton, dayLabel, follows, type Item } from './chat/parts'
 /** Critères combinables : des types (épinglés, sondages, activité des outils) OU entre eux, ET des auteurs (OU entre eux) */
@@ -50,6 +51,8 @@ export default function Chat() {
   const [reactsFor, setReactsFor] = useState<number | null>(null)
   const [reactTab, setReactTab] = useState<string | null>(null)
   const [messages, setMessages] = useState<Message[]>(() => readCache<Message[]>(`msgs:${id}`, []))
+  const eventReplies = useEventReplies(id, messages)
+  const [dispoFor, setDispoFor] = useState<string | null>(null)
   const pending = usePending(id)
   // Filtre multicritère ; `since` = moment où il a été activé (pour compter les nouveaux messages qu'il masque)
   const [filter, setFilterRaw] = useState<Filter>(NO_FILTER)
@@ -481,7 +484,10 @@ export default function Chat() {
             {newDay && <div className="day-sep"><span>{day}</span></div>}
             <Fold hidden={!keep(first)}>
               <Activity m={first.m} who={first.author === me ? 'Toi' : name}
-                onOpen={() => first.m!.tool && first.m!.tool_id && nav(`/${TOOL_PATH[first.m!.tool]}/${first.m!.tool_id}`, { state: { from: `/c/${id}`, root: `/c/${id}` } })} />
+                onOpen={() => first.m!.tool && first.m!.tool_id && nav(`/${TOOL_PATH[first.m!.tool]}/${first.m!.tool_id}`, { state: { from: `/c/${id}`, root: `/c/${id}` } })}>
+                {/* création d'un événement : qui vient / ne vient pas */}
+                {isEventCreation(first.m) && <DispoRow d={dispoOf(first.m.tool_id!, eventReplies, c.members, me)} onOpen={() => setDispoFor(first.m!.tool_id!)} />}
+              </Activity>
               {seenRow(first.m)}
             </Fold>
           </div>
@@ -570,6 +576,10 @@ export default function Chat() {
         </div>
       </Sheet>
 
+      <Sheet open={!!dispoFor} onClose={() => setDispoFor(null)} title="Qui vient ?">
+        {dispoFor && <DispoList d={dispoOf(dispoFor, eventReplies, c.members, me)} />}
+        {dispoFor && <button className="btn wide" style={{ marginTop: 12 }} onClick={() => { const e = dispoFor; setDispoFor(null); nav(`/calendar/${e}`, { state: { from: `/c/${id}`, root: `/c/${id}` } }) }}>Ouvrir l'événement</button>}
+      </Sheet>
       <Sheet open={!!seenSheet} onClose={() => setSeenSheet(null)} title="Vu par">
         {seenSheet && <div className="sgroup-card who-list">
           {seenSheet.map((r) => <div key={r.user_id} className="srow">

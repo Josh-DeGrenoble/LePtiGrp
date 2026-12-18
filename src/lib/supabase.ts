@@ -105,7 +105,9 @@ export type ListItem = {
 export type Ledger = Shared & { name: string }
 /** Événement du calendrier (calendar.sql) : `day` AAAA-MM-JJ (1er jour), `end_day` dernier jour si plusieurs jours, `at_time` HH:MM:SS */
 export type Repeat = 'day' | 'week' | 'month' | 'year'
-export type CalEvent = Shared & { title: string; day: string; end_day?: string | null; at_time: string | null; place: string | null; repeat?: Repeat | null; repeat_until?: string | null }
+export type CalEvent = Shared & { title: string; day: string; end_day?: string | null; at_time: string | null; place: string | null; repeat?: Repeat | null; repeat_until?: string | null
+  /** infos utiles (event-notes.sql) */
+  notes?: string | null }
 /** Père Noël secret (santa.sql) : `drawn_at` non nul = tirage fait ; la cible se lit dans santa_pairs (seulement la sienne) */
 export type Santa = Shared & { title: string; budget: string | null; exchange_day: string | null; drawn_at: string | null }
 export type SantaPlayer = { santa_id: string; user_id: string; wish: string | null }

@@ -1704,3 +1704,32 @@ button.chip { font: inherit; font-size: 12px; font-weight: 600; line-height: inh
 .pin-until { display: flex; align-items: center; gap: 4px; }
 .pin-until svg { flex: none; }
 .filter-chip.pinned-chip { background: var(--pinned); color: var(--pinned-text); }
+
+.activity { width: fit-content; cursor: pointer; }  /* div (plus un button) : garde la largeur du contenu */
+/* ---------- Événement dans le chat : message de création épinglé + qui vient (event-notes.sql) ---------- */
+.activity.pinned { background-color: var(--pinned); color: var(--pinned-text); border: none; border-radius: 5px 14px 14px 5px;
+  --bar: var(--primary); background-image: linear-gradient(var(--bar), color-mix(in srgb, var(--bar) 0%, transparent)); background-size: 3px 100%; background-repeat: no-repeat;
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--pinned-bar) 55%, transparent), 0 2px 10px color-mix(in srgb, var(--pinned-bar) 30%, transparent); }
+.activity.pinned .activity-head, .activity.pinned .activity-head b, .activity.pinned .activity-lines { color: var(--pinned-text); }
+.activity.pinned .activity-tool { color: color-mix(in srgb, var(--pinned-text) 70%, transparent); }
+.activity .pin-until { margin: 2px 0 0; font-size: 11px; }
+.dispo-row { display: flex; align-items: center; gap: 12px; margin-top: 4px; padding: 6px 0 0; border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+  width: 100%; text-align: left; color: inherit; font-size: 12px; flex-wrap: wrap; row-gap: 4px; }
+.dispo-group { display: inline-flex; align-items: center; gap: 5px; }
+.dispo-group > b { font-size: 13px; }
+.dispo-group small { font-weight: 700; font-size: 12px; }
+.dispo-group.yes > b { color: #16a34a; }
+.dispo-group.no > b { color: var(--danger); }
+.dispo-group.wait { margin-left: auto; opacity: .75; }
+.dispo-group.empty small { font-weight: 500; opacity: .7; }
+.dispo-faces { display: inline-flex; align-items: center; }
+.dispo-faces > * { flex: none; border-radius: 50%; box-shadow: 0 0 0 2px var(--bubble); }
+.activity.pinned .dispo-faces > * { box-shadow: 0 0 0 2px var(--pinned); }
+.dispo-faces > * + * { margin-left: -6px; }
+.dispo-faces.no > * { filter: grayscale(1); opacity: .6; }
+.dispo-more { font-size: 11px; font-weight: 700; padding-left: 4px; box-shadow: none !important; }
+/* Notes d'un événement */
+.event-notes { display: flex; flex-direction: column; gap: 4px; text-align: left; width: 100%; }
+.event-notes .section-title { margin: 0; padding: 0; }
+.event-notes-text { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); font-size: 15px; line-height: 1.4; }
+.event-notes-input { width: 100%; resize: vertical; min-height: 70px; }

@@ -6,7 +6,7 @@ import { IconBack, IconCalendar } from './Icons'
 import { REPEATS } from '../lib/tools'
 import type { Repeat } from '../lib/supabase'
 
-export type EventFields = { title: string; day: Date | null; end: Date | null; time: string; place: string; repeat: Repeat | null; until: string | null }
+export type EventFields = { title: string; day: Date | null; end: Date | null; time: string; place: string; repeat: Repeat | null; until: string | null; notes: string }
 
 const DOW = ['L', 'M', 'M', 'J', 'V', 'S', 'D']
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate())
@@ -82,6 +82,8 @@ export function EventForm({ value, onChange, autoFocus }: { value: EventFields; 
         <input type="date" value={value.until ?? ''} min={value.day ? ymd(value.day) : undefined} onChange={(e) => set({ until: e.target.value || null })} />
       </label>}
       <LimitedInput placeholder="Lieu (facultatif)" value={value.place} max={100} onChange={(e) => set({ place: e.target.value })} />
+      <textarea className="event-notes-input" rows={3} maxLength={2000} placeholder="Notes : infos utiles, à apporter, code de la porte… (facultatif)"
+        value={value.notes} onChange={(e) => set({ notes: e.target.value })} />
     </div>
   )
 }

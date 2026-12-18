@@ -43,7 +43,7 @@ export default function EventPage() {
   const online = useOnline()
   const [editing, setEditing] = useState(false)
   const [adding, setAdding] = useState(false)
-  const [form, setForm] = useState<EventFields>({ title: '', day: null, end: null, time: '', place: '', repeat: null, until: null })
+  const [form, setForm] = useState<EventFields>({ title: '', day: null, end: null, time: '', place: '', repeat: null, until: null, notes: '' })
   const people = usePeople(ev)
 
   const load = async () => {
@@ -92,11 +92,13 @@ export default function EventPage() {
 
   const startEdit = () => {
     if (!ev) return
-    setForm({ title: ev.title, day: new Date(`${ev.day}T00:00:00`), end: ev.end_day ? new Date(`${ev.end_day}T00:00:00`) : null, time: ev.at_time?.slice(0, 5) ?? '', place: ev.place ?? '', repeat: ev.repeat ?? null, until: ev.repeat_until ?? null })
+    setForm({ title: ev.title, day: new Date(`${ev.day}T00:00:00`), end: ev.end_day ? new Date(`${ev.end_day}T00:00:00`) : null, time: ev.at_time?.slice(0, 5) ?? '', place: ev.place ?? '', repeat: ev.repeat ?? null, until: ev.repeat_until ?? null, notes: ev.notes ?? '' })
     setEditing(true)
   }
   const save = async () => {
-    const patch = { title: form.title.trim(), day: ymd(form.day!), ...((form.end || ev?.end_day) && { end_day: form.end ? ymd(form.end) : null }), at_time: form.time || null, place: form.place.trim() || null, repeat: form.repeat, repeat_until: form.repeat ? form.until : null }
+    const patch = { title: form.title.trim(), day: ymd(form.day!), ...((form.end || ev?.end_day) && { end_day: form.end ? ymd(form.end) : null }), at_time: form.time || null, place: form.place.trim() || null, repeat: form.repeat, repeat_until: form.repeat ? form.until : null,
+      // notes (event-notes.sql) : envoyées seulement si remplies ou déjà là (base pas encore à jour = pas d'erreur)
+      ...((form.notes.trim() || ev?.notes) && { notes: form.notes.trim() || null }) }
     const { error } = await dbWrite({ table: 'events', op: 'update', values: patch, match: { id } })
     if (error) return notify(errMsg(error))
     setEv((e) => { const n = e && { ...e, ...patch }; writeCache(`event:${id}`, n); return n }); setEditing(false)
@@ -130,6 +132,11 @@ export default function EventPage() {
             {ev.place && <span className="muted">📍 {linkify(ev.place, 'p', true)}</span>}
           </span>
         </button>
+
+        {ev.notes && <button className="card event-notes" onClick={ro ? undefined : startEdit}>
+          <span className="section-title">Notes</span>
+          <span className="event-notes-text">{linkify(ev.notes, 'n', true)}</span>
+        </button>}
 
         {shared && <>
           <div className="event-answer">
