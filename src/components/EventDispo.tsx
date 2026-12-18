@@ -102,7 +102,7 @@ export function DispoBar({ yes }: { yes: Person[] }) {
     <div className="dispo-ticks">{hours.map((h, i) => <span key={h} style={{ left: pct((h - start) / STEP) }}>{i % every === 0 || i === hours.length - 1 ? hm(h) : ''}</span>)}</div>
     {/* portail : la carte du chat peut être animée (transform) ; les clics ne remontent pas jusqu'à la carte */}
     {slot != null && <SlotSheet slot={slot} setSlot={setSlot} count={cells.length} label={(i) => `${hm(start + i * STEP)} – ${hm(start + (i + 1) * STEP)}`} here={here} />}
-    <div className="dispo-peak">👥 {max} {max > 1 ? 'personnes' : 'personne'} {last > peakEnd ? 'au plus fort à partir de' : 'de'} {hm(start + first * STEP)}{last > peakEnd ? '' : ` à ${hm(start + (peakEnd + 1) * STEP)}`}</div>
+    <div className="dispo-peak">{max} {max > 1 ? 'personnes' : 'personne'} {last > peakEnd ? 'au plus fort à partir de' : 'de'} {hm(start + first * STEP)}{last > peakEnd ? '' : ` à ${hm(start + (peakEnd + 1) * STEP)}`}</div>
   </div>
 }
 
