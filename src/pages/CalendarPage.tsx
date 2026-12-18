@@ -48,7 +48,7 @@ export default function CalendarPage() {
   const [share, setShare] = useState<Share>({ mode: 'me', conv: null, ids: [] })
   const [busy, setBusy] = useState(false)
   const startNew = (day: string | null, q = '', conv: string | null = null) => {
-    setForm({ title: q, day: day ? new Date(`${day}T00:00:00`) : null, end: null, time: '', place: '', repeat: null, until: null })
+    setForm({ title: q, day: day ? new Date(`${day}T00:00:00`) : null, end: null, time: '', place: '', repeat: null, until: null, notes: '', flex: false })
     setShare({ mode: conv ? 'conv' : 'me', conv, ids: [] })
   }
   useEffect(() => { if (isNew) startNew(params.get('day') ?? today, params.get('q') ?? '', params.get('conv')) }, [isNew]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -59,7 +59,7 @@ export default function CalendarPage() {
     try {
       const item = await createTool('calendar', {
         title: form.title.trim(), day: ymd(form.day), ...(form.end && { end_day: ymd(form.end) }), at_time: form.time || null, place: form.place.trim() || null,
-        repeat: form.repeat, repeat_until: form.repeat ? form.until : null,
+        repeat: form.repeat, repeat_until: form.repeat ? form.until : null, ...(form.notes.trim() && { notes: form.notes.trim() }), ...(form.flex && { flex: true }),
       }, share, me)
       setForm(null)
       nav(`/calendar/${item.id}`, { replace: isNew, state: { from: isNew ? st?.from ?? '/calendar' : '/calendar', root: st?.root } })

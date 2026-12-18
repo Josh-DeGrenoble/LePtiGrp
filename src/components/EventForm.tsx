@@ -6,7 +6,9 @@ import { IconBack, IconCalendar } from './Icons'
 import { REPEATS } from '../lib/tools'
 import type { Repeat } from '../lib/supabase'
 
-export type EventFields = { title: string; day: Date | null; end: Date | null; time: string; place: string; repeat: Repeat | null; until: string | null }
+export type EventFields = { title: string; day: Date | null; end: Date | null; time: string; place: string; repeat: Repeat | null; until: string | null; notes: string
+  /** chacun ses heures : pas d'heure fixe, chacun dit de quelle heure à quelle heure il vient */
+  flex: boolean }
 
 const DOW = ['L', 'M', 'M', 'J', 'V', 'S', 'D']
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate())
@@ -69,8 +71,13 @@ export function EventForm({ value, onChange, autoFocus }: { value: EventFields; 
         {multi && <span className="muted small">{value.day && value.end ? `Du ${short(value.day)} au ${short(value.end)}` : value.day ? 'Touche le dernier jour' : 'Touche le premier jour'}</span>}
       </div>
 
+      <div className="event-hour-mode" role="radiogroup" aria-label="Heure">
+        <button type="button" role="radio" aria-checked={!value.flex} className={`pref-chip${!value.flex ? ' on' : ''}`} onClick={() => set({ flex: false })}>Heure fixe</button>
+        <button type="button" role="radio" aria-checked={value.flex} className={`pref-chip${value.flex ? ' on' : ''}`} onClick={() => set({ flex: true, time: '' })}>Chacun ses heures</button>
+      </div>
+      {value.flex && <p className="muted small event-flex-hint">Chacun indique de quelle heure à quelle heure il est là.</p>}
       <div className="inline-form event-when">
-        <input type="time" value={value.time} onChange={(e) => set({ time: e.target.value })} aria-label="Heure (facultatif)" />
+        {!value.flex && <input type="time" value={value.time} onChange={(e) => set({ time: e.target.value })} aria-label="Heure (facultatif)" />}
         <select className="repeat-select" value={value.repeat ?? ''} aria-label="Récurrence"
           onChange={(e) => set({ repeat: (e.target.value || null) as Repeat | null, ...(!e.target.value && { until: null }) })}>
           <option value="">Une fois</option>
@@ -82,6 +89,8 @@ export function EventForm({ value, onChange, autoFocus }: { value: EventFields; 
         <input type="date" value={value.until ?? ''} min={value.day ? ymd(value.day) : undefined} onChange={(e) => set({ until: e.target.value || null })} />
       </label>}
       <LimitedInput placeholder="Lieu (facultatif)" value={value.place} max={100} onChange={(e) => set({ place: e.target.value })} />
+      <textarea className="event-notes-input" rows={3} maxLength={2000} placeholder="Notes : infos utiles, à apporter, code de la porte… (facultatif)"
+        value={value.notes} onChange={(e) => set({ notes: e.target.value })} />
     </div>
   )
 }

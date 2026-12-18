@@ -105,11 +105,16 @@ export type ListItem = {
 export type Ledger = Shared & { name: string }
 /** Événement du calendrier (calendar.sql) : `day` AAAA-MM-JJ (1er jour), `end_day` dernier jour si plusieurs jours, `at_time` HH:MM:SS */
 export type Repeat = 'day' | 'week' | 'month' | 'year'
-export type CalEvent = Shared & { title: string; day: string; end_day?: string | null; at_time: string | null; place: string | null; repeat?: Repeat | null; repeat_until?: string | null }
+export type CalEvent = Shared & { title: string; day: string; end_day?: string | null; at_time: string | null; place: string | null; repeat?: Repeat | null; repeat_until?: string | null
+  /** infos utiles (event-notes.sql) */
+  notes?: string | null
+  /** chacun ses heures (event-notes.sql) : pas d'heure fixe, chaque « je viens » a ses heures */
+  flex?: boolean }
 /** Père Noël secret (santa.sql) : `drawn_at` non nul = tirage fait ; la cible se lit dans santa_pairs (seulement la sienne) */
 export type Santa = Shared & { title: string; budget: string | null; exchange_day: string | null; drawn_at: string | null }
 export type SantaPlayer = { santa_id: string; user_id: string; wish: string | null }
-export type EventReply = { event_id: string; user_id: string; going: boolean }
+/** from_time / to_time « HH:MM:SS » (événement flex) ; to_time null = jusqu'à minuit */
+export type EventReply = { event_id: string; user_id: string; going: boolean; from_time?: string | null; to_time?: string | null }
 export type Expense = { id: number; ledger_id: string; label: string; amount: number; paid_by: string; split: string[]; spent_at: string; created_at: string; repeat?: 'week' | 'month' | 'year' | null; repeat_until?: string | null }
 /** Type de réponse (poll_types.sql) : choice = choix à cocher (poll_votes), les autres = une réponse par personne (poll_answers) */
 export type PollKind = 'choice' | 'stars' | 'scale' | 'percent' | 'number' | 'text'

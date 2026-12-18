@@ -28,6 +28,7 @@ import { EmptyState } from '../components/EmptyState'
 import { pollEmojiOf, withPollEmoji } from '../lib/polls'
 import { TOOL_PATH, type Reaction, Line, Activity, SeenRow, QuickBar, PendingLine, EMOJIS } from './chat/Line'
 import { Composer } from './chat/Composer'
+import { isEventCreation, useChatEvents, dispoOf, DispoLines, DispoBar, HoursSheet, saveReply, spanLabel, toMin } from '../components/EventDispo'
 import { isPhotoMsg, PhotoGrid, type Seg } from './chat/Media'
 import { keepBig, MenuPreview, Fold, SwipeRow, ChatSkeleton, dayLabel, follows, type Item } from './chat/parts'
 /** Critères combinables : des types (épinglés, sondages, activité des outils) OU entre eux, ET des auteurs (OU entre eux) */
@@ -50,6 +51,8 @@ export default function Chat() {
   const [reactsFor, setReactsFor] = useState<number | null>(null)
   const [reactTab, setReactTab] = useState<string | null>(null)
   const [messages, setMessages] = useState<Message[]>(() => readCache<Message[]>(`msgs:${id}`, []))
+  const chatEvents = useChatEvents(id, messages)
+  const [hoursFor, setHoursFor] = useState<string | null>(null)
   const pending = usePending(id)
   // Filtre multicritère ; `since` = moment où il a été activé (pour compter les nouveaux messages qu'il masque)
   const [filter, setFilterRaw] = useState<Filter>(NO_FILTER)
@@ -387,6 +390,22 @@ export default function Chat() {
   // messages supprimés : leur citation dans une réponse est masquée aussi
   const goneKeys = new Set(messages.filter((m) => m.deleted_at).map((m) => m.client_id ?? `m${m.id}`))
   const whoName = (uid: string | null) => uid === me ? 'Toi' : names.get(uid ?? '') ?? 'Ancien membre'
+  // carte d'un événement créé dans la conv : ✓ / ✗ / ?, barre des heures (chacun ses heures), ma réponse
+  const eventCard = (ev: string) => {
+    const flex = chatEvents.flexOf(ev)
+    const people = c.members.map((m) => ({ id: m.user_id, name: m.profiles?.display_name ?? '?', avatar: m.profiles?.avatar_url }))
+    const d = dispoOf(ev, chatEvents.replies, people, me)
+    const mine = chatEvents.replies.find((r) => r.event_id === ev && r.user_id === me)
+    return {
+      body: <div className="event-dispo">
+        {flex && <DispoBar yes={d.yes} />}
+        <DispoLines d={d} flex={flex} />
+      </div>,
+      foot: <button type="button" className="dispo-me" onClick={(e) => { e.stopPropagation(); setHoursFor(ev) }}>
+        {!mine ? 'Je viens ?' : !mine.going ? 'Moi : ✗ ✎' : flex && mine.from_time ? `Moi : ${spanLabel(toMin(mine.from_time), toMin(mine.to_time))} ✎` : 'Moi : ✓ ✎'}
+      </button>,
+    }
+  }
   const kindLabel = { pinned: <><IconPin size={14} filled /> Épinglés</>, polls: <><IconPoll size={14} /> Sondages</>, photos: <><IconImage size={14} /> Photos</>, files: <><IconClip size={14} /> Fichiers</>, activity: <><IconBell size={14} /> Activité</> }
 
   const act = async (fn: () => PromiseLike<{ error: unknown }>) => {
@@ -480,8 +499,14 @@ export default function Chat() {
           if (first.m?.kind === 'activity') return <div key={first.key} className={`msg-block${arrive}`}>
             {newDay && <div className="day-sep"><span>{day}</span></div>}
             <Fold hidden={!keep(first)}>
-              <Activity m={first.m} who={first.author === me ? 'Toi' : name}
-                onOpen={() => first.m!.tool && first.m!.tool_id && nav(`/${TOOL_PATH[first.m!.tool]}/${first.m!.tool_id}`, { state: { from: `/c/${id}`, root: `/c/${id}` } })} />
+              {(() => {
+                const card = isEventCreation(first.m) ? eventCard(first.m.tool_id!) : null
+                return <Activity m={first.m} who={first.author === me ? 'Toi' : name} foot={card?.foot}
+                  onOpen={() => first.m!.tool && first.m!.tool_id && nav(`/${TOOL_PATH[first.m!.tool]}/${first.m!.tool_id}`, { state: { from: `/c/${id}`, root: `/c/${id}` } })}>
+                  {/* création d'un événement : qui vient / ne vient pas */}
+                  {card?.body}
+                </Activity>
+              })()}
               {seenRow(first.m)}
             </Fold>
           </div>
@@ -570,6 +595,10 @@ export default function Chat() {
         </div>
       </Sheet>
 
+      <HoursSheet open={!!hoursFor} onClose={() => setHoursFor(null)} flex={!!hoursFor && chatEvents.flexOf(hoursFor)}
+        mine={chatEvents.replies.find((r) => r.event_id === hoursFor && r.user_id === me)}
+        suggest={chatEvents.replies.filter((r) => r.event_id === hoursFor).map((r) => r.from_time?.slice(0, 5)).filter((t): t is string => !!t).sort()[0] ?? null}
+        onSave={async (going, from, to) => { const e = hoursFor!; setHoursFor(null); const { error } = await saveReply(e, me, going, from, to); if (error) notify(errMsg(error)); else chatEvents.reload() }} />
       <Sheet open={!!seenSheet} onClose={() => setSeenSheet(null)} title="Vu par">
         {seenSheet && <div className="sgroup-card who-list">
           {seenSheet.map((r) => <div key={r.user_id} className="srow">

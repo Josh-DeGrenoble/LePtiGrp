@@ -1704,3 +1704,56 @@ button.chip { font: inherit; font-size: 12px; font-weight: 600; line-height: inh
 .pin-until { display: flex; align-items: center; gap: 4px; }
 .pin-until svg { flex: none; }
 .filter-chip.pinned-chip { background: var(--pinned); color: var(--pinned-text); }
+
+.activity { width: fit-content; cursor: pointer; }  /* div (plus un button) : garde la largeur du contenu */
+
+/* ---------- Événement dans le chat (event-notes.sql) : carte d'activité centrée, épinglée aux couleurs des notifs ---------- */
+.activity.wide { width: 86%; box-sizing: border-box; }
+.activity.pinned { border: 1.5px solid color-mix(in srgb, var(--primary) 45%, transparent);
+  background: color-mix(in srgb, var(--primary) 12%, var(--bubble));
+  box-shadow: 0 2px 12px color-mix(in srgb, var(--primary) 18%, transparent); }
+.activity-pin { margin-left: auto; color: var(--primary); display: inline-flex; }
+.activity-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; }
+.activity-foot .pin-until { margin: 0; font-size: 11px; color: var(--muted); background: none; padding: 0; }
+.dispo-me { font-size: 12px; font-weight: 700; color: var(--primary); background: color-mix(in srgb, var(--primary) 14%, transparent);
+  padding: 4px 10px; border-radius: 99px; flex: none; }
+.event-dispo { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
+.dispo-lines { display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; line-height: 1.4; margin-top: 4px; }
+.dispo-line { display: flex; gap: 6px; align-items: baseline; }
+.dispo-line > b { width: 12px; flex: none; text-align: center; }
+.dispo-line small { color: var(--muted); }
+.dispo-line > span > span { white-space: nowrap; }
+.dispo-line i { color: var(--muted); }
+.dispo-line.yes > b { color: #16a34a; }
+.dispo-line.no > b { color: var(--danger); }
+.dispo-line.wait, .dispo-line.wait > b { color: var(--muted); }
+/* barre des heures : plus foncé = plus de monde (--n = part du maximum, 0 → 1) */
+.dispo-bar-wrap { position: relative; padding-top: 18px; margin-top: 2px; }
+.dispo-peak-mark { position: absolute; top: 0; min-width: 28px; text-align: center; font-size: 11px; font-weight: 700; color: var(--primary); white-space: nowrap; }
+.dispo-bar { display: flex; gap: 1px; height: 14px; border-radius: 99px; overflow: hidden; background: color-mix(in srgb, var(--primary) 8%, transparent); }
+.dispo-bar button { flex: 1; padding: 0; min-height: 0; border-radius: 0; background: color-mix(in srgb, var(--primary) calc(10% + 90% * var(--n)), var(--bubble)); }
+.dispo-ticks { position: relative; height: 14px; font-size: 10px; color: var(--muted); }
+.dispo-ticks span { position: absolute; top: 2px; transform: translateX(-50%); white-space: nowrap; }
+.dispo-ticks span:first-child { transform: none; }
+.dispo-ticks span:last-child { transform: translateX(-100%); }
+.dispo-card { padding: 10px 14px; margin-bottom: 8px; }
+/* feuille « Tes heures » */
+.hours-form { display: flex; gap: 10px; }
+.hours-form label { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.hours-hint { margin: 8px 4px 0; }
+.hours-other { display: flex; gap: 8px; margin-top: 12px; }
+.hours-other .btn { flex: 1; }
+.event-hour-mode { display: flex; gap: 8px; flex-wrap: wrap; }
+.event-flex-hint { margin: -2px 4px 0; }
+/* Notes d'un événement */
+.event-notes { display: flex; flex-direction: column; gap: 4px; text-align: left; width: 100%; }
+.event-notes .section-title { margin: 0; padding: 0; }
+.event-notes-text { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); font-size: 15px; line-height: 1.4; }
+.event-notes-input { width: 100%; resize: vertical; min-height: 70px; }
+.dispo-bar button:active { filter: brightness(.85); }
+.slot-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 10px; }
+.slot-nav b { display: flex; flex-direction: column; align-items: center; font-size: 17px; }
+.slot-nav b small { font-size: 13px; font-weight: 500; color: var(--muted); }
+.slot-nav .icon-btn:disabled { opacity: .3; }
+.slot-empty { text-align: center; margin: 16px 0; }
+.slot-body { min-height: 200px; touch-action: pan-y; }
