@@ -7,7 +7,7 @@ import { spanOf } from './tools'
  * ou un fichier .ics (autres agendas), et la personne confirme l'ajout dans l'appli calendrier.
  */
 export type PhoneCal = 'google' | 'ics'
-type Ev = Pick<CalEvent, 'id' | 'title' | 'day' | 'end_day' | 'at_time' | 'place' | 'repeat' | 'repeat_until'>
+type Ev = Pick<CalEvent, 'id' | 'title' | 'day' | 'end_day' | 'at_time' | 'place' | 'repeat' | 'repeat_until' | 'notes'>
 
 const KEY = 'phone-cal'
 /** Réglage de cet appareil : ajout automatique au « Je viens » (null = désactivé, par défaut) */
@@ -53,7 +53,8 @@ export function googleUrl(e: Ev, link?: string) {
   const p = new URLSearchParams({ action: 'TEMPLATE', text: e.title, dates: `${s.start}/${s.end}` })
   if (!s.allDay) p.set('ctz', Intl.DateTimeFormat().resolvedOptions().timeZone)
   if (e.place) p.set('location', e.place)
-  if (link) p.set('details', `Dans LePtiGrp : ${link}`)
+  const details = [e.notes, link && `Dans LePtiGrp : ${link}`].filter(Boolean).join('\n\n')
+  if (details) p.set('details', details)
   const r = rrule(e); if (r) p.set('recur', r)
   return `https://calendar.google.com/calendar/render?${p}`
 }
@@ -84,7 +85,8 @@ export function buildIcs(e: Ev, link?: string, now = new Date()) {
     s.allDay ? `DTEND;VALUE=DATE:${s.end}` : `DTEND:${s.end}`,
     `SUMMARY:${esc(e.title)}`,
     ...(e.place ? [`LOCATION:${esc(e.place)}`] : []),
-    ...(link ? [`DESCRIPTION:${esc(`Dans LePtiGrp : ${link}`)}`, `URL:${link}`] : []),
+    ...(e.notes || link ? [`DESCRIPTION:${esc([e.notes, link && `Dans LePtiGrp : ${link}`].filter(Boolean).join('\n\n'))}`] : []),
+    ...(link ? [`URL:${link}`] : []),
     ...(rrule(e) ? [rrule(e)!] : []),
     'END:VEVENT', 'END:VCALENDAR',
   ]

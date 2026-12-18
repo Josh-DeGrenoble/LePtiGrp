@@ -1,7 +1,7 @@
 // Morceau du chat (src/pages/Chat.tsx), sorti pour garder des fichiers lisibles
 import { linkify } from '../../lib/linkify'
 import { PollCard } from '../../components/PollCard'
-import { memo, useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState, type ReactNode } from 'react'
 import { isPinned, type Member, type Message } from '../../lib/supabase'
 import { dropPending, retryPending, type Pending } from '../../lib/network'
 import { hhmm, remaining, deletedLabel } from '../../lib/format'
@@ -126,18 +126,33 @@ export function pinUntil(until: string | null) {
   return `Épinglé jusqu'${when} (encore ${remaining(until)})`
 }
 
+/** Court, pour une carte d'activité : « Épinglé jusqu'au dim. 21 déc. » (fin à minuit = jusqu'à la veille au soir) */
+function pinShort(until: string | null) {
+  if (!until) return 'Épinglé'
+  const d = new Date(until)
+  if (d.getHours() || d.getMinutes()) return pinUntil(until)
+  d.setDate(d.getDate() - 1)
+  return `Épinglé jusqu'au ${d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })}`
+}
+
 /** Modif d'un pense-bête, d'un compte ou d'un sondage de la conv : petite carte centrée, touche = ouvre l'outil */
-export function Activity({ m, who, onOpen }: { m: Message; who: string; onOpen: () => void }) {
+export function Activity({ m, who, onOpen, children, foot }: { m: Message; who: string; onOpen: () => void; children?: ReactNode; foot?: ReactNode }) {
   const lines = (m.content ?? '').split('\n')
+  const pinned = isPinned(m)
+  // div (pas button) : peut contenir un bouton (dispos d'un événement)
   return (
-    <button className="activity" onClick={onOpen}>
+    <div role="button" tabIndex={0} className={`activity${pinned ? ' pinned' : ''}${children ? ' wide' : ''}`} onClick={onOpen}
+      onKeyDown={(e) => { if (e.key === 'Enter') onOpen() }}>
       <span className="activity-head">
         {m.tool && <ToolIcon kind={TOOL_KIND[m.tool]} size={15} />}
         <b>{who}</b><span className="activity-tool">{m.tool_name}</span>
         <span className="msg-meta">{hhmm(new Date(m.created_at))}</span>
+        {pinned && <span className="activity-pin" aria-label="Épinglé"><IconPin size={13} filled /></span>}
       </span>
       <span className="activity-lines">{lines.map((l, i) => <span key={i}>{l}</span>)}</span>
-    </button>
+      {children}
+      {(pinned || foot) && <span className="activity-foot">{pinned ? <span className="pin-until">{pinShort(m.pinned_until)}</span> : <span />}{foot}</span>}
+    </div>
   )
 }
 

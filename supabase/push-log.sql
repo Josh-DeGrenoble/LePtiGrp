@@ -35,7 +35,8 @@ returns trigger language plpgsql security definer set search_path = public as $$
 declare secret text;
 begin
   -- épinglage : seulement quand un message non épinglé vient de l'être (pas quand on change la durée)
-  if tg_op = 'UPDATE' and (new.pinned_at is null or old.pinned_at is not null) then
+  if tg_op = 'UPDATE' and (new.pinned_at is null or old.pinned_at is not null
+                           or current_setting('leptigrp.autopin', true) = 'on') then  -- épinglage auto (event-notes.sql)
     return new;
   end if;
   select decrypted_secret into secret from vault.decrypted_secrets where name = 'push_secret';
