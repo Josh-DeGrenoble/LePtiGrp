@@ -88,6 +88,7 @@ export default function Chat() {
   // Seuls les PAGE derniers messages sont dessinés ; on en ajoute en remontant (et on en charge d'autres du serveur)
   const [limit, setLimit] = useState(PAGE)
   const [hasMore, setHasMore] = useState(true)
+  const [pinIndex, setPinIndex] = useState<{ key: string, at: string }[]>([])
   // Déchiffrés d'abord : ceux à l'écran ; les autres juste après, sans bloquer l'ouverture
   const winRows = useMemo(() => messages.slice(-(limit + 20)), [messages, limit])
   const plainOf = useDecrypted(winRows)
@@ -202,6 +203,10 @@ export default function Chat() {
     })
     setHasMore((h) => ms.length < FETCH ? false : h)
     writeCache(`msgs:${id}`, ms.slice(-100)); setLoaded(true)
+    // épinglés plus anciens que la fenêtre chargée : juste leur date, pour le bouton ↑📌
+    const pins = await supabase.from('messages').select('id, client_id, created_at, pinned_at, pinned_until').eq('conversation_id', id)
+      .not('pinned_at', 'is', null).is('deleted_at', null).order('created_at')
+    if (!pins.error) setPinIndex((pins.data as Message[]).filter((m) => isPinned(m)).map((m) => ({ key: m.client_id ?? `m${m.id}`, at: m.created_at })))
     markRead(ms[ms.length - 1]?.created_at)
   }, [id, markRead])
   // Plus anciens : FETCH messages d'avant le plus ancien chargé
@@ -225,6 +230,27 @@ export default function Chat() {
       if (ms.length) { keepScroll(); setMessages((prev) => [...ms.filter((m) => !prev.some((x) => x.id === m.id)), ...prev]) }
     } finally { fetchingOlder.current = false }
   }, [id])  // eslint-disable-line react-hooks/exhaustive-deps
+  // remonte d'un coup jusqu'à `at` (épinglé ancien), puis on y saute
+  const pendingPin = useRef<string | null>(null)
+  const loadUntil = useCallback(async (at: string, key: string) => {
+    const oldest = msgsRef.current[0]?.created_at
+    if (fetchingOlder.current || !oldest) return
+    fetchingOlder.current = true
+    try {
+      const { data, error } = await supabase.from('messages').select('*').eq('conversation_id', id)
+        .gte('created_at', at).lt('created_at', oldest).order('created_at').limit(2000)
+      if (error) return notify(errMsg(error))
+      const ms = data as Message[]
+      pendingPin.current = key
+      if (ms.length) { keepScroll(); setMessages((prev) => [...ms.filter((m) => !prev.some((x) => x.id === m.id)), ...prev]) }
+    } finally { fetchingOlder.current = false }
+  }, [id])  // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const k = pendingPin.current
+    if (!k || !messages.some((m) => (m.client_id ?? `m${m.id}`) === k)) return
+    pendingPin.current = null
+    jumpRef.current(k)
+  }, [messages])
   useOnResume(load)
   const loadReactions = useCallback(async () => {
     const { data, error } = await supabase.from('message_reactions').select('message_id, user_id, emoji, messages!inner(conversation_id)').eq('messages.conversation_id', id)
@@ -339,7 +365,15 @@ export default function Chat() {
   const allShown = filter.kinds.includes('activity') ? visible : visible.filter((m) => m.kind !== 'activity' || m.tool_new || (!!m.tool && showTools.includes(m.tool)))
   // fenêtre dessinée : les `limit` derniers (tout, quand un filtre est actif)
   const shown = active ? allShown : allShown.slice(-limit)
-  pinnedKeys.current = active ? [] : allShown.filter((m) => isPinned(m) && !m.deleted_at).map((m) => m.client_id ?? `m${m.id}`)
+  const oldestAt = messages[0]?.created_at ?? ''
+  const olderPins = pinIndex.filter((p) => p.at < oldestAt && (!hiddenAt || p.at > hiddenAt))
+  pinnedKeys.current = active ? [] : [...olderPins.map((p) => p.key), ...allShown.filter((m) => isPinned(m) && !m.deleted_at).map((m) => m.client_id ?? `m${m.id}`)]
+  const goPin = () => {
+    const k = pinTarget()
+    if (!k) return
+    const old = olderPins.find((p) => p.key === k)
+    if (old) loadUntil(old.at, k); else jump(k)
+  }
   const moreAbove = !active && (allShown.length > limit || hasMore)
   canGrow.current = moreAbove
   growRef.current = () => {
@@ -461,7 +495,7 @@ export default function Chat() {
       {snapRows.length > 0 && <button className="snap-float pop-in" onClick={() => setSnaps(snapRows.flatMap(snapOf))}
         aria-label={`Voir ${snapRows.length} photo${snapRows.length > 1 ? 's' : ''} cachée${snapRows.length > 1 ? 's' : ''}`}>
         <IconImage size={18} />{snapRows.length > 99 ? '99+' : snapRows.length} à voir</button>}
-      {pinAbove && <button className={`pin-up pop-in${snapRows.length > 0 ? ' raised' : ''}`} onClick={() => { const k = pinTarget(); if (k) jump(k) }}
+      {pinAbove && <button className={`pin-up pop-in${snapRows.length > 0 ? ' raised' : ''}`} onClick={goPin}
         aria-label="Remonter au message épinglé précédent"><IconArrowUp size={18} /><IconPin size={14} filled /></button>}
       {!atBottom && <button className="scroll-down pop-in" onClick={toBottom} aria-label={unseen ? `${unseen} nouveaux messages` : 'Aller en bas'}>
         <IconArrowDown />{unseen > 0 && <span className="scroll-badge">{unseen > 99 ? '99+' : unseen}</span>}</button>}
