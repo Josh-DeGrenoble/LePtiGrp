@@ -1,6 +1,8 @@
 -- LePtiGrp - événements : champ « Notes » + message de création épinglé jusqu'au lendemain de l'événement
 -- À lancer après calendar.sql, push-log.sql et tool-created.sql (relançable sans risque), puis security.sql.
 --
+-- Chacun ses heures (events.flex) : chaque « je viens » a une heure d'arrivée et, au choix, de départ
+-- (event_replies.from_time / to_time ; sans fin = jusqu'à minuit). Redéfinit activity_event_reply (activity-merge.sql).
 -- Notes : texte libre (infos utiles, 2000 caractères max), modifiable par tous ceux qui voient l'événement.
 -- Épinglage : le message « 📅 … » de création (tool_new) est épinglé automatiquement jusqu'à la fin du
 -- lendemain du (dernier) jour de l'événement, heure de Paris. Récurrent : seulement la 1re fois.
@@ -11,6 +13,41 @@ alter table public.events add column if not exists notes text;
 alter table public.events drop constraint if exists events_notes_check;
 alter table public.events add constraint events_notes_check check (char_length(notes) <= 2000);
 grant update (notes) on public.events to authenticated;
+
+-- « Chacun ses heures » : pas d'heure fixe, chacun indique de quelle heure à quelle heure il est là
+alter table public.events add column if not exists flex boolean not null default false;
+grant update (flex) on public.events to authenticated;
+-- Heures de la réponse « je viens » (événement flex) : sans heure de fin = jusqu'à minuit
+alter table public.event_replies add column if not exists from_time time;
+alter table public.event_replies add column if not exists to_time time;
+alter table public.event_replies drop constraint if exists event_replies_times_check;
+alter table public.event_replies add constraint event_replies_times_check
+  check (to_time is null or (from_time is not null and to_time > from_time));
+
+-- « 19h », « 19h30 » ; « 19h–23h » ou « dès 19h »
+create or replace function public.fmt_hm(t time)
+returns text language sql immutable as $$ select replace(to_char(t, 'FMHH24"h"MI'), 'h00', 'h') $$;
+create or replace function public.fmt_span(f time, t time)
+returns text language sql immutable as $$
+  select case when f is null then '' when t is null then ' dès ' || fmt_hm(f) else ' ' || fmt_hm(f) || '–' || fmt_hm(t) end
+$$;
+
+-- Activité « ✓ vient » (activity-merge.sql) + les heures ; un changement d'heures remplace la ligne
+create or replace function public.activity_event_reply()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare e events;
+begin
+  select * into e from events where id = coalesce(new.event_id, old.event_id);
+  if e.conversation_id is null then return null; end if;
+  if tg_op = 'UPDATE' and (new.going, new.from_time, new.to_time) is not distinct from (old.going, old.from_time, old.to_time) then return null; end if;
+  perform log_activity_kv(e.conversation_id, 'event', e.id, e.title,
+    case when tg_op = 'DELETE' then 'n''a plus répondu' when new.going then '✓ vient' || fmt_span(new.from_time, new.to_time) else '✗ ne vient pas' end,
+    'reply:' || e.id,
+    case when tg_op = 'INSERT' then 'aucune' else old.going::text || fmt_span(old.from_time, old.to_time) end,
+    case when tg_op = 'DELETE' then 'aucune' else new.going::text || fmt_span(new.from_time, new.to_time) end);
+  return null;
+end $$;
+revoke all on function public.activity_event_reply() from public, anon, authenticated;
 
 -- Fin de l'épinglage : lendemain du dernier jour, minuit passé (Paris)
 create or replace function public.event_pin_until(d date, e date)

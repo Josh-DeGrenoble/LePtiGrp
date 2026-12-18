@@ -18,6 +18,7 @@ import { OfflineBanner, OfflineLocked } from '../components/OfflineLocked'
 import { EventFiles } from '../components/EventFiles'
 import { eventWhen, repeatLabel, usePeople, forgetTool } from '../lib/tools'
 import { addToPhoneCalendar, getAutoPhoneCal } from '../lib/phoneCalendar'
+import { DispoBar, HoursSheet, spanLabel, toMin } from '../components/EventDispo'
 
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
@@ -43,7 +44,7 @@ export default function EventPage() {
   const online = useOnline()
   const [editing, setEditing] = useState(false)
   const [adding, setAdding] = useState(false)
-  const [form, setForm] = useState<EventFields>({ title: '', day: null, end: null, time: '', place: '', repeat: null, until: null, notes: '' })
+  const [form, setForm] = useState<EventFields>({ title: '', day: null, end: null, time: '', place: '', repeat: null, until: null, notes: '', flex: false })
   const people = usePeople(ev)
 
   const load = async () => {
@@ -72,10 +73,13 @@ export default function EventPage() {
     if (cal.some((e) => e.id === id)) writeCache('calendar', cal.map((e) => (e.id === id ? { ...e, event_replies: replies } : e)))
   }, [id, replies])
   const mine = replies.find((r) => r.user_id === me)
-  const answer = async (going: boolean) => {
+  const [hours, setHours] = useState(false)
+  // flex : from / to = mes heures (« 19:00 ») ; going null = effacer ma réponse
+  const answer = async (going: boolean | null, from: string | null = null, to: string | null = null) => {
     const prev = replies
-    // retoucher sa réponse l'annule
-    if (mine?.going === going) {
+    setHours(false)
+    // retoucher sa réponse l'annule (sauf « je viens » avec des heures : on les change)
+    if (going == null || (mine?.going === going && !from)) {
       setReplies(replies.filter((r) => r.user_id !== me))
       // ma réponse = ma ligne à moi : sans réseau, elle part au retour du réseau
       const { error } = await dbWrite({ table: 'event_replies', op: 'delete', match: { event_id: id, user_id: me } })
@@ -85,20 +89,22 @@ export default function EventPage() {
     // option Paramètres : « Je viens » ouvre l'ajout au calendrier du téléphone (avant tout await, sinon bloqué)
     const auto = getAutoPhoneCal()
     if (going && auto && ev) addToPhoneCalendar(ev, auto)
-    setReplies([...replies.filter((r) => r.user_id !== me), { event_id: id, user_id: me, going }])
-    const { error } = await dbWrite({ table: 'event_replies', op: 'upsert', values: { event_id: id, user_id: me, going }, onConflict: 'event_id,user_id' })
+    const times = from ? { from_time: going ? from : null, to_time: going ? to : null } : ev?.flex ? { from_time: null, to_time: null } : {}
+    setReplies([...replies.filter((r) => r.user_id !== me), { event_id: id, user_id: me, going, ...times }])
+    const { error } = await dbWrite({ table: 'event_replies', op: 'upsert', values: { event_id: id, user_id: me, going, ...times }, onConflict: 'event_id,user_id' })
     if (error) { setReplies(prev); notify(errMsg(error)) }
   }
 
   const startEdit = () => {
     if (!ev) return
-    setForm({ title: ev.title, day: new Date(`${ev.day}T00:00:00`), end: ev.end_day ? new Date(`${ev.end_day}T00:00:00`) : null, time: ev.at_time?.slice(0, 5) ?? '', place: ev.place ?? '', repeat: ev.repeat ?? null, until: ev.repeat_until ?? null, notes: ev.notes ?? '' })
+    setForm({ title: ev.title, day: new Date(`${ev.day}T00:00:00`), end: ev.end_day ? new Date(`${ev.end_day}T00:00:00`) : null, time: ev.at_time?.slice(0, 5) ?? '', place: ev.place ?? '', repeat: ev.repeat ?? null, until: ev.repeat_until ?? null, notes: ev.notes ?? '', flex: !!ev.flex })
     setEditing(true)
   }
   const save = async () => {
     const patch = { title: form.title.trim(), day: ymd(form.day!), ...((form.end || ev?.end_day) && { end_day: form.end ? ymd(form.end) : null }), at_time: form.time || null, place: form.place.trim() || null, repeat: form.repeat, repeat_until: form.repeat ? form.until : null,
       // notes (event-notes.sql) : envoyées seulement si remplies ou déjà là (base pas encore à jour = pas d'erreur)
-      ...((form.notes.trim() || ev?.notes) && { notes: form.notes.trim() || null }) }
+      ...((form.notes.trim() || ev?.notes) && { notes: form.notes.trim() || null }),
+      ...((form.flex || ev?.flex) && { flex: form.flex }) }
     const { error } = await dbWrite({ table: 'events', op: 'update', values: patch, match: { id } })
     if (error) return notify(errMsg(error))
     setEv((e) => { const n = e && { ...e, ...patch }; writeCache(`event:${id}`, n); return n }); setEditing(false)
@@ -140,9 +146,11 @@ export default function EventPage() {
 
         {shared && <>
           <div className="event-answer">
-            <button className={`btn wide${mine?.going ? ' primary' : ''}`} onClick={() => answer(true)}>✓ Je viens</button>
+            <button className={`btn wide${mine?.going ? ' primary' : ''}`} onClick={() => (ev.flex ? setHours(true) : answer(true))}>
+              ✓ Je viens{ev.flex && mine?.going && mine.from_time ? ` ${spanLabel(toMin(mine.from_time), toMin(mine.to_time))}` : ''}</button>
             <button className={`btn wide${mine?.going === false ? ' danger-btn' : ''}`} onClick={() => answer(false)}>✗ Je ne viens pas</button>
           </div>
+          {ev.flex && <div className="card dispo-card"><DispoBar yes={yes.map((p) => ({ id: p.id, name: p.display_name, from: toMin(status(p.id)?.from_time), to: toMin(status(p.id)?.to_time) }))} /></div>}
           {([['Viennent', yes, 'yes'], ['Ne viennent pas', no, 'no'], ['Pas encore répondu', wait, 'wait']] as const).map(([label, list, k]) => list.length > 0 && (
             <div key={k}>
               <div className="section-title">{label} ({list.length})</div>
@@ -150,7 +158,7 @@ export default function EventPage() {
                 {list.map((p) => (
                   <div key={p.id} className="settings-row event-person">
                     <Avatar name={p.display_name} url={p.avatar_url} size={32} />
-                    <span>{p.id === me ? 'Moi' : p.display_name}</span>
+                    <span>{p.id === me ? 'Moi' : p.display_name}{ev.flex && k === 'yes' && status(p.id)?.from_time && <small className="muted"> {spanLabel(toMin(status(p.id)?.from_time), toMin(status(p.id)?.to_time))}</small>}</span>
                     <span className={`event-me ${k}`}>{k === 'yes' ? '✓' : k === 'no' ? '✗' : '?'}</span>
                   </div>
                 ))}
@@ -170,6 +178,8 @@ export default function EventPage() {
         </>}
       </>}
 
+      {ev && <HoursSheet open={hours} onClose={() => setHours(false)} mine={mine} onSave={answer}
+        suggest={replies.map((r) => r.from_time?.slice(0, 5)).filter((t): t is string => !!t).sort()[0] ?? null} />}
       <Sheet open={adding} onClose={() => setAdding(false)} title="Ajouter à mon calendrier">
         <p className="muted small" style={{ margin: '0 4px 8px' }}>L'appli calendrier s'ouvre : il reste à confirmer l'ajout.</p>
         {ev && <>

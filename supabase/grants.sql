@@ -46,6 +46,9 @@ begin
     if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'events' and column_name = 'notes') then
       grant update (notes) on public.events to authenticated;  -- notes (event-notes.sql)
     end if;
+    if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'events' and column_name = 'flex') then
+      grant update (flex) on public.events to authenticated;  -- chacun ses heures (event-notes.sql)
+    end if;
   end if;
   if to_regclass('public.event_files') is not null then  -- pièces jointes (event_files.sql) : seulement la case « visible »
     revoke update on public.event_files from authenticated;
