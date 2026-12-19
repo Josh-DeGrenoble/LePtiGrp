@@ -7,7 +7,7 @@ import { PollCard } from '../components/PollCard'
 import { LimitedInput } from '../components/LimitedInput'
 import { Sheet, SheetButton, Toggle } from '../components/Sheet'
 import { WeekPicker } from '../components/WeekPicker'
-import { closeNow } from '../lib/polls'
+import { closeNow, optionDate } from '../lib/polls'
 import { ask, notify } from '../components/Dialog'
 import { ShareTool } from '../components/ShareTool'
 import { useMe } from '../lib/auth'
@@ -16,19 +16,6 @@ import { supabase, errMsg, type Poll, type Vote, liveChannel } from '../lib/supa
 import { OfflineBanner, OfflineLocked } from '../components/OfflineLocked'
 import { forgetTool, isShared } from '../lib/tools'
 import { readCache, writeCache, useOnline } from '../lib/network'
-
-const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-const MONTHS = ['janv', 'févr', 'mars', 'avr', 'mai', 'juin', 'juil', 'août', 'sept', 'oct', 'nov', 'déc']
-/** Date d'une réponse de sondage de dates (anciens sondages : on relit « Sam. 29 nov. », année la plus proche) */
-function optionDate(p: Poll, i: number): string | null {
-  if (p.dates?.[i]) return p.dates[i]
-  const m = p.options[i].toLowerCase().match(/(\d{1,2})\s+([a-zéû]+)/)
-  const mo = m ? MONTHS.findIndex((x) => m[2].startsWith(x.slice(0, 3))) : -1
-  if (!m || mo < 0) return null
-  const now = new Date(), d = new Date(now.getFullYear(), mo, Number(m[1]))
-  if (+d < +now - 180 * 864e5) d.setFullYear(d.getFullYear() + 1)
-  return ymd(d)
-}
 
 type Opt = { from: number | null; text: string; voted: boolean }
 
