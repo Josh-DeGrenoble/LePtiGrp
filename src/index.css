@@ -1761,43 +1761,48 @@ button.chip { font: inherit; font-size: 12px; font-weight: 600; line-height: inh
 .slot-empty { text-align: center; margin: 16px 0; }
 .slot-body { min-height: 200px; touch-action: pan-y; }
 
-/* Sondage de dates en calendrier (PollDates) : semaines utiles seulement, plus foncé = plus de votes */
+/* Sondage de dates en calendrier (PollDates) : semaines utiles seulement, plus foncé = plus de votes.
+   Formes du calendrier de l'appli : jours ronds (dp-day), traits façon barre des dispos */
 .pd { margin-top: 4px; --pd-ink: var(--primary); --pd-base: var(--surface2); --pd-on: var(--primary-text); }
 /* dans ma bulle (fond couleur d'appli) : teintes en blanc */
 .bubble.mine .pd { --pd-ink: #fff; --pd-base: #ffffff24; --pd-on: var(--mine); }
-.pd-month { font-size: 13px; font-weight: 700; color: var(--muted); text-transform: capitalize; margin: 8px 2px 2px; }
+.pd-month { font-size: 13px; font-weight: 700; color: var(--muted); margin: 8px 2px 2px; }
+.pd-month::first-letter { text-transform: uppercase; }
 .poll.compact .pd-month, .poll.compact .pd .dp-dow { color: inherit; opacity: .7; }
 .pd-week { margin-bottom: 4px; }
-.pd-day { aspect-ratio: 1; border-radius: 12px; font-weight: 600; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; position: relative; color: inherit;
+.pd-day { aspect-ratio: 1; border-radius: 50%; font-weight: 600; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; position: relative; color: inherit;
   background: color-mix(in srgb, var(--pd-ink) var(--h), var(--pd-base)); transition: background .25s; }
 .pd-day.off { background: none; opacity: .35; font-weight: 500; }
 .pd-day.strong { color: var(--pd-on); }
-.pd-day small { font-size: 10px; font-weight: 700; opacity: .85; min-height: 11px; }
-.pd-day.mine { box-shadow: inset 0 0 0 2px var(--pd-ink), inset 0 0 0 4px var(--bg); }
-.pd-day.best::after { content: '★'; position: absolute; top: -6px; right: -3px; font-size: 13px; color: #f59e0b; }
-.pd-day[aria-disabled=true] { cursor: default; }
-.pd-legend { display: flex; align-items: center; gap: 4px; justify-content: flex-end; font-size: 11px; opacity: .75; margin-top: 8px; }
-.pd-legend i { width: 16px; height: 12px; border-radius: 4px; background: color-mix(in srgb, var(--pd-ink) var(--h), var(--pd-base)); }
+.pd-day small { font-size: 10px; font-weight: 700; opacity: .8; min-height: 10px; margin-top: 1px; }
+.pd-day.mine { box-shadow: inset 0 0 0 2px var(--pd-ink), inset 0 0 0 4px var(--pd-ring, var(--bg)); }
+.card .pd { --pd-ring: var(--surface); }
+.bubble .pd { --pd-ring: var(--bubble); }
+.bubble.mine .pd { --pd-ring: var(--mine); }
 .pd-portal { display: contents; }
+.pd-sheet { --pd-ink: var(--primary); --pd-base: var(--surface2); --pd-on: var(--primary-text); }
 .pd-nav { display: flex; align-items: center; justify-content: space-between; text-align: center; gap: 4px; }
 .pd-nav .icon-btn { color: var(--primary); }
 .pd-nav .icon-btn:disabled { opacity: .25; }
 .pd-nav > div { min-width: 0; }
 .pd-title { font-size: 19px; margin: 0; }
 .pd-title::first-letter { text-transform: uppercase; }
-.pd-gauge { height: 8px; border-radius: 8px; background: var(--surface2); overflow: hidden; margin: 12px 6px 4px; }
-.pd-gauge i { display: block; height: 100%; background: var(--primary); transition: width .25s; }
+/* frise des dates du menu : glisser pour défiler, toucher pour changer de date */
+.pd-strip { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; padding: 8px 4px; margin: 6px -4px 0; }
+.pd-strip::-webkit-scrollbar { display: none; }
+.pd-tile { flex: none; width: 50px; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 4px 0; border-radius: 14px; color: inherit; }
+.pd-tile small { font-size: 11px; color: var(--muted); font-weight: 600; }
+.pd-tile small:first-child::first-letter { text-transform: uppercase; }
+.pd-tile .pd-day { width: 38px; font-size: 16px; }
+.pd-tile.sel { background: var(--surface); }
+.pd-tile.sel small { color: var(--text); }
+/* un trait par personne (comme la barre des dispos des événements) */
+.pd-gauge { display: flex; gap: 2px; height: 10px; border-radius: 99px; overflow: hidden; margin: 10px 4px 4px; }
+.pd-gauge i { flex: 1; background: color-mix(in srgb, var(--primary) 12%, transparent); }
+.pd-gauge i.on { background: var(--primary); }
 .pd-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 4px; }
 .pd-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 3px; border-radius: 99px; font-weight: 600; font-size: 14px;
   background: color-mix(in srgb, var(--primary) 12%, transparent); }
-.pd-chip.off { background: var(--surface); opacity: .6; }
-.btn.pd-voted { background: none; border: 2px solid var(--primary); color: var(--primary); }
-.sheet-action .btn svg { vertical-align: -3px; }
+.pd-chip.off { background: var(--surface); color: var(--muted); }
+.pd-chip.off .avatar { opacity: .6; }
 .pd-closed { text-align: center; margin: 14px 0 4px; }
-/* frise des dates du menu : glisser pour défiler, toucher pour changer de date */
-.pd-strip { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 6px 4px 8px; margin: 8px -4px 0; --pd-ink: var(--primary); --pd-base: var(--surface2); --pd-on: var(--primary-text); }
-.pd-strip::-webkit-scrollbar { display: none; }
-.pd-strip .pd-day { flex: none; width: 46px; height: 58px; aspect-ratio: auto; font-size: 17px; }
-.pd-strip .pd-day small { font-size: 10px; text-transform: capitalize; }
-.pd-strip .pd-day.sel { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--text); }
-.pd-strip .pd-day.mine.sel { box-shadow: inset 0 0 0 2px var(--pd-ink), inset 0 0 0 4px var(--bg), 0 0 0 2px var(--bg), 0 0 0 4px var(--text); }

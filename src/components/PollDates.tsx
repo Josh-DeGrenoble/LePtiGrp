@@ -5,7 +5,7 @@ import { optionDate } from '../lib/polls'
 import { useSwipeX } from '../lib/swipeX'
 import { Sheet } from './Sheet'
 import { Avatar } from './Avatar'
-import { IconBack, IconCheck } from './Icons'
+import { IconBack } from './Icons'
 
 const DOW = ['L', 'M', 'M', 'J', 'V', 'S', 'D']
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -54,7 +54,7 @@ export function PollDates({ poll, count, mine, disabled, onVote, who, people, me
                 if (i === undefined) return <span key={+d} className="pd-day off">{d.getDate()}</span>
                 const n = count(i), h = heat(n, max)
                 return (
-                  <button key={+d} className={`pd-day${h > 50 ? ' strong' : ''}${mine.includes(i) ? ' mine' : ''}${n && n === max ? ' best' : ''}`}
+                  <button key={+d} className={`pd-day${h > 50 ? ' strong' : ''}${mine.includes(i) ? ' mine' : ''}`}
                     style={{ '--h': `${h}%` } as React.CSSProperties} aria-pressed={mine.includes(i)}
                     aria-label={`${d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}, ${n} vote${n > 1 ? 's' : ''}`}
                     onClick={() => setOpen(i)}>
@@ -66,7 +66,6 @@ export function PollDates({ poll, count, mine, disabled, onVote, who, people, me
           </div>
         )
       })}
-      {max > 0 && <div className="pd-legend"><span>0</span>{[1, 2, 3, 4].map((k) => <i key={k} style={{ '--h': `${heat(k, 4)}%` } as React.CSSProperties} />)}<span>{max} vote{max > 1 ? 's' : ''}</span></div>}
       {/* portail : dans le chat, la bulle (glisser, appui long) ne doit ni déplacer le menu ni recevoir ses gestes */}
       {open !== null && createPortal(<div className="pd-portal" onClick={stop} onTouchStart={stop} onTouchMove={stop} onTouchEnd={stop} onPointerDown={stop} onContextMenu={stop}>
         <DateSheet open={open} setOpen={setOpen} poll={poll} count={count} mine={mine} disabled={disabled} onVote={onVote} who={who} people={people} me={me} max={max} />
@@ -103,7 +102,7 @@ function DateSheet({ open, setOpen, poll, count, mine, disabled, onVote, who, pe
           <button className="icon-btn" disabled={pos === 0} onClick={() => go(-1)} aria-label="Date précédente"><IconBack size={22} /></button>
           <div>
             <div className="sheet-title pd-title">{day.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
-            <div className="muted small">{n} sur {total}{n && n === max ? ' · ★ la plus votée' : ''}</div>
+            <div className="muted small">{n} sur {total}{n && n === max ? ' · la plus votée' : ''}</div>
           </div>
           <button className="icon-btn dp-next" disabled={pos === order.length - 1} onClick={() => go(1)} aria-label="Date suivante"><IconBack size={22} /></button>
         </div>
@@ -111,23 +110,25 @@ function DateSheet({ open, setOpen, poll, count, mine, disabled, onVote, who, pe
         <div className="pd-strip" ref={strip} data-no-swipe onTouchStart={stop} onTouchEnd={stop}>
           {order.map(({ i, d }) => {
             const x = at(d), c = count(i), h = heat(c, max)
-            return <button key={i} className={`pd-day${h > 50 ? ' strong' : ''}${mine.includes(i) ? ' mine' : ''}${i === open ? ' sel' : ''}`}
-              style={{ '--h': `${h}%` } as React.CSSProperties} onClick={() => setOpen(i)}
+            return <button key={i} className={`pd-tile${i === open ? ' sel' : ''}`} onClick={() => setOpen(i)}
               aria-label={x.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}>
-              <small>{x.toLocaleDateString('fr-FR', { weekday: 'short' }).slice(0, 3)}</small>{x.getDate()}<small>{x.toLocaleDateString('fr-FR', { month: 'short' }).replace('.', '')}</small>
+              <small>{x.toLocaleDateString('fr-FR', { weekday: 'short' }).replace('.', '')}</small>
+              <span className={`pd-day${h > 50 ? ' strong' : ''}${mine.includes(i) ? ' mine' : ''}`} style={{ '--h': `${h}%` } as React.CSSProperties}>{x.getDate()}</span>
+              <small>{x.toLocaleDateString('fr-FR', { month: 'short' }).replace('.', '')}</small>
             </button>
           })}
         </div>
-        <div className="pd-gauge"><i style={{ width: `${total ? (n / total) * 100 : 0}%` }} /></div>
-        {voted.length > 0 && <><div className="sheet-section">✓ Ça leur va</div>
+        {/* un trait par personne : rempli = ça lui va */}
+        <div className="pd-gauge">{Array.from({ length: total }, (_, k) => <i key={k} className={k < n ? 'on' : ''} />)}</div>
+        {voted.length > 0 && <><div className="sheet-section">Ça leur va ({voted.length})</div>
           <div className="pd-chips">{voted.map(({ id, p }) => <Chip key={id} id={id} p={p} />)}</div></>}
-        {waiting.length > 0 && <><div className="sheet-section">… Pas encore voté</div>
+        {waiting.length > 0 && <><div className="sheet-section">Pas encore voté ({waiting.length})</div>
           <div className="pd-chips">{waiting.map((p) => <Chip key={p.id} id={p.id} p={p} off />)}</div></>}
       </div>
       {disabled ? <p className="muted small pd-closed">🔒 Sondage clôturé</p>
         : <div className="sheet-action">
-          <button className={`btn wide${on ? ' pd-voted' : ' primary'}`} onClick={() => onVote(open)}>
-            <IconCheck size={18} /> {on ? 'J\'ai voté · retirer mon vote' : n ? 'Ça me va aussi' : 'Ça me va'}</button>
+          {/* comme « Je viens » des événements : plein quand c'est mon choix, retoucher = retirer */}
+          <button className={`btn wide${on ? ' primary' : ''}`} onClick={() => onVote(open)}>✓ Ça me va</button>
         </div>}
     </Sheet>
   )
