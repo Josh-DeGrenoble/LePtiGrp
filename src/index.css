@@ -1810,3 +1810,5 @@ button.chip { font: inherit; font-size: 12px; font-weight: 600; line-height: inh
 .pd-who { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; padding: 0 4px; }
 .pd-who > .event-me { margin-top: 2px; }
 .pd-who .pd-chips { padding: 0; flex: 1; }
+/* sondages dans le chat : presque toute la largeur (dates plus grandes, plus lisible) */
+.chat-screen .bubble.has-poll { --bw: 100%; flex: 1; width: auto; max-width: 100%; min-width: 0; }
