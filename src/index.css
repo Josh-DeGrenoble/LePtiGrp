@@ -1806,3 +1806,7 @@ button.chip { font: inherit; font-size: 12px; font-weight: 600; line-height: inh
 .pd-chip.off { background: var(--surface); color: var(--muted); }
 .pd-chip.off .avatar { opacity: .6; }
 .pd-closed { text-align: center; margin: 14px 0 4px; }
+/* qui a voté : ✓ / ✗ / ? (pastilles rondes des événements) puis les prénoms */
+.pd-who { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; padding: 0 4px; }
+.pd-who > .event-me { margin-top: 2px; }
+.pd-who .pd-chips { padding: 0; flex: 1; }

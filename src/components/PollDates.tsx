@@ -90,7 +90,11 @@ function DateSheet({ open, setOpen, poll, count, mine, disabled, onVote, who, pe
   const ids = who(open)
   const named = (id: string) => people.find((p) => p.id === id)
   const voted = ids.map((id) => ({ id, p: named(id) }))
-  const waiting = people.filter((p) => !ids.includes(p.id))
+  // ✗ = a voté pour d'autres dates mais pas celle-ci ; ? = n'a encore voté pour aucune date
+  const somewhere = new Set(poll.options.flatMap((_, i) => who(i)))
+  const others = people.filter((p) => !ids.includes(p.id))
+  const refused = others.filter((p) => somewhere.has(p.id))
+  const waiting = others.filter((p) => !somewhere.has(p.id))
   const total = new Set([...people.map((p) => p.id), ...ids]).size
   const n = count(open), on = mine.includes(open)
   const Chip = ({ id, p, off }: { id: string; p?: Profile; off?: boolean }) => (
@@ -120,10 +124,12 @@ function DateSheet({ open, setOpen, poll, count, mine, disabled, onVote, who, pe
         </div>
         {/* un trait par personne : rempli = ça lui va */}
         <div className="pd-gauge">{Array.from({ length: total }, (_, k) => <i key={k} className={k < n ? 'on' : ''} />)}</div>
-        {voted.length > 0 && <><div className="sheet-section">Ça leur va ({voted.length})</div>
-          <div className="pd-chips">{voted.map(({ id, p }) => <Chip key={id} id={id} p={p} />)}</div></>}
-        {waiting.length > 0 && <><div className="sheet-section">Pas encore voté ({waiting.length})</div>
-          <div className="pd-chips">{waiting.map((p) => <Chip key={p.id} id={p.id} p={p} off />)}</div></>}
+        {([['yes', '✓', voted], ['no', '✗', refused.map((p) => ({ id: p.id, p }))], ['wait', '?', waiting.map((p) => ({ id: p.id, p }))]] as const).map(([k, icon, list]) => list.length > 0 && (
+          <div key={k} className={`pd-who ${k}`}>
+            <span className={`event-me ${k}`} aria-label={k === 'yes' ? 'Ça leur va' : k === 'no' ? 'Pas cette date' : 'Pas encore voté'}>{icon}</span>
+            <div className="pd-chips">{list.map(({ id, p }) => <Chip key={id} id={id} p={p} off={k !== 'yes'} />)}</div>
+          </div>
+        ))}
       </div>
       {disabled ? <p className="muted small pd-closed">🔒 Sondage clôturé</p>
         : <div className="sheet-action">
