@@ -90,10 +90,10 @@ export function PollCard({ pollId, compact, version = 0 }: { pollId: string; com
       {!compact && <div className="poll-question">{poll.question}</div>}
       <div className="poll-meta">{poll.multiple ? 'Plusieurs réponses possibles' : 'Une seule réponse'} · {voters} votant{voters > 1 ? 's' : ''}
         {closed ? <b className="poll-closed"> · 🔒 Clôturé</b> : closesLabel && <span> · clôture {closesLabel}</span>}
-        {compact && !closed && !dates && <button className="poll-edit" onClick={() => { setOpen(!unlocked); setUnlocked(!unlocked) }}>
+        {(compact || dates) && !closed && <button className="poll-edit" onClick={() => { setOpen(!unlocked); setUnlocked(!unlocked) }}>
           {unlocked ? <><IconCheck size={13} /> Terminer</> : <><IconPencil size={13} /> {mine.length ? 'Modifier' : 'Voter'}</>}</button>}</div>
       {dates ? <>
-        <PollDates poll={poll} count={count} mine={mine} disabled={closed} onVote={vote} people={people} me={me}
+        <PollDates poll={poll} count={count} mine={mine} disabled={closed} editing={unlocked && !closed} onVote={vote} people={people} me={me}
           who={(i) => votes.filter((v) => v.option === i).map((v) => v.user_id)} />
       </> : <>
       {(compact && !open ? poll.options.slice(0, MAX) : poll.options).map((o, i) => {

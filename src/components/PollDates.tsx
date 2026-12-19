@@ -19,6 +19,8 @@ type Props = {
   count: (i: number) => number
   mine: number[]
   disabled?: boolean
+  /** mode « Modifier » : toucher un jour = cocher / décocher ; sinon toucher = menu « qui a voté » */
+  editing?: boolean
   onVote: (i: number) => void
   /** qui a voté pour la réponse i (ids) */
   who: (i: number) => string[]
@@ -27,7 +29,7 @@ type Props = {
 }
 
 /** Sondage de dates en calendrier : seulement les semaines qui ont une date proposée, plus foncé = plus de votes */
-export function PollDates({ poll, count, mine, disabled, onVote, who, people, me }: Props) {
+export function PollDates({ poll, count, mine, disabled, editing, onVote, who, people, me }: Props) {
   const [open, setOpen] = useState<number | null>(null)
   const byDay = new Map<string, number>()
   poll.options.forEach((_, i) => { const d = optionDate(poll, i); if (d && !byDay.has(d)) byDay.set(d, i) })
@@ -37,7 +39,8 @@ export function PollDates({ poll, count, mine, disabled, onVote, who, people, me
   let month = -1
 
   return (
-    <div className="pd">
+    <div className={`pd${editing ? ' editing' : ''}`}>
+      {editing && <div className="pd-hint">Touche les jours où tu es dispo</div>}
       <div className="dp-grid">{DOW.map((d, i) => <span key={i} className="dp-dow">{d}</span>)}</div>
       {mondays.map((m) => {
         const days = Array.from({ length: 7 }, (_, i) => { const d = at(m); d.setDate(d.getDate() + i); return d })
@@ -57,7 +60,7 @@ export function PollDates({ poll, count, mine, disabled, onVote, who, people, me
                   <button key={+d} className={`pd-day${h > 50 ? ' strong' : ''}${mine.includes(i) ? ' mine' : ''}`}
                     style={{ '--h': `${h}%` } as React.CSSProperties} aria-pressed={mine.includes(i)}
                     aria-label={`${d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}, ${n} vote${n > 1 ? 's' : ''}`}
-                    onClick={() => setOpen(i)}>
+                    onClick={() => (editing ? onVote(i) : setOpen(i))}>
                     {d.getDate()}<small>{n || ''}</small>
                   </button>
                 )
