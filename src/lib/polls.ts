@@ -68,3 +68,21 @@ export const withPollEmoji = (text: string, emoji: string) => text.replace(/^�
  * (« Le vote commence à la clôture des réponses »). On recule donc de 2 minutes.
  */
 export const closeNow = () => new Date(Date.now() - 120_000).toISOString()
+
+const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+const MONTHS = ['janv', 'févr', 'mars', 'avr', 'mai', 'juin', 'juil', 'août', 'sept', 'oct', 'nov', 'déc']
+/** Date d'une réponse de sondage de dates (anciens sondages : on relit « Sam. 29 nov. », année la plus proche) */
+export function optionDate(p: Pick<Poll, 'dates' | 'options'>, i: number): string | null {
+  if (p.dates?.[i]) return p.dates[i]
+  const m = p.options[i].toLowerCase().match(/(\d{1,2})\s+([a-zéû]+)/)
+  const mo = m ? MONTHS.findIndex((x) => m[2].startsWith(x.slice(0, 3))) : -1
+  if (!m || mo < 0) return null
+  const now = new Date(), d = new Date(now.getFullYear(), mo, Number(m[1]))
+  if (+d < +now - 180 * 864e5) d.setFullYear(d.getFullYear() + 1)
+  return ymd(d)
+}
+
+/** Sondage de choix dont toutes les réponses sont des jours → affiché en calendrier */
+export function isDatePoll(p: Poll | null | undefined): boolean {
+  return !!p && (!p.kind || p.kind === 'choice') && p.options.length > 0 && (!!p.dates || p.options.every((_, i) => optionDate(p, i)))
+}

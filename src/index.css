@@ -1760,3 +1760,26 @@ button.chip { font: inherit; font-size: 12px; font-weight: 600; line-height: inh
 .slot-nav .icon-btn:disabled { opacity: .3; }
 .slot-empty { text-align: center; margin: 16px 0; }
 .slot-body { min-height: 200px; touch-action: pan-y; }
+
+/* Sondage de dates en calendrier (PollDates) : semaines utiles seulement, plus foncé = plus de votes */
+.pd, .poll .list-card { margin-top: 4px; --pd-ink: var(--primary); --pd-base: var(--surface2); --pd-on: var(--primary-text); }
+/* dans ma bulle (fond couleur d'appli) : teintes en blanc */
+.bubble.mine .pd { --pd-ink: #fff; --pd-base: #ffffff24; --pd-on: var(--mine); }
+.pd-month { font-size: 13px; font-weight: 700; color: var(--muted); text-transform: capitalize; margin: 8px 2px 2px; }
+.poll.compact .pd-month, .poll.compact .pd .dp-dow { color: inherit; opacity: .7; }
+.pd-week { margin-bottom: 4px; }
+.pd-day { aspect-ratio: 1; border-radius: 12px; font-weight: 600; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; position: relative; color: inherit;
+  background: color-mix(in srgb, var(--pd-ink) var(--h), var(--pd-base)); transition: background .25s; }
+.pd-day.off { background: none; opacity: .35; font-weight: 500; }
+.pd-day.strong { color: var(--pd-on); }
+.pd-day small { font-size: 10px; font-weight: 700; opacity: .85; min-height: 11px; }
+.pd-day.mine { box-shadow: inset 0 0 0 2px var(--pd-ink), inset 0 0 0 4px var(--bg); }
+.pd-day.best::after { content: '★'; position: absolute; top: -6px; right: -3px; font-size: 13px; color: #f59e0b; }
+.pd-day[aria-disabled=true] { cursor: default; }
+.pd-legend { display: flex; align-items: center; gap: 4px; justify-content: flex-end; font-size: 11px; opacity: .75; margin-top: 8px; }
+.pd-legend i { width: 16px; height: 12px; border-radius: 4px; background: color-mix(in srgb, var(--pd-ink) var(--h), var(--pd-base)); }
+.pd-date { border-radius: 12px; padding: 4px 0; background: color-mix(in srgb, var(--pd-ink) var(--h), var(--pd-base)); }
+.pd-date.strong { color: var(--pd-on); }
+.pd-date.strong small { color: inherit; opacity: .85; }
+.pd-name:first-letter { text-transform: uppercase; }
+.poll .list-card { padding: 0; }
