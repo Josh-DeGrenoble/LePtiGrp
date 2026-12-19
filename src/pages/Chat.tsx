@@ -146,15 +146,24 @@ export default function Chat() {
   // Bouton en bas à gauche : remonte au message épinglé situé au-dessus de l'écran (le plus proche), puis au précédent, etc.
   const pinnedKeys = useRef<string[]>([])
   const [pinAbove, setPinAbove] = useState(false)
+  // dernier épinglé atteint par le bouton : tant qu'il est à l'écran, l'appui suivant va à celui d'avant
+  // (même s'il est grand ou collé en haut, où « au-dessus de l'écran » ne marche pas)
+  const lastPin = useRef<string | null>(null)
   const pinTarget = () => {
     const el = bottom.current?.closest('.content') as HTMLElement | null
     if (!el) return null
-    const top = el.getBoundingClientRect().top + 8
-    for (let i = pinnedKeys.current.length - 1; i >= 0; i--) {
-      const k = pinnedKeys.current[i]
-      const node = document.querySelector<HTMLElement>(`[data-key="${CSS.escape(k)}"]`)
+    const box = el.getBoundingClientRect()
+    const keys = pinnedKeys.current
+    const nodeOf = (k: string) => document.querySelector<HTMLElement>(`[data-key="${CSS.escape(k)}"]`)
+    const cur = lastPin.current && keys.indexOf(lastPin.current)
+    if (lastPin.current && typeof cur === 'number' && cur >= 0) {
+      const r = nodeOf(lastPin.current)?.getBoundingClientRect()
+      if (r && r.bottom > box.top && r.top < box.bottom) return keys[cur - 1] ?? null
+    }
+    for (let i = keys.length - 1; i >= 0; i--) {
+      const node = nodeOf(keys[i])
       // pas dessiné = plus ancien que la fenêtre affichée, donc au-dessus
-      if (!node || node.getBoundingClientRect().top < top) return k
+      if (!node || node.getBoundingClientRect().top < box.top + 8) return keys[i]
     }
     return null
   }
@@ -374,6 +383,7 @@ export default function Chat() {
   const goPin = () => {
     const k = pinTarget()
     if (!k) return
+    lastPin.current = k
     const old = olderPins.find((p) => p.key === k)
     if (old) loadUntil(old.at, k); else jump(k)
   }
