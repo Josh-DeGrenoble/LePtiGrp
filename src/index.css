@@ -6,15 +6,14 @@
   --chat-bg: color-mix(in srgb, var(--primary) 7%, #f1f3f7); --bubble: #ffffff;
   color-scheme: light;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
+/* thème sombre : data-theme posé par public/theme.js puis src/lib/theme.ts (Clair / Sombre / Auto) */
+:root[data-theme="dark"] {
     --bg: #111318; --surface: #1c1f26; --surface2: #2a2e37; --text: #eceef2; --muted: #9aa1ad;
     --primary: #2563eb; --primary-text: #fff; --mine: #2563eb; --mine-text: #fff;
     --pinned: #c99a1c; --pinned-text: #1c1400; --pinned-bar: #ffe08a; --danger: #fb7185; --border: #2a2e37;
     --mention: color-mix(in srgb, var(--primary) 25%, transparent); --shadow: 0 4px 24px #0008;
     --chat-bg: color-mix(in srgb, var(--primary) 8%, #0b0d12); --bubble: #1f232b;
     color-scheme: dark;
-  }
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body, #root { height: 100%; margin: 0; }
@@ -285,7 +284,7 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--primary); 
   -webkit-mask: none; animation: fade .3s;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M17.5 19H7a5 5 0 0 1-.9-9.9A6 6 0 0 1 17.7 8 4.5 4.5 0 0 1 20 16.3'/%3E%3Cpath d='M3 3l18 18'/%3E%3C/svg%3E");
 }
-@media (prefers-color-scheme: dark) { .topbar.offline :is(h1, .chat-title)::after { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239aa1ad' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M17.5 19H7a5 5 0 0 1-.9-9.9A6 6 0 0 1 17.7 8 4.5 4.5 0 0 1 20 16.3'/%3E%3Cpath d='M3 3l18 18'/%3E%3C/svg%3E"); } }
+[data-theme="dark"] .topbar.offline :is(h1, .chat-title)::after { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239aa1ad' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M17.5 19H7a5 5 0 0 1-.9-9.9A6 6 0 0 1 17.7 8 4.5 4.5 0 0 1 20 16.3'/%3E%3Cpath d='M3 3l18 18'/%3E%3C/svg%3E"); }
 .friend-code { margin-left: auto; font-weight: 700; letter-spacing: 2px; color: var(--muted); }
 
 /* Menu ▽ de l'en-tête */
@@ -1149,7 +1148,7 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
 
 /* Appli en jaune : les épinglés passent en violet doux pour rester distincts */
 :root[data-accent="amber"] { --pinned: #ddd6fe; --pinned-text: #2e1065; --pinned-bar: #7c3aed; }
-@media (prefers-color-scheme: dark) { :root[data-accent="amber"] { --pinned: #6d5bd0; --pinned-text: #f5f3ff; --pinned-bar: #ddd6fe; } }
+:root[data-theme="dark"][data-accent="amber"] { --pinned: #6d5bd0; --pinned-text: #f5f3ff; --pinned-bar: #ddd6fe; }
 
 /* Appui court sur un message : smileys + épingler sous la bulle */
 .quick-bar { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 6px 0 4px; animation: lineIn .18s ease-out; }
@@ -1411,7 +1410,7 @@ input, textarea, select { transition: border-color .2s; }
 /* Météo : carte neige (limite pluie-neige + quantités) */
 .wx-snow { display: flex; align-items: center; gap: 14px; padding: 12px 14px; margin-bottom: 12px; }
 .wx-snow-art { flex: none; width: 104px; height: 88px; border-radius: 12px; background: linear-gradient(#bfdbfe, #e8f1ff); }
-@media (prefers-color-scheme: dark) { .wx-snow-art { background: linear-gradient(#1e3a5f, var(--surface)); } }
+[data-theme="dark"] .wx-snow-art { background: linear-gradient(#1e3a5f, var(--surface)); }
 .wx-snow-cap { stroke: #94a3b8; stroke-width: .6; }
 .wx-snow-line { stroke: #0ea5e9; stroke-width: 1.4; stroke-dasharray: 4 3; }
 .wx-snow-town, .wx-snow-dot { fill: var(--primary); stroke: #fff; stroke-width: 1.5; }
