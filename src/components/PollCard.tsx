@@ -60,11 +60,13 @@ export function PollCard({ pollId, compact, version = 0 }: { pollId: string; com
   const closesLabel = poll.closes_at && new Date(poll.closes_at).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
   const mine = votes.filter((v) => v.user_id === me).map((v) => v.option)
   const voters = new Set(votes.map((v) => v.user_id)).size
+  // sondage de dates : on vote depuis le menu d'une date (geste voulu), pas besoin de déverrouiller
+  const dates = isDatePoll(poll)
   const count = (i: number) => votes.filter((v) => v.option === i).length
   const locked = !!compact && !closed && !unlocked
   const vote = async (option: number) => {
     if (closed) return notify('Ce sondage est clôturé.')
-    if (locked) return
+    if (locked && !dates) return
     // choix unique dans le chat : un vote fait = verrouillé de nouveau
     lastLocal.current = Date.now()
     if (compact && !poll.multiple) setUnlocked(false)
@@ -88,10 +90,11 @@ export function PollCard({ pollId, compact, version = 0 }: { pollId: string; com
       {!compact && <div className="poll-question">{poll.question}</div>}
       <div className="poll-meta">{poll.multiple ? 'Plusieurs réponses possibles' : 'Une seule réponse'} · {voters} votant{voters > 1 ? 's' : ''}
         {closed ? <b className="poll-closed"> · 🔒 Clôturé</b> : closesLabel && <span> · clôture {closesLabel}</span>}
-        {compact && !closed && <button className="poll-edit" onClick={() => { setOpen(!unlocked); setUnlocked(!unlocked) }}>
+        {compact && !closed && !dates && <button className="poll-edit" onClick={() => { setOpen(!unlocked); setUnlocked(!unlocked) }}>
           {unlocked ? <><IconCheck size={13} /> Terminer</> : <><IconPencil size={13} /> {mine.length ? 'Modifier' : 'Voter'}</>}</button>}</div>
-      {isDatePoll(poll) ? <>
-        <PollDates poll={poll} count={count} mine={mine} disabled={closed || locked} onVote={vote} />
+      {dates ? <>
+        <PollDates poll={poll} count={count} mine={mine} disabled={closed} onVote={vote} people={people} me={me}
+          who={(i) => votes.filter((v) => v.option === i).map((v) => v.user_id)} />
       </> : <>
       {(compact && !open ? poll.options.slice(0, MAX) : poll.options).map((o, i) => {
         const who = votes.filter((v) => v.option === i).map((v) => v.user_id)
