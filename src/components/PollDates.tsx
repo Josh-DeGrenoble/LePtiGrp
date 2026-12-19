@@ -117,7 +117,7 @@ function DateSheet({ open, setOpen, poll, count, mine, disabled, onVote, who, pe
             return <button key={i} className={`pd-tile${i === open ? ' sel' : ''}`} onClick={() => setOpen(i)}
               aria-label={x.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}>
               <small>{x.toLocaleDateString('fr-FR', { weekday: 'short' }).replace('.', '')}</small>
-              <span className={`pd-day${h > 50 ? ' strong' : ''}${mine.includes(i) ? ' mine' : ''}`} style={{ '--h': `${h}%` } as React.CSSProperties}>{x.getDate()}</span>
+              <span className={`pd-day${h > 50 ? ' strong' : ''}${mine.includes(i) ? ' mine' : ''}`} style={{ '--h': `${h}%` } as React.CSSProperties}>{x.getDate()}<small>{c || ''}</small></span>
               <small>{x.toLocaleDateString('fr-FR', { month: 'short' }).replace('.', '')}</small>
             </button>
           })}
