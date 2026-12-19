@@ -1,26 +1,35 @@
 import { TAG_COLORS } from './friends'
 
 /**
- * Couleur principale de l'appli (bleu roi par défaut), au choix parmi la palette des tags, gardée sur l'appareil.
- * Pour toute l'appli, chaque couleur de tag a une version un peu adoucie (moins « flash », texte blanc lisible).
+ * Couleur principale de l'appli, au choix parmi 14 teintes, gardée sur l'appareil.
+ * Jaune, bleu océan et marron gardent leur ancienne clé (choix déjà enregistrés conservés).
+ * Chaque clé a sa version « appli » (texte lisible dessus).
  */
-// 2 lignes de 7 pastilles : les 8 couleurs des tags + 6 en plus
-export const ACCENTS = [...TAG_COLORS, '#4f46e5', '#f97316', '#0ea5e9', '#84cc16', '#d946ef', '#92400e']
+// 2 lignes de 7 pastilles (19/12 : nouvelle palette, plus douce)
+export const ACCENTS = [
+  '#0ea5e9', '#2b4c7e', '#7b6fc4', '#8e4a77', '#c0607a', '#e07a5f', '#c2603e',
+  '#f59e0b', '#7d8a3a', '#5f8d6e', '#2f7d5b', '#1f7a80', '#92400e', '#4a5563',
+]
 const SOFT: Record<string, string> = {
-  '#2563eb': '#2563eb', // bleu roi
-  '#f59e0b': '#d4901a', // jaune
-  '#10b981': '#1f9b74', // vert
-  '#ec4899': '#cf4d8a', // rose
-  '#ef4444': '#d24b4b', // rouge
-  '#14b8a6': '#1e968a', // turquoise
-  '#8b5cf6': '#7a5ad8', // violet
-  '#64748b': '#5b6b80', // ardoise
-  '#4f46e5': '#4f46e5', // indigo
-  '#f97316': '#e06a26', // orange
-  '#0ea5e9': '#1a8cc2', // bleu ciel
-  '#84cc16': '#5f9a1c', // vert pomme
-  '#d946ef': '#b048c6', // fuchsia
-  '#92400e': '#8a5a36', // marron
+  '#0ea5e9': '#1a8cc2', // bleu océan (gardé, couleur par défaut)
+  '#2b4c7e': '#2b4c7e', // bleu nuit
+  '#7b6fc4': '#7b6fc4', // lavande
+  '#8e4a77': '#8e4a77', // prune
+  '#c0607a': '#c0607a', // vieux rose
+  '#e07a5f': '#d96f53', // corail
+  '#c2603e': '#c2603e', // terracotta
+  '#f59e0b': '#d4901a', // jaune (gardé)
+  '#7d8a3a': '#7d8a3a', // olive
+  '#5f8d6e': '#5f8d6e', // sauge
+  '#2f7d5b': '#2f7d5b', // sapin
+  '#1f7a80': '#1f7a80', // pétrole
+  '#92400e': '#8a5a36', // marron (gardé)
+  '#4a5563': '#4a5563', // anthracite
+}
+// anciennes couleurs retirées → la plus proche de la nouvelle palette
+const OLD: Record<string, string> = {
+  '#2563eb': '#0ea5e9', '#4f46e5': '#2b4c7e', '#10b981': '#2f7d5b', '#ec4899': '#c0607a', '#ef4444': '#c2603e',
+  '#14b8a6': '#1f7a80', '#8b5cf6': '#7b6fc4', '#64748b': '#4a5563', '#f97316': '#e07a5f', '#84cc16': '#7d8a3a', '#d946ef': '#8e4a77',
 }
 export const appColor = (tag: string) => SOFT[tag] ?? tag
 
@@ -39,7 +48,7 @@ export function textOn(bg: string) {
 const KEY = 'accent'
 
 export function getAccent(): string {
-  try { const v = localStorage.getItem(KEY); return v && ACCENTS.includes(v) ? v : ACCENTS[0] } catch { return ACCENTS[0] }
+  try { let v = localStorage.getItem(KEY); if (v && OLD[v]) v = OLD[v]; return v && ACCENTS.includes(v) ? v : ACCENTS[0] } catch { return ACCENTS[0] }
 }
 export function applyAccent(v = getAccent()) {
   const root = document.documentElement

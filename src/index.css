@@ -1,6 +1,6 @@
 :root {
   --bg: #ffffff; --surface: #f2f3f5; --surface2: #e4e6ea; --text: #16181d; --muted: #6b7280;
-  --primary: #2563eb; --primary-text: #fff; --mine: #2563eb; --mine-text: #fff;
+  --primary: #1a8cc2; --primary-text: #fff; --mine: #1a8cc2; --mine-text: #fff;
   --pinned: #ffd76a; --pinned-text: #3b2f00; --pinned-bar: #d18a00; --danger: #e11d48; --border: #e5e7eb;
   --mention: color-mix(in srgb, var(--primary) 12%, transparent); --shadow: 0 4px 24px #0002;
   --chat-bg: color-mix(in srgb, var(--primary) 7%, #f1f3f7); --bubble: #ffffff;
@@ -9,7 +9,7 @@
 /* thème sombre : data-theme posé par public/theme.js puis src/lib/theme.ts (Clair / Sombre / Auto) */
 :root[data-theme="dark"] {
     --bg: #111318; --surface: #1c1f26; --surface2: #2a2e37; --text: #eceef2; --muted: #9aa1ad;
-    --primary: #2563eb; --primary-text: #fff; --mine: #2563eb; --mine-text: #fff;
+    --primary: #1a8cc2; --primary-text: #fff; --mine: #1a8cc2; --mine-text: #fff;
     --pinned: #c99a1c; --pinned-text: #1c1400; --pinned-bar: #ffe08a; --danger: #fb7185; --border: #2a2e37;
     --mention: color-mix(in srgb, var(--primary) 25%, transparent); --shadow: 0 4px 24px #0008;
     --chat-bg: color-mix(in srgb, var(--primary) 8%, #0b0d12); --bubble: #1f232b;

@@ -153,7 +153,7 @@ function ThemeChoice() {
   </SGroup>
 }
 
-/** Couleur principale de l'appli (sur cet appareil), parmi celles des tags */
+/** Couleur principale de l'appli (sur cet appareil), parmi les 14 de ACCENTS */
 function AccentColor() {
   const [v, setV] = useState(getAccent)
   return <SGroup title="Couleur de l'appli">
