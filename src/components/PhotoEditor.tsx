@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { orientedPhoto } from '../lib/media'
+import { orientedPhoto, HD_MAX } from '../lib/media'
 import { IconClose, IconSend } from './Icons'
-import { SnapToggle } from './SnapToggle'
+import { SnapToggle, HdToggle } from './SnapToggle'
 import { useBackClose } from '../lib/backClose'
 
 type Pt = { x: number; y: number }
@@ -32,7 +32,7 @@ const angle = (a: Pt, b: Pt) => Math.atan2(b.y - a.y, b.x - a.x)
  * Le rendu se fait directement à la taille d'envoi (1600 px max).
  */
 export function PhotoEditor({ file, onCancel, onSend }: {
-  file: Blob; onCancel: () => void; onSend: (canvas: HTMLCanvasElement, caption: string, snap: boolean) => Promise<void>
+  file: Blob; onCancel: () => void; onSend: (canvas: HTMLCanvasElement, caption: string, snap: boolean, hd: boolean) => Promise<void>
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const trash = useRef<HTMLDivElement>(null)
@@ -57,9 +57,25 @@ export function PhotoEditor({ file, onCancel, onSend }: {
   const idSeq = useRef(0)
 
 
+  // « Qualité d'origine » : photo rechargée en pleine définition, retouches remises à l'échelle
+  const [hd, setHd] = useState(false)
+  const loaded = useRef<HTMLCanvasElement | null>(null)
   // photo redressée (EXIF) puis pivotée à la demande : pivoter efface les retouches
-  useEffect(() => { orientedPhoto(file, quarter).then(setImg, () => setErr('Impossible de lire cette image.')) }, [file, quarter])
-  const rotate = () => { setStrokes([]); setTexts([]); setHistory([]); setQuarter((q) => q + 1) }
+  useEffect(() => {
+    orientedPhoto(file, quarter, hd ? HD_MAX : undefined).then((next) => {
+      const prev = loaded.current
+      const k = prev ? next.width / prev.width : 1
+      if (k !== 1) {
+        const sc = (ss: Stroke[]) => ss.map((st) => ({ ...st, width: st.width * k, pts: st.pts.map((p) => ({ x: p.x * k, y: p.y * k })) }))
+        const tc = (ts: Txt[]) => ts.map((t) => ({ ...t, x: t.x * k, y: t.y * k }))
+        setStrokes(sc); setTexts(tc)
+        setHistory((h) => h.map((x) => ({ ...x, strokes: sc(x.strokes), texts: tc(x.texts) })))
+      }
+      loaded.current = next
+      setImg(next)
+    }, () => setErr('Impossible de lire cette image.'))
+  }, [file, quarter, hd])
+  const rotate = () => { setStrokes([]); setTexts([]); setHistory([]); loaded.current = null; setQuarter((q) => q + 1) }
 
   // rapport écran / photo (pour l'aperçu de la saisie et du pinceau à la bonne taille)
   const [shown, setShown] = useState(0.25)
@@ -261,7 +277,7 @@ export function PhotoEditor({ file, onCancel, onSend }: {
   const send = async () => {
     if (!canvas.current) return
     setBusy(true); setErr('')
-    try { await onSend(canvas.current, caption.trim(), snap) } catch (e) { setErr((e as Error).message ?? String(e)); setBusy(false) }
+    try { await onSend(canvas.current, caption.trim(), snap, hd) } catch (e) { setErr((e as Error).message ?? String(e)); setBusy(false) }
   }
 
   // aperçu de la saisie à la taille réelle du texte sur la photo
@@ -291,6 +307,7 @@ export function PhotoEditor({ file, onCancel, onSend }: {
       <div className="pe-bottom">
         {err && img && <p className="pe-error">{err}</p>}
         <SnapToggle dark snap={snap} onChange={setSnap} disabled={busy} />
+        <HdToggle dark hd={hd} onChange={setHd} disabled={busy} />
         <div className="composer">
           <input value={caption} onChange={(e) => setCaption(e.target.value)} placeholder="Ajouter une légende…" maxLength={1000} />
           <button className="send" onClick={send} disabled={busy || !img} aria-label="Envoyer la photo">{busy ? <span className="spinner" /> : <IconSend />}</button>

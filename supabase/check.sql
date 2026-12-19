@@ -124,7 +124,8 @@ with c(ordre, fichier, type, a, b) as (values
   (25, 'circles.sql',       'src',    'circle_add', 'is_friend'),
 
   (26, 'orphans.sql',       'fn',     'admin_orphan_accounts', null), (26, 'orphans.sql', 'fn', 'admin_delete_orphans', null),
-  (26, 'orphans.sql',       'src',    'orphan_protected', 'app_admins'),
+  (26, 'orphans.sql',       'src',    'orphan_protected', 'app_admins'), (26, 'orphans.sql', 'fn', 'orphan_candidates', null),
+  (26, 'orphans.sql',       'fn',     'delete_orphans', null),
 
   (27, 'members.sql',       'col',    'conversations', 'share_history'), (27, 'members.sql', 'table', 'conv_key_shares', null),
   (27, 'members.sql',       'fn',     'set_share_history', null), (27, 'members.sql', 'fn', 'log_member', null),
@@ -201,6 +202,9 @@ with c(ordre, fichier, type, a, b) as (values
   (44, 'event-notes.sql',   'trg',    'zzz_on_event_autopin', null), (44, 'event-notes.sql', 'src', 'notify_push', 'autopin'),
   (44, 'event-notes.sql',   'col',    'events', 'flex'), (44, 'event-notes.sql', 'col', 'event_replies', 'to_time'),
   (44, 'event-notes.sql',   'upd',    'events', 'flex'), (44, 'event-notes.sql', 'src', 'activity_event_reply', 'fmt_span'),
+  (45, 'housekeeping.sql',  'table',  'housekeeping_log', null), (45, 'housekeeping.sql', 'fn', 'orphan_files', null),
+  (45, 'housekeeping.sql',  'fn',     'run_housekeeping', null), (45, 'housekeeping.sql', 'cron', 'housekeeping', null),
+  (45, 'housekeeping.sql',  'noexec', 'public.run_housekeeping()', null),
 
   -- contrôles généraux (pas un fichier) : toutes les tables protégées par RLS, aucun compte de test (outils/seed.sql)
   (99, 'contrôles généraux', 'rls', 'public', null), (99, 'contrôles généraux', 'notest', null, null)
