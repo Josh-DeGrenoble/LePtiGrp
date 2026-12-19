@@ -379,7 +379,7 @@ export default function Chat() {
   const shown = active ? allShown : allShown.slice(-limit)
   const oldestAt = messages[0]?.created_at ?? ''
   const olderPins = pinIndex.filter((p) => p.at < oldestAt && (!hiddenAt || p.at > hiddenAt))
-  pinnedKeys.current = active ? [] : [...olderPins.map((p) => p.key), ...allShown.filter((m) => isPinned(m) && !m.deleted_at).map((m) => m.client_id ?? `m${m.id}`)]
+  pinnedKeys.current = active ? [] : [...olderPins.map((p) => p.key), ...allShown.filter((m) => isPinned(m) && !m.deleted_at && !isHiddenSnap(m, me)).map((m) => m.client_id ?? `m${m.id}`)]
   const goPin = () => {
     const k = pinTarget()
     if (!k) return
@@ -563,14 +563,14 @@ export default function Chat() {
           // arrivée / départ / exclusion : simple ligne centrée
           if (first.m?.kind === 'member') return <div key={first.key} className={`msg-block${arrive}`}>
             {newDay && <div className="day-sep"><span>{day}</span></div>}
-            <Fold hidden={!keep(first)}>
+            <Fold hidden={!keep(first)} dataKey={first.key} mid={first.m.id}>
               <div className="member-event"><span>{first.m.content}</span></div>
               {seenRow(first.m)}
             </Fold>
           </div>
           if (first.m?.kind === 'activity') return <div key={first.key} className={`msg-block${arrive}`}>
             {newDay && <div className="day-sep"><span>{day}</span></div>}
-            <Fold hidden={!keep(first)}>
+            <Fold hidden={!keep(first)} dataKey={first.key} mid={first.m.id}>
               {(() => {
                 const card = isEventCreation(first.m) ? eventCard(first.m.tool_id!) : null
                 return <Activity m={first.m} who={first.author === me ? 'Toi' : name} foot={card?.foot}
