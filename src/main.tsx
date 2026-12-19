@@ -7,12 +7,15 @@ import App from './App.tsx'
 import { trackViewport } from './lib/viewport'
 import { applyTextScale } from './lib/textScale'
 import { applyAccent } from './lib/accent'
+import { applyTheme, watchTheme } from './lib/theme'
 import { applySeasonLogo } from './lib/season'
 import { seedHome } from './components/BackButton'
 import { startCrashReports } from './lib/crash'
 startCrashReports()
 seedHome()
 applyTextScale()
+applyTheme()
+watchTheme()
 applyAccent()
 applySeasonLogo()
 
