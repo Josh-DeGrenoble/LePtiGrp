@@ -1762,7 +1762,7 @@ button.chip { font: inherit; font-size: 12px; font-weight: 600; line-height: inh
 .slot-body { min-height: 200px; touch-action: pan-y; }
 
 /* Sondage de dates en calendrier (PollDates) : semaines utiles seulement, plus foncé = plus de votes */
-.pd, .poll .list-card { margin-top: 4px; --pd-ink: var(--primary); --pd-base: var(--surface2); --pd-on: var(--primary-text); }
+.pd { margin-top: 4px; --pd-ink: var(--primary); --pd-base: var(--surface2); --pd-on: var(--primary-text); }
 /* dans ma bulle (fond couleur d'appli) : teintes en blanc */
 .bubble.mine .pd { --pd-ink: #fff; --pd-base: #ffffff24; --pd-on: var(--mine); }
 .pd-month { font-size: 13px; font-weight: 700; color: var(--muted); text-transform: capitalize; margin: 8px 2px 2px; }
@@ -1778,8 +1778,3 @@ button.chip { font: inherit; font-size: 12px; font-weight: 600; line-height: inh
 .pd-day[aria-disabled=true] { cursor: default; }
 .pd-legend { display: flex; align-items: center; gap: 4px; justify-content: flex-end; font-size: 11px; opacity: .75; margin-top: 8px; }
 .pd-legend i { width: 16px; height: 12px; border-radius: 4px; background: color-mix(in srgb, var(--pd-ink) var(--h), var(--pd-base)); }
-.pd-date { border-radius: 12px; padding: 4px 0; background: color-mix(in srgb, var(--pd-ink) var(--h), var(--pd-base)); }
-.pd-date.strong { color: var(--pd-on); }
-.pd-date.strong small { color: inherit; opacity: .85; }
-.pd-name:first-letter { text-transform: uppercase; }
-.poll .list-card { padding: 0; }

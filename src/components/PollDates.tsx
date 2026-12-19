@@ -58,29 +58,3 @@ export function PollDates({ poll, count, mine, disabled, onVote }: Props) {
     </div>
   )
 }
-
-/** Classement des dates (page Sondage), façon liste d'événements */
-export function PollDatesRanking({ poll, count, mine, who, disabled, onVote }: Props & { who: (i: number) => string[] }) {
-  const max = Math.max(0, ...poll.options.map((_, i) => count(i)))
-  const rows = poll.options.map((_, i) => ({ i, n: count(i), day: optionDate(poll, i) }))
-    .filter((r): r is { i: number; n: number; day: string } => !!r.day)
-    .sort((a, b) => b.n - a.n || a.day.localeCompare(b.day))
-  return (
-    <div className="list-card">
-      {rows.map(({ i, n, day }) => {
-        const d = at(day), h = heat(n, max), names = who(i)
-        return (
-          <button key={i} className="settings-row event-row" aria-disabled={disabled} onClick={() => onVote(i)}>
-            <span className={`event-date pd-date${h > 50 ? ' strong' : ''}`} style={{ '--h': `${h}%` } as React.CSSProperties}>
-              <b>{d.getDate()}</b><small>{d.toLocaleDateString('fr-FR', { weekday: 'short' })}</small></span>
-            <span className="event-main">
-              <span className="note-name pd-name">{d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}</span>
-              <small className="muted">{names.length ? names.join(', ') : 'Personne pour l\'instant'}</small>
-            </span>
-            <span className={`event-me ${mine.includes(i) ? 'yes' : 'wait'}`}>{mine.includes(i) ? '✓' : n}</span>
-          </button>
-        )
-      })}
-    </div>
-  )
-}

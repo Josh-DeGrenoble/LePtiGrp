@@ -8,7 +8,7 @@ import { notify } from './Dialog'
 import { IconCheck, IconPencil } from './Icons'
 import { PollAnswers } from './PollAnswers'
 import { isDatePoll, notePoll } from '../lib/polls'
-import { PollDates, PollDatesRanking } from './PollDates'
+import { PollDates } from './PollDates'
 
 const MAX = 5
 
@@ -92,8 +92,6 @@ export function PollCard({ pollId, compact, version = 0 }: { pollId: string; com
           {unlocked ? <><IconCheck size={13} /> Terminer</> : <><IconPencil size={13} /> {mine.length ? 'Modifier' : 'Voter'}</>}</button>}</div>
       {isDatePoll(poll) ? <>
         <PollDates poll={poll} count={count} mine={mine} disabled={closed || locked} onVote={vote} />
-        {!compact && <><div className="section-title">Classement</div>
-          <PollDatesRanking poll={poll} count={count} mine={mine} disabled={closed} onVote={vote} who={(i) => votes.filter((v) => v.option === i).map((v) => nameOf(v.user_id))} /></>}
       </> : <>
       {(compact && !open ? poll.options.slice(0, MAX) : poll.options).map((o, i) => {
         const who = votes.filter((v) => v.option === i).map((v) => v.user_id)
