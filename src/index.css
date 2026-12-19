@@ -1794,3 +1794,10 @@ button.chip { font: inherit; font-size: 12px; font-weight: 600; line-height: inh
 .btn.pd-voted { background: none; border: 2px solid var(--primary); color: var(--primary); }
 .sheet-action .btn svg { vertical-align: -3px; }
 .pd-closed { text-align: center; margin: 14px 0 4px; }
+/* frise des dates du menu : glisser pour défiler, toucher pour changer de date */
+.pd-strip { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 6px 4px 8px; margin: 8px -4px 0; --pd-ink: var(--primary); --pd-base: var(--surface2); --pd-on: var(--primary-text); }
+.pd-strip::-webkit-scrollbar { display: none; }
+.pd-strip .pd-day { flex: none; width: 46px; height: 58px; aspect-ratio: auto; font-size: 17px; }
+.pd-strip .pd-day small { font-size: 10px; text-transform: capitalize; }
+.pd-strip .pd-day.sel { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--text); }
+.pd-strip .pd-day.mine.sel { box-shadow: inset 0 0 0 2px var(--pd-ink), inset 0 0 0 4px var(--bg), 0 0 0 2px var(--bg), 0 0 0 4px var(--text); }

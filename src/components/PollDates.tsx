@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Poll, Profile } from '../lib/supabase'
 import { optionDate } from '../lib/polls'
@@ -83,6 +83,9 @@ function DateSheet({ open, setOpen, poll, count, mine, disabled, onVote, who, pe
   const pos = order.findIndex((x) => x.i === open)
   const go = (n: number) => { const x = order[pos + n]; if (x) setOpen(x.i) }
   const swipe = useSwipeX(() => go(-1), () => go(1), { canPrev: pos > 0, canNext: pos < order.length - 1 })
+  // frise des dates : la date ouverte reste visible
+  const strip = useRef<HTMLDivElement>(null)
+  useEffect(() => { strip.current?.querySelector('.sel')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }) }, [open])
   if (open === null || pos < 0) return <Sheet open={false} onClose={() => setOpen(null)}>{null}</Sheet>
   const day = at(order[pos].d)
   const ids = who(open)
@@ -103,6 +106,17 @@ function DateSheet({ open, setOpen, poll, count, mine, disabled, onVote, who, pe
             <div className="muted small">{n} sur {total}{n && n === max ? ' · ★ la plus votée' : ''}</div>
           </div>
           <button className="icon-btn dp-next" disabled={pos === order.length - 1} onClick={() => go(1)} aria-label="Date suivante"><IconBack size={22} /></button>
+        </div>
+        {/* défiler la frise ne doit pas changer de date (glisser du menu) */}
+        <div className="pd-strip" ref={strip} data-no-swipe onTouchStart={stop} onTouchEnd={stop}>
+          {order.map(({ i, d }) => {
+            const x = at(d), c = count(i), h = heat(c, max)
+            return <button key={i} className={`pd-day${h > 50 ? ' strong' : ''}${mine.includes(i) ? ' mine' : ''}${i === open ? ' sel' : ''}`}
+              style={{ '--h': `${h}%` } as React.CSSProperties} onClick={() => setOpen(i)}
+              aria-label={x.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}>
+              <small>{x.toLocaleDateString('fr-FR', { weekday: 'short' }).slice(0, 3)}</small>{x.getDate()}<small>{x.toLocaleDateString('fr-FR', { month: 'short' }).replace('.', '')}</small>
+            </button>
+          })}
         </div>
         <div className="pd-gauge"><i style={{ width: `${total ? (n / total) * 100 : 0}%` }} /></div>
         {voted.length > 0 && <><div className="sheet-section">✓ Ça leur va</div>
