@@ -21,6 +21,7 @@ import { identity } from '../lib/e2ee'
 import { useIsAdmin } from '../lib/admin'
 import { TEXT_SCALES, getTextScale, setTextScale } from '../lib/textScale'
 import { ACCENTS, appColor, getAccent, setAccent } from '../lib/accent'
+import { THEMES, getTheme, setTheme } from '../lib/theme'
 import { Link } from 'react-router-dom'
 import { WeatherSettings } from '../components/WeatherSettings'
 import { MySafetyRow } from '../components/SafetyCode'
@@ -118,6 +119,8 @@ export default function Settings() {
         <h2 className="settings-block">Appli</h2>
         {profile && <ActivityDefaults />}
 
+        <ThemeChoice />
+
         <AccentColor />
 
         <TextSize />
@@ -137,7 +140,20 @@ export default function Settings() {
   )
 }
 
-/** Couleur principale de l'appli (sur cet appareil), parmi celles des tags */
+/** Mode clair / sombre / auto (sur cet appareil) */
+function ThemeChoice() {
+  const [v, setV] = useState(getTheme)
+  const label = { auto: 'Auto', light: 'Clair', dark: 'Sombre' } as const
+  return <SGroup title="Thème" note={v === 'auto' ? 'Auto : suit le réglage du téléphone.' : undefined}>
+    <div className="ts-chips">
+      {THEMES.map((x) => (
+        <button key={x} className={`pref-chip${v === x ? ' on' : ''}`} aria-pressed={v === x} onClick={() => { setV(x); setTheme(x) }}>{label[x]}</button>
+      ))}
+    </div>
+  </SGroup>
+}
+
+/** Couleur principale de l'appli (sur cet appareil), parmi les 14 de ACCENTS */
 function AccentColor() {
   const [v, setV] = useState(getAccent)
   return <SGroup title="Couleur de l'appli">

@@ -1,20 +1,19 @@
 :root {
   --bg: #ffffff; --surface: #f2f3f5; --surface2: #e4e6ea; --text: #16181d; --muted: #6b7280;
-  --primary: #2563eb; --primary-text: #fff; --mine: #2563eb; --mine-text: #fff;
+  --primary: #1a8cc2; --primary-text: #fff; --mine: #1a8cc2; --mine-text: #fff;
   --pinned: #ffd76a; --pinned-text: #3b2f00; --pinned-bar: #d18a00; --danger: #e11d48; --border: #e5e7eb;
   --mention: color-mix(in srgb, var(--primary) 12%, transparent); --shadow: 0 4px 24px #0002;
   --chat-bg: color-mix(in srgb, var(--primary) 7%, #f1f3f7); --bubble: #ffffff;
   color-scheme: light;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
+/* thème sombre : data-theme posé par public/theme.js puis src/lib/theme.ts (Clair / Sombre / Auto) */
+:root[data-theme="dark"] {
     --bg: #111318; --surface: #1c1f26; --surface2: #2a2e37; --text: #eceef2; --muted: #9aa1ad;
-    --primary: #2563eb; --primary-text: #fff; --mine: #2563eb; --mine-text: #fff;
+    --primary: #1a8cc2; --primary-text: #fff; --mine: #1a8cc2; --mine-text: #fff;
     --pinned: #c99a1c; --pinned-text: #1c1400; --pinned-bar: #ffe08a; --danger: #fb7185; --border: #2a2e37;
     --mention: color-mix(in srgb, var(--primary) 25%, transparent); --shadow: 0 4px 24px #0008;
     --chat-bg: color-mix(in srgb, var(--primary) 8%, #0b0d12); --bubble: #1f232b;
     color-scheme: dark;
-  }
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body, #root { height: 100%; margin: 0; }
@@ -285,7 +284,7 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--primary); 
   -webkit-mask: none; animation: fade .3s;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M17.5 19H7a5 5 0 0 1-.9-9.9A6 6 0 0 1 17.7 8 4.5 4.5 0 0 1 20 16.3'/%3E%3Cpath d='M3 3l18 18'/%3E%3C/svg%3E");
 }
-@media (prefers-color-scheme: dark) { .topbar.offline :is(h1, .chat-title)::after { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239aa1ad' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M17.5 19H7a5 5 0 0 1-.9-9.9A6 6 0 0 1 17.7 8 4.5 4.5 0 0 1 20 16.3'/%3E%3Cpath d='M3 3l18 18'/%3E%3C/svg%3E"); } }
+[data-theme="dark"] .topbar.offline :is(h1, .chat-title)::after { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239aa1ad' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M17.5 19H7a5 5 0 0 1-.9-9.9A6 6 0 0 1 17.7 8 4.5 4.5 0 0 1 20 16.3'/%3E%3Cpath d='M3 3l18 18'/%3E%3C/svg%3E"); }
 .friend-code { margin-left: auto; font-weight: 700; letter-spacing: 2px; color: var(--muted); }
 
 /* Menu ▽ de l'en-tête */
@@ -413,6 +412,14 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--primary); 
 .expense-label { font-weight: 600; }
 .expense small { color: var(--muted); }
 .amount-input { width: 110px; flex: none; text-align: right; }
+.split-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.split-rows { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 10px; }
+.split-row { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 12px; background: var(--surface); border-radius: 10px; }
+.split-name { flex: 1; min-width: 0; display: flex; flex-direction: column; font-weight: 600; font-size: 14px; }
+.split-name small { font-weight: 500; font-size: 12px; }
+.split-input { width: 90px; flex: none; text-align: right; }
+.split-unit { width: 16px; color: var(--muted); font-weight: 600; }
+.split-total { margin: 2px 4px 0; }
 .iban-row { gap: 10px; padding: 10px 4px; }
 .iban-main { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
 .iban-main small { color: var(--muted); font-weight: 500; }
@@ -1149,7 +1156,7 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
 
 /* Appli en jaune : les épinglés passent en violet doux pour rester distincts */
 :root[data-accent="amber"] { --pinned: #ddd6fe; --pinned-text: #2e1065; --pinned-bar: #7c3aed; }
-@media (prefers-color-scheme: dark) { :root[data-accent="amber"] { --pinned: #6d5bd0; --pinned-text: #f5f3ff; --pinned-bar: #ddd6fe; } }
+:root[data-theme="dark"][data-accent="amber"] { --pinned: #6d5bd0; --pinned-text: #f5f3ff; --pinned-bar: #ddd6fe; }
 
 /* Appui court sur un message : smileys + épingler sous la bulle */
 .quick-bar { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 6px 0 4px; animation: lineIn .18s ease-out; }
@@ -1216,6 +1223,9 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
 .chat-foot { position: relative; }
 .scroll-down { position: absolute; right: 12px; bottom: calc(100% + 12px); width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center;
   background: var(--bg); color: var(--text); box-shadow: 0 2px 10px #0003; z-index: 3; }
+.pin-up { position: absolute; left: 12px; bottom: calc(100% + 12px); height: 42px; padding: 0 12px; border-radius: 21px; display: flex; align-items: center; gap: 2px;
+  background: var(--bg); color: var(--pinned-bar, var(--primary)); box-shadow: 0 2px 10px #0003; z-index: 3; }
+.pin-up.raised { bottom: calc(100% + 66px); }
 .scroll-badge { position: absolute; top: -6px; right: -4px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 99px; background: var(--primary); color: var(--primary-text);
   font-size: 11px; font-weight: 700; display: grid; place-items: center; }
 .pop-in { animation: pop .18s ease-out; }
@@ -1408,7 +1418,7 @@ input, textarea, select { transition: border-color .2s; }
 /* Météo : carte neige (limite pluie-neige + quantités) */
 .wx-snow { display: flex; align-items: center; gap: 14px; padding: 12px 14px; margin-bottom: 12px; }
 .wx-snow-art { flex: none; width: 104px; height: 88px; border-radius: 12px; background: linear-gradient(#bfdbfe, #e8f1ff); }
-@media (prefers-color-scheme: dark) { .wx-snow-art { background: linear-gradient(#1e3a5f, var(--surface)); } }
+[data-theme="dark"] .wx-snow-art { background: linear-gradient(#1e3a5f, var(--surface)); }
 .wx-snow-cap { stroke: #94a3b8; stroke-width: .6; }
 .wx-snow-line { stroke: #0ea5e9; stroke-width: 1.4; stroke-dasharray: 4 3; }
 .wx-snow-town, .wx-snow-dot { fill: var(--primary); stroke: #fff; stroke-width: 1.5; }
@@ -1761,3 +1771,56 @@ button.chip { font: inherit; font-size: 12px; font-weight: 600; line-height: inh
 .slot-nav .icon-btn:disabled { opacity: .3; }
 .slot-empty { text-align: center; margin: 16px 0; }
 .slot-body { min-height: 200px; touch-action: pan-y; }
+
+/* Sondage de dates en calendrier (PollDates) : semaines utiles seulement, plus foncé = plus de votes.
+   Formes du calendrier de l'appli : jours ronds (dp-day), traits façon barre des dispos */
+.pd { margin-top: 4px; --pd-ink: var(--primary); --pd-base: var(--surface2); --pd-on: var(--primary-text); }
+/* dans une bulle : le calendrier sur sa propre carte, aux couleurs normales (dans ma bulle, la couleur d'appli
+   rendait mes choix blancs) */
+.bubble .pd { background: var(--bg); color: var(--text); border-radius: 12px; padding: 4px 6px 6px; }
+.bubble .pd { --pd-ring: var(--bg); }
+.pd-hint { font-size: 12.5px; font-weight: 600; color: var(--primary); text-align: center; margin: 4px 0 2px; }
+.pd.editing .pd-day:not(.off) { outline: 1.5px dashed color-mix(in srgb, var(--pd-ink) 45%, transparent); outline-offset: 1px; }
+.pd-month { font-size: 13px; font-weight: 700; color: var(--muted); margin: 8px 2px 2px; }
+.pd-month::first-letter { text-transform: uppercase; }
+.pd-week { margin-bottom: 4px; }
+.pd-day { aspect-ratio: 1; border-radius: 50%; font-weight: 600; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; position: relative; color: inherit;
+  background: color-mix(in srgb, var(--pd-ink) var(--h), var(--pd-base)); transition: background .25s; }
+.pd-day.off { background: none; opacity: .35; font-weight: 500; }
+.pd-day.strong { color: var(--pd-on); }
+.pd-day small { font-size: 10px; font-weight: 700; opacity: .8; min-height: 10px; margin-top: 1px; }
+.pd-day.mine { box-shadow: inset 0 0 0 2px var(--pd-ink), inset 0 0 0 4px var(--pd-ring, var(--bg)); }
+.card .pd { --pd-ring: var(--surface); }
+.pd-portal { display: contents; }
+.pd-sheet { --pd-ink: var(--primary); --pd-base: var(--surface2); --pd-on: var(--primary-text); }
+.pd-nav { display: flex; align-items: center; justify-content: space-between; text-align: center; gap: 4px; }
+.pd-nav .icon-btn { color: var(--primary); }
+.pd-nav .icon-btn:disabled { opacity: .25; }
+.pd-nav > div { min-width: 0; }
+.pd-title { font-size: 19px; margin: 0; }
+.pd-title::first-letter { text-transform: uppercase; }
+/* frise des dates du menu : glisser pour défiler, toucher pour changer de date */
+.pd-strip { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; padding: 8px 4px; margin: 6px -4px 0; }
+.pd-strip::-webkit-scrollbar { display: none; }
+.pd-tile { flex: none; width: 50px; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 4px 0; border-radius: 14px; color: inherit; }
+.pd-tile > small { font-size: 11px; color: var(--muted); font-weight: 600; }
+.pd-tile > small:first-child::first-letter { text-transform: uppercase; }
+.pd-tile .pd-day { width: 42px; font-size: 16px; }
+.pd-tile.sel { background: var(--surface); }
+.pd-tile.sel > small { color: var(--text); }
+/* un trait par personne (comme la barre des dispos des événements) */
+.pd-gauge { display: flex; gap: 2px; height: 10px; border-radius: 99px; overflow: hidden; margin: 10px 4px 4px; }
+.pd-gauge i { flex: 1; background: color-mix(in srgb, var(--primary) 12%, transparent); }
+.pd-gauge i.on { background: var(--primary); }
+.pd-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 4px; }
+.pd-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 3px; border-radius: 99px; font-weight: 600; font-size: 14px;
+  background: color-mix(in srgb, var(--primary) 12%, transparent); }
+.pd-chip.off { background: var(--surface); color: var(--muted); }
+.pd-chip.off .avatar { opacity: .6; }
+.pd-closed { text-align: center; margin: 14px 0 4px; }
+/* qui a voté : ✓ / ✗ / ? (pastilles rondes des événements) puis les prénoms */
+.pd-who { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; padding: 0 4px; }
+.pd-who > .event-me { margin-top: 2px; }
+.pd-who .pd-chips { padding: 0; flex: 1; }
+/* sondages dans le chat : presque toute la largeur (dates plus grandes, plus lisible) */
+.chat-screen .bubble.has-poll { --bw: 100%; flex: 1; width: auto; max-width: 100%; min-width: 0; }

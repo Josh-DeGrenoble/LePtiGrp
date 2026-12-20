@@ -14,7 +14,7 @@ import { useConversation } from '../lib/conversation'
 import { eventLabel } from '../lib/format'
 import { Screen } from '../components/Layout'
 import { Avatar, colorOf } from '../components/Avatar'
-import { IconCheck, IconClose, IconFilter, IconPin, IconPoll, IconBell, IconImage, IconChat, IconArrowDown, IconClip } from '../components/Icons'
+import { IconCheck, IconClose, IconFilter, IconPin, IconPoll, IconBell, IconImage, IconChat, IconArrowDown, IconArrowUp, IconClip } from '../components/Icons'
 import { Sheet } from '../components/Sheet'
 import { MessageMenu } from '../components/MessageMenu'
 import { EmojiPicker } from '../components/EmojiPicker'
@@ -91,6 +91,7 @@ export default function Chat() {
   // Seuls les PAGE derniers messages sont dessinés ; on en ajoute en remontant (et on en charge d'autres du serveur)
   const [limit, setLimit] = useState(PAGE)
   const [hasMore, setHasMore] = useState(true)
+  const [pinIndex, setPinIndex] = useState<{ key: string, at: string }[]>([])
   // Déchiffrés d'abord : ceux à l'écran ; les autres juste après, sans bloquer l'ouverture
   const winRows = useMemo(() => messages.slice(-(limit + 20)), [messages, limit])
   const plainOf = useDecrypted(winRows)
@@ -142,6 +143,40 @@ export default function Chat() {
     return () => { el.removeEventListener('scroll', on); ro.disconnect() }
   }, [])
   const toBottom = () => bottom.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+  // Bouton en bas à gauche : remonte au message épinglé situé au-dessus de l'écran (le plus proche), puis au précédent, etc.
+  const pinnedKeys = useRef<string[]>([])
+  const [pinAbove, setPinAbove] = useState(false)
+  // dernier épinglé atteint par le bouton : tant qu'il est à l'écran, l'appui suivant va à celui d'avant
+  // (même s'il est grand ou collé en haut, où « au-dessus de l'écran » ne marche pas)
+  const lastPin = useRef<string | null>(null)
+  const pinTarget = () => {
+    const el = bottom.current?.closest('.content') as HTMLElement | null
+    if (!el) return null
+    const box = el.getBoundingClientRect()
+    const keys = pinnedKeys.current
+    const nodeOf = (k: string) => document.querySelector<HTMLElement>(`[data-key="${CSS.escape(k)}"]`)
+    const cur = lastPin.current && keys.indexOf(lastPin.current)
+    if (lastPin.current && typeof cur === 'number' && cur >= 0) {
+      const r = nodeOf(lastPin.current)?.getBoundingClientRect()
+      if (r && r.bottom > box.top && r.top < box.bottom) return keys[cur - 1] ?? null
+    }
+    for (let i = keys.length - 1; i >= 0; i--) {
+      const node = nodeOf(keys[i])
+      // pas dessiné = plus ancien que la fenêtre affichée, donc au-dessus
+      if (!node || node.getBoundingClientRect().top < box.top + 8) return keys[i]
+    }
+    return null
+  }
+  const checkPinRef = useRef(() => {}); checkPinRef.current = () => setPinAbove(!!pinTarget())
+  useEffect(() => {
+    const el = bottom.current?.closest('.content') as HTMLElement | null
+    if (!el) return
+    let raf = 0
+    const on = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => checkPinRef.current()) }
+    el.addEventListener('scroll', on, { passive: true })
+    return () => { el.removeEventListener('scroll', on); cancelAnimationFrame(raf) }
+  }, [])
+  useEffect(() => { checkPinRef.current() })
 
   // Lu jusqu'à la date (serveur) du dernier message affiché : sert au compteur de non-lus ET aux « vus » des autres.
   // Seulement appli au premier plan, et jamais en arrière (autre appareil plus avancé).
@@ -180,6 +215,10 @@ export default function Chat() {
     })
     setHasMore((h) => ms.length < FETCH ? false : h)
     writeCache(`msgs:${id}`, ms.slice(-100)); setLoaded(true)
+    // épinglés plus anciens que la fenêtre chargée : juste leur date, pour le bouton ↑📌
+    const pins = await supabase.from('messages').select('id, client_id, created_at, pinned_at, pinned_until').eq('conversation_id', id)
+      .not('pinned_at', 'is', null).is('deleted_at', null).order('created_at')
+    if (!pins.error) setPinIndex((pins.data as Message[]).filter((m) => isPinned(m)).map((m) => ({ key: m.client_id ?? `m${m.id}`, at: m.created_at })))
     markRead(ms[ms.length - 1]?.created_at)
   }, [id, markRead])
   // Plus anciens : FETCH messages d'avant le plus ancien chargé
@@ -203,6 +242,27 @@ export default function Chat() {
       if (ms.length) { keepScroll(); setMessages((prev) => [...ms.filter((m) => !prev.some((x) => x.id === m.id)), ...prev]) }
     } finally { fetchingOlder.current = false }
   }, [id])  // eslint-disable-line react-hooks/exhaustive-deps
+  // remonte d'un coup jusqu'à `at` (épinglé ancien), puis on y saute
+  const pendingPin = useRef<string | null>(null)
+  const loadUntil = useCallback(async (at: string, key: string) => {
+    const oldest = msgsRef.current[0]?.created_at
+    if (fetchingOlder.current || !oldest) return
+    fetchingOlder.current = true
+    try {
+      const { data, error } = await supabase.from('messages').select('*').eq('conversation_id', id)
+        .gte('created_at', at).lt('created_at', oldest).order('created_at').limit(2000)
+      if (error) return notify(errMsg(error))
+      const ms = data as Message[]
+      pendingPin.current = key
+      if (ms.length) { keepScroll(); setMessages((prev) => [...ms.filter((m) => !prev.some((x) => x.id === m.id)), ...prev]) }
+    } finally { fetchingOlder.current = false }
+  }, [id])  // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const k = pendingPin.current
+    if (!k || !messages.some((m) => (m.client_id ?? `m${m.id}`) === k)) return
+    pendingPin.current = null
+    jumpRef.current(k)
+  }, [messages])
   useOnResume(load)
   const loadReactions = useCallback(async () => {
     const { data, error } = await supabase.from('message_reactions').select('message_id, user_id, emoji, messages!inner(conversation_id)').eq('messages.conversation_id', id)
@@ -317,6 +377,16 @@ export default function Chat() {
   const allShown = filter.kinds.includes('activity') ? visible : visible.filter((m) => m.kind !== 'activity' || m.tool_new || (!!m.tool && showTools.includes(m.tool)))
   // fenêtre dessinée : les `limit` derniers (tout, quand un filtre est actif)
   const shown = active ? allShown : allShown.slice(-limit)
+  const oldestAt = messages[0]?.created_at ?? ''
+  const olderPins = pinIndex.filter((p) => p.at < oldestAt && (!hiddenAt || p.at > hiddenAt))
+  pinnedKeys.current = active ? [] : [...olderPins.map((p) => p.key), ...allShown.filter((m) => isPinned(m) && !m.deleted_at && !isHiddenSnap(m, me)).map((m) => m.client_id ?? `m${m.id}`)]
+  const goPin = () => {
+    const k = pinTarget()
+    if (!k) return
+    lastPin.current = k
+    const old = olderPins.find((p) => p.key === k)
+    if (old) loadUntil(old.at, k); else jump(k)
+  }
   const moreAbove = !active && (allShown.length > limit || hasMore)
   canGrow.current = moreAbove
   growRef.current = () => {
@@ -454,7 +524,9 @@ export default function Chat() {
       {snapRows.length > 0 && <button className="snap-float pop-in" onClick={() => setSnaps(snapRows.flatMap(snapOf))}
         aria-label={`Voir ${snapRows.length} photo${snapRows.length > 1 ? 's' : ''} cachée${snapRows.length > 1 ? 's' : ''}`}>
         <IconImage size={18} />{snapRows.length > 99 ? '99+' : snapRows.length} à voir</button>}
-      {!atBottom && <button className="scroll-down pop-in" onClick={toBottom} aria-label={unseen ? `${unseen} nouveaux messages` : 'Aller en bas'}>
+      {pinAbove && <button className={`pin-up pop-in${snapRows.length > 0 ? ' raised' : ''}`} onClick={goPin} onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()}
+        aria-label="Remonter au message épinglé précédent"><IconArrowUp size={18} /><IconPin size={14} filled /></button>}
+      {!atBottom && <button className="scroll-down pop-in" onClick={toBottom} onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()} aria-label={unseen ? `${unseen} nouveaux messages` : 'Aller en bas'}>
         <IconArrowDown />{unseen > 0 && <span className="scroll-badge">{unseen > 99 ? '99+' : unseen}</span>}</button>}
       {typing.typers.length > 0 && <div className="typing-row fade-in" aria-live="polite"><span className="typing-dots" aria-hidden><i /><i /><i /></span>
         {typingLabel(typing.typers.map((u) => c.members.find((m) => m.user_id === u)?.profiles?.display_name).filter((n): n is string => !!n))}</div>}
@@ -491,14 +563,14 @@ export default function Chat() {
           // arrivée / départ / exclusion : simple ligne centrée
           if (first.m?.kind === 'member') return <div key={first.key} className={`msg-block${arrive}`}>
             {newDay && <div className="day-sep"><span>{day}</span></div>}
-            <Fold hidden={!keep(first)}>
+            <Fold hidden={!keep(first)} dataKey={first.key} mid={first.m.id}>
               <div className="member-event"><span>{first.m.content}</span></div>
               {seenRow(first.m)}
             </Fold>
           </div>
           if (first.m?.kind === 'activity') return <div key={first.key} className={`msg-block${arrive}`}>
             {newDay && <div className="day-sep"><span>{day}</span></div>}
-            <Fold hidden={!keep(first)}>
+            <Fold hidden={!keep(first)} dataKey={first.key} mid={first.m.id}>
               {(() => {
                 const card = isEventCreation(first.m) ? eventCard(first.m.tool_id!) : null
                 return <Activity m={first.m} who={first.author === me ? 'Toi' : name} foot={card?.foot}
