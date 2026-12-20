@@ -412,6 +412,14 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--primary); 
 .expense-label { font-weight: 600; }
 .expense small { color: var(--muted); }
 .amount-input { width: 110px; flex: none; text-align: right; }
+.split-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.split-rows { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 10px; }
+.split-row { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 12px; background: var(--surface); border-radius: 10px; }
+.split-name { flex: 1; min-width: 0; display: flex; flex-direction: column; font-weight: 600; font-size: 14px; }
+.split-name small { font-weight: 500; font-size: 12px; }
+.split-input { width: 90px; flex: none; text-align: right; }
+.split-unit { width: 16px; color: var(--muted); font-weight: 600; }
+.split-total { margin: 2px 4px 0; }
 .iban-row { gap: 10px; padding: 10px 4px; }
 .iban-main { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
 .iban-main small { color: var(--muted); font-weight: 500; }

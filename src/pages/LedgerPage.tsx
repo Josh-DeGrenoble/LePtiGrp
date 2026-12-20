@@ -19,7 +19,7 @@ import { isShared } from '../lib/tools'
 import { cachedTools, euro, useGhosts, usePeople, forgetTool } from '../lib/tools'
 import { IbanDetails, MyIbanSwitch, useLedgerIbans } from '../components/LedgerIbans'
 import { copyIban } from '../lib/iban'
-import { balances, occurrences, settle } from '../lib/ledger'
+import { balances, fillShares, occurrences, parts, settle } from '../lib/ledger'
 
 const REPEAT_LABEL = { week: 'chaque semaine', month: 'chaque mois', year: 'chaque année' } as const
 type Period = 'all' | 'month' | 'last' | 'year'
@@ -190,6 +190,7 @@ export default function LedgerPage() {
               <button className="expense-main" disabled={ro} onClick={() => setEditing(e)} aria-label={`Modifier la dépense ${e.label}`}>
                 <span className="expense-label">{e.label}</span>
                 <small>{nameOf(e.paid_by)} a payé · {e.split.length === people.length && people.every((p) => e.split.includes(p.id)) ? 'pour tous' : `pour ${e.split.map(nameOf).join(', ')}`} · {when(e.spent_at ?? e.created_at)}
+                  {e.split_mode && ` · ⚖️ ${e.split_mode === 'percent' ? 'en %' : 'montants'}${e.split.includes(me) ? ` (ma part ${euro(parts(e)[e.split.indexOf(me)] / 100)})` : ''}`}
                   {e.repeat && ` · 🔁 ${REPEAT_LABEL[e.repeat]}${e.repeat_until ? ' (arrêtée)' : ''} · ${occurrences(e).length} fois`}</small>
               </button>
               <b>{euro(Number(e.amount))}</b>
@@ -323,11 +324,24 @@ export function ExpenseSheet({ expense, onClose, ledgerId, people, me, onSaved, 
   const [repeat, setRepeat] = useState<Expense['repeat']>(expense?.repeat ?? null)
   const forWhom = split ?? people.map((p) => p.id)
   const value = Number(amount.replace(',', '.'))
-  const valid = !!label.trim() && value > 0 && forWhom.length > 0 && !!at
+  const cents = Math.round(value * 100) || 0
+  // répartition : parts égales, un montant ou un % par personne (cases vides = se partagent le reste)
+  const [mode, setMode] = useState<'equal' | 'amount' | 'percent'>(expense?.split_mode ?? 'equal')
+  const [typed, setTyped] = useState<Record<string, string>>(() => Object.fromEntries(
+    expense?.split_mode && expense.shares ? expense.split.map((id, i) => [id, String(expense.shares![i]).replace('.', ',')]) : []))
+  const num = (t?: string) => (t && t.trim() !== '' && !isNaN(Number(t.replace(',', '.'))) ? Number(t.replace(',', '.')) : null)
+  const typedOf = forWhom.map((id) => num(typed[id]))
+  const filled = mode === 'equal' ? null : fillShares(mode, cents, typedOf)
+  const target = mode === 'amount' ? cents : 10000
+  const usedTyped = typedOf.reduce<number>((s2, v) => s2 + Math.round((v ?? 0) * 100), 0)
+  const valid = !!label.trim() && value > 0 && forWhom.length > 0 && !!at && (mode === 'equal' || !!filled)
+  const preview = filled && mode !== 'equal' ? parts({ amount: value, split: forWhom, split_mode: mode, shares: filled }) : null
 
   const toggle = (id: string) => setSplit(forWhom.includes(id) ? forWhom.filter((x) => x !== id) : [...forWhom, id])
   const save = async () => {
     const fields = { label: label.trim(), amount: Math.round(value * 100) / 100, paid_by: paidBy, split: forWhom, spent_at: new Date(at).toISOString(),
+      // envoyé seulement si utilisé (l'appli marche encore si expense_shares.sql n'est pas lancé)
+      ...((mode !== 'equal' || expense?.split_mode) && { split_mode: mode === 'equal' ? null : mode, shares: mode === 'equal' ? null : filled }),
       ...((repeat || expense?.repeat) && { repeat: repeat ?? null, repeat_until: repeat ? expense?.repeat_until ?? null : null }) }
     const temp = tempId()
     const { data, error } = expense
@@ -360,12 +374,39 @@ export function ExpenseSheet({ expense, onClose, ledgerId, people, me, onSaved, 
       <div className="chip-row">
         {people.map((p) => <button key={p.id} className={`chip quick${paidBy === p.id ? ' on' : ''}`} onClick={() => setPaidBy(p.id)}>{p.name}</button>)}
       </div>
-      <div className="sheet-section">Pour qui {value > 0 && forWhom.length > 0 && <span className="muted">· {euro(value / forWhom.length)} chacun</span>}</div>
+      <div className="sheet-section split-head">
+        <span>Pour qui {mode === 'equal' && value > 0 && forWhom.length > 0 && <span className="muted">· {euro(value / forWhom.length)} chacun</span>}</span>
+        <div className="segmented" role="group" aria-label="Répartition">
+          {([['equal', 'Égal'], ['amount', '€'], ['percent', '%']] as const).map(([k, l]) =>
+            <button key={k} className={mode === k ? 'on' : ''} onClick={() => { setMode(k); setTyped({}) }}>{l}</button>)}
+        </div>
+      </div>
       <div className="chip-row">
         <button className={`chip quick all${forWhom.length === people.length ? ' on' : ''}`}
           onClick={() => setSplit(forWhom.length === people.length ? [] : people.map((p) => p.id))}>Tous</button>
         {people.map((p) => <button key={p.id} className={`chip quick${forWhom.includes(p.id) ? ' on' : ''}`} onClick={() => toggle(p.id)}>{p.name}</button>)}
       </div>
+      {mode !== 'equal' && forWhom.length > 0 && <div className="split-rows">
+        {forWhom.map((id, i) => {
+          const auto = filled && typedOf[i] == null ? filled[i] : null
+          const eur = filled && value > 0 ? preview![i] / 100 : null
+          return (
+            <label key={id} className="split-row">
+              <span className="split-name">{people.find((p) => p.id === id)?.name ?? '?'}
+                {mode === 'percent' && eur != null && <small className="muted">{euro(eur)}</small>}</span>
+              <input inputMode="decimal" className="split-input" value={typed[id] ?? ''} aria-label={`Part de ${people.find((p) => p.id === id)?.name ?? '?'}`}
+                placeholder={auto != null ? String(auto).replace('.', ',') : '0'}
+                onChange={(ev) => setTyped((t) => ({ ...t, [id]: ev.target.value.replace(/[^\d.,]/g, '') }))} />
+              <span className="split-unit">{mode === 'amount' ? '€' : '%'}</span>
+            </label>
+          )
+        })}
+        <p className={`small split-total${filled ? ' muted' : ' danger'}`}>
+          {filled ? 'Les cases vides se partagent le reste.'
+            : usedTyped > target ? `Dépasse de ${mode === 'amount' ? euro((usedTyped - target) / 100) : `${((usedTyped - target) / 100).toLocaleString('fr-FR')} %`}`
+            : `Il reste ${mode === 'amount' ? euro((target - usedTyped) / 100) : `${((target - usedTyped) / 100).toLocaleString('fr-FR')} %`} à répartir`}
+        </p>
+      </div>}
       <button className="btn primary wide" disabled={!valid} onClick={save}>{expense ? 'Enregistrer' : 'Ajouter'}</button>
     </Sheet>
   )

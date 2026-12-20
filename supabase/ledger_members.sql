@@ -19,6 +19,7 @@ returns int language sql stable set search_path = public as $$
 $$;
 
 -- solde d'une personne dans des Comptes, en centimes (> 0 : on lui doit, < 0 : elle doit)
+-- ATTENTION : redéfini par expense_shares.sql (parts par montant / %) : relancer expense_shares.sql après ce fichier.
 create or replace function public.ledger_balance(l uuid, u uuid)
 returns bigint language sql stable security definer set search_path = public as $$
   select coalesce(sum(
