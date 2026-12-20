@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { balances, occurrences, settle } from './ledger'
+import { balances, fillShares, occurrences, parts, settle } from './ledger'
 import type { Expense } from './supabase'
 
 const exp = (o: Partial<Expense>): Expense => ({
@@ -49,5 +49,28 @@ describe('balances et remboursements', () => {
   })
   it('personne ne doit rien : aucun remboursement', () => {
     expect(settle(new Map([['a', 0], ['b', 0]]))).toEqual([])
+  })
+})
+
+describe('répartition par montant ou pourcentage', () => {
+  it('parts égales inchangées', () => {
+    expect(parts({ amount: 10, split: ['a', 'b', 'c'] })).toEqual([334, 333, 333])
+  })
+  it('par montant', () => {
+    expect(parts({ amount: 50, split: ['a', 'b'], split_mode: 'amount', shares: [30, 20] })).toEqual([3000, 2000])
+  })
+  it('par pourcentage : les centimes restants vont aux premiers', () => {
+    expect(parts({ amount: 10, split: ['a', 'b', 'c'], split_mode: 'percent', shares: [33.33, 33.33, 33.34] })).toEqual([334, 333, 333])
+    expect(parts({ amount: 99.99, split: ['a', 'b'], split_mode: 'percent', shares: [70, 30] })).toEqual([7000, 2999])
+  })
+  it('les soldes restent à 0 au total', () => {
+    const b = balances([exp({ amount: 77.77, split: ['a', 'b', 'c'], split_mode: 'percent', shares: [12.5, 50, 37.5] })], at('2026-06-01'))
+    expect([...b.values()].reduce((s, v) => s + v, 0)).toBe(0)
+  })
+  it('fillShares : les cases vides se partagent le reste', () => {
+    expect(fillShares('amount', 5000, [20, null, null])).toEqual([20, 15, 15])
+    expect(fillShares('percent', 0, [null, null, null])).toEqual([33.34, 33.33, 33.33])
+    expect(fillShares('amount', 5000, [60, null])).toBeNull()
+    expect(fillShares('amount', 5000, [20, 20])).toBeNull()
   })
 })
