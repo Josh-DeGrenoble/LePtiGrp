@@ -48,9 +48,7 @@ export default function NewTool({ kind }: { kind: ToolKind }) {
   const advCount = (canMulti && multiple ? 1 : 0) + (isText && voteAfter ? 1 : 0) + (closesAt ? 1 : 0)
   const [busy, setBusy] = useState(false)
   const filled = byDates ? dates.map(dateLabel) : options.map((o) => o.trim()).filter(Boolean)
-  // Père Noël secret : au moins 3 personnes (moi + 2 amis), ou une conv
   const valid = !!title.trim() && (share.mode !== 'conv' || !!share.conv) && (kind !== 'polls' || free || filled.length >= 2)
-    && (kind !== 'santa' || share.mode === 'conv' || share.ids.length >= 2)
 
   const create = async () => {
     setBusy(true)
@@ -140,7 +138,7 @@ export default function NewTool({ kind }: { kind: ToolKind }) {
       </>}
       <div className="section-title">{kind === 'santa' ? 'Qui participe' : 'Partagé avec'}</div>
       <ShareChooser value={share} onChange={setShare} noSolo={kind === 'santa'} />
-      {kind === 'santa' && share.mode === 'free' && share.ids.length < 2 && <p className="muted small share-hint">Choisis au moins 2 amis (3 participants avec toi).</p>}
+      {kind === 'santa' && <p className="muted small share-hint">Quelqu'un n'a pas l'appli ? Tu pourras l'ajouter avec son mail juste après. Il faut 3 participants en tout pour lancer le tirage.</p>}
     </Screen>
   )
 }

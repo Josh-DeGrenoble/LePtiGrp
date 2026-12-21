@@ -113,6 +113,10 @@ export type CalEvent = Shared & { title: string; day: string; end_day?: string |
 /** Père Noël secret (santa.sql) : `drawn_at` non nul = tirage fait ; la cible se lit dans santa_pairs (seulement la sienne) */
 export type Santa = Shared & { title: string; budget: string | null; exchange_day: string | null; drawn_at: string | null }
 export type SantaPlayer = { santa_id: string; user_id: string; wish: string | null }
+/** Personne sans l'appli : reçoit sa cible par mail */
+export type SantaGuest = { id: string; santa_id: string; name: string }
+/** Adresse et état de l'envoi : lisible seulement par l'organisateur (`status` null = pas encore de tirage) */
+export type SantaMail = { guest_id: string; email: string; status: 'pending' | 'sent' | 'error' | null; error: string | null }
 /** from_time / to_time « HH:MM:SS » (événement flex) ; une seule des deux suffit, null = pas de limite de ce côté */
 export type EventReply = { event_id: string; user_id: string; going: boolean; from_time?: string | null; to_time?: string | null }
 export type Expense = { id: number; ledger_id: string; label: string; amount: number; paid_by: string; split: string[]; spent_at: string; created_at: string; repeat?: 'week' | 'month' | 'year' | null; repeat_until?: string | null
