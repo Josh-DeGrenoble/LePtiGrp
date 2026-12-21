@@ -5027,6 +5027,13 @@ end $$;
 -- Montants : leur somme = le montant de la dépense. % : leur somme = 100 ; part = arrondi inférieur au centime,
 -- les centimes restants vont aux premières personnes de split (même règle que les parts égales).
 -- Même calcul dans l'appli : parts() de src/lib/ledger.ts. Relançable. À lancer après ledger_members.sql.
+-- Montant négatif = remboursement / argent reçu (ex. régularisation du gaz) : payé par = qui a reçu l'argent,
+-- les parts (montants) sont alors négatives aussi ; arrondi inférieur partout (floor), comme Math.floor dans l'appli.
+
+-- montant négatif permis (tools.sql avait amount > 0), mais jamais 0
+alter table public.expenses drop constraint if exists expenses_amount_check;
+alter table public.expenses drop constraint if exists expenses_amount_nonzero;
+alter table public.expenses add constraint expenses_amount_nonzero check (amount <> 0);
 
 alter table public.expenses add column if not exists split_mode text;
 alter table public.expenses add column if not exists shares numeric(12, 2)[];
@@ -5036,7 +5043,7 @@ returns boolean language sql immutable set search_path = public as $$
   select case
     when mode is null then shares is null
     when mode not in ('amount', 'percent') or shares is null or cardinality(shares) <> cardinality(split) then false
-    else (select bool_and(v is not null and v >= 0)
+    else (select bool_and(v is not null and (case mode when 'amount' then v * sign(amount) else v end) >= 0)
             and sum(round(v * 100)) = case mode when 'amount' then round(amount * 100) else 10000 end
           from unnest(shares) v)
   end
@@ -5052,7 +5059,7 @@ returns bigint language sql immutable set search_path = public as $$
     select s.id, s.i, case e.split_mode
         when 'amount' then round(e.shares[s.i::int] * 100)::bigint
         when 'percent' then floor(x.c * round(e.shares[s.i::int] * 100) / 10000)::bigint
-        else x.c / x.n end b
+        else floor(x.c::numeric / x.n)::bigint end b
     from unnest(e.split) with ordinality s(id, i), x
   ),
   r as (select (select c from x) - sum(b) rem from s)

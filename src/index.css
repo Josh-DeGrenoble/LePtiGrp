@@ -340,6 +340,10 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--primary); 
 .reminder-in input { width: 80px; flex: none; text-align: center; }
 .reminder-in .segmented { flex: 1; }
 .reminder-in .segmented button { flex: 1; }
+.expense-kind { margin-bottom: 8px; }
+.expense-kind button { flex: 1; padding: 7px 9px; font-size: 13px; }
+.expense-kind-hint { margin: -2px 0 8px; }
+.expense-refund { color: #10b981; }
 .chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; }
 .chip.quick { font-size: 13px; padding: 4px 10px; border-color: var(--border); background: var(--surface); color: var(--text); }
 .chip.quick.on { background: var(--primary); border-color: var(--primary); color: var(--primary-text); }
