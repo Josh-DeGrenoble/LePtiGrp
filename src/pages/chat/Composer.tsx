@@ -11,7 +11,7 @@ import { ScheduleSheet } from '../../components/ScheduleSheet'
 import { scheduleMessage, useScheduled, cancelScheduled, rescheduleMessage, sendScheduledNow, whenLabel, type Scheduled } from '../../lib/scheduled'
 import { useLongPress } from '../../components/useLongPress'
 import { PhotoEditor } from '../../components/PhotoEditor'
-import { uploadPhoto, uploadVideo, uploadChatFile, orientedPhoto, isVideoFile } from '../../lib/media'
+import { uploadPhoto, uploadVideo, uploadChatFile, orientedPhoto, isVideoFile, HD_MAX } from '../../lib/media'
 import { AttachSheet, type Attach } from '../../components/AttachSheet'
 import { useDecrypted, type ReplyRef } from '../../lib/e2ee'
 import { renderMentions, Quote } from './Line'
@@ -63,7 +63,7 @@ export function Composer({ convId, members, me, canMentionAll, reply, replyName,
   const mentionsOf = (t: string) => ({ mentions: others.filter((m) => t.includes(`@${m.profiles!.display_name}`)).map((m) => m.user_id), mention_all: canMentionAll && /(^|\s)@tous\b/.test(t) })
   // Chaque photo / vidéo / fichier = un message (chiffré puis envoyé) ; la légende va dans le message s'il n'y en a
   // qu'un, sinon dans un message texte à la suite (les photos restent groupées en grille)
-  const sendAttach = async (a: Attach, caption: string, progress: (i: number, pct?: number, slow?: boolean) => void, snap: boolean) => {
+  const sendAttach = async (a: Attach, caption: string, progress: (i: number, pct?: number, slow?: boolean) => void, snap: boolean, hd: boolean) => {
     const full = await spaceBlock(true)
     if (full) { notify(full); return }
     const one = a.files.length === 1
@@ -75,8 +75,8 @@ export function Composer({ convId, members, me, canMentionAll, reply, replyName,
       const base = { conversation_id: convId, author_id: me, content: text, ...mentionsOf(text), client_id, ...(first && reply ? { reply } : {}), ...(snap && a.kind === 'media' ? { snap } : {}) }
       try {
         if (a.kind === 'file') queueMessage({ ...base, file: await uploadChatFile(convId, client_id, f) })
-        else if (isVideoFile(f)) queueMessage({ ...base, photo: await uploadVideo(convId, client_id, f, (p, slow) => progress(i, p, slow)) })
-        else queueMessage({ ...base, photo: await uploadPhoto(convId, client_id, await orientedPhoto(f)) })
+        else if (isVideoFile(f)) queueMessage({ ...base, photo: await uploadVideo(convId, client_id, f, (p, slow) => progress(i, p, slow), hd) })
+        else queueMessage({ ...base, photo: await uploadPhoto(convId, client_id, await orientedPhoto(f, 0, hd ? HD_MAX : undefined), hd) })
         first = false
       } catch (e) { notify(`${a.files.length > 1 ? `${f.name} : ` : ''}${errMsg(e)}`) }
     }
@@ -85,11 +85,11 @@ export function Composer({ convId, members, me, canMentionAll, reply, replyName,
     setAttach(null)
   }
   // Photo : chiffrée puis envoyée tout de suite dans Storage ; le message (avec sa clé) suit le chemin habituel
-  const sendPhoto = async (canvas: HTMLCanvasElement, caption: string, snap: boolean) => {
+  const sendPhoto = async (canvas: HTMLCanvasElement, caption: string, snap: boolean, hd: boolean) => {
     const full = await spaceBlock(true)
     if (full) throw new Error(full)
     const client_id = crypto.randomUUID()
-    const photo = await uploadPhoto(convId, client_id, canvas)
+    const photo = await uploadPhoto(convId, client_id, canvas, hd)
     const mentions = others.filter((m) => caption.includes(`@${m.profiles!.display_name}`)).map((m) => m.user_id)
     queueMessage({ conversation_id: convId, author_id: me, content: caption, mentions, mention_all: canMentionAll && /(^|\s)@tous\b/.test(caption), photo, client_id, ...(reply ? { reply } : {}), ...(snap ? { snap } : {}) })
     setFile(null); onCancelReply()

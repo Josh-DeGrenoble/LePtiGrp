@@ -8,3 +8,13 @@ export function SnapToggle({ snap, onChange, dark, disabled }: { snap: boolean; 
     </div>
   )
 }
+
+/** Option d'envoi « Qualité d'origine » (décochée par défaut) : sinon photos et vidéos compressées façon WhatsApp */
+export function HdToggle({ hd, onChange, dark, disabled }: { hd: boolean; onChange: (v: boolean) => void; dark?: boolean; disabled?: boolean }) {
+  return (
+    <label className={`hd-toggle${dark ? ' dark' : ''}`}>
+      <input type="checkbox" checked={hd} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+      <span>Qualité d'origine <small>{hd ? '(plus lourd, prend plus de place)' : '(sinon compressée, comme WhatsApp)'}</small></span>
+    </label>
+  )
+}

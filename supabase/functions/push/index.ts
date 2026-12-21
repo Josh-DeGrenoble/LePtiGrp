@@ -131,6 +131,21 @@ async function purgeEventFile(ev: string, file: string) {
   return Response.json({ purged: error ? 0 : 1 })
 }
 
+// Ménage de la nuit (housekeeping.sql) : fichiers orphelins, 100 au plus par appel, chemins vérifiés par bucket
+const PURGE_PATHS: Record<string, RegExp> = {
+  'media': /^[0-9a-f-]{36}\/[0-9a-f-]{36}$/,
+  'event-files': /^[0-9a-f-]{36}\/[0-9a-f-]{36}$/,
+  'avatars': /^[0-9a-f-]{36}\/\d+\.jpg$/,
+}
+async function purgePaths(bucket: string, paths: unknown) {
+  const re = PURGE_PATHS[bucket]
+  if (!re || !Array.isArray(paths) || paths.length > 100) return new Response('bad paths', { status: 400 })
+  const ok = paths.filter((p): p is string => typeof p === 'string' && re.test(p))
+  if (!ok.length) return Response.json({ purged: 0 })
+  const { data, error } = await db.storage.from(bucket).remove(ok)
+  return Response.json({ purged: error ? 0 : data?.length ?? 0 })
+}
+
 // Bouton « Tester » des réglages : appelé par l'appli avec la session de l'utilisateur, envoie une notif à ses appareils
 // et renvoie le détail (nombre d'abonnements, codes d'erreur du service push) pour diagnostiquer
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info' }
@@ -227,12 +242,13 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   if (!req.headers.get('x-push-secret')) return sendTest(req)
   if (req.headers.get('x-push-secret') !== Deno.env.get('PUSH_SECRET')) return new Response('forbidden', { status: 403 })
-  const body = await req.json() as { event: 'message' | 'pin' | 'reminders' | 'usage' | 'purge' | 'purge_file' | 'purge_event_file' | 'invite' | 'santa' | 'shared' | 'deleted' | 'new_user'; message_id: number; user_id?: string; title?: string; body?: string; event_id?: string; santa_id?: string; actor?: string; kind?: string; tool_id?: string; to?: string[]; pct?: number; conv?: string; file?: string }
+  const body = await req.json() as { event: 'message' | 'pin' | 'reminders' | 'usage' | 'purge' | 'purge_file' | 'purge_event_file' | 'purge_paths' | 'invite' | 'santa' | 'shared' | 'deleted' | 'new_user'; message_id: number; user_id?: string; title?: string; body?: string; event_id?: string; santa_id?: string; actor?: string; kind?: string; tool_id?: string; to?: string[]; pct?: number; conv?: string; file?: string; bucket?: string; paths?: unknown }
   const { event, message_id } = body
   if (event === 'reminders') return sendReminders()
   if (event === 'usage') return sendUsage(body.kind as 'db' | 'storage', body.pct!)
   if (event === 'purge') return purgeMedia(body.conv ?? '')
   if (event === 'purge_file') return purgeFile(body.conv ?? '', body.file ?? '')
+  if (event === 'purge_paths') return purgePaths(body.bucket ?? '', body.paths)
   if (event === 'purge_event_file') return purgeEventFile(body.event_id ?? '', body.file ?? '')
   if (event === 'invite') return sendInvite(body.event_id ?? '')
   if (event === 'deleted') return sendDeleted(message_id)

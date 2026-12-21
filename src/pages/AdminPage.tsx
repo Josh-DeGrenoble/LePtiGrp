@@ -7,6 +7,7 @@ import { AdminBeers, AdminFeedback } from '../components/Feedback'
 import { AdminCrashes } from '../components/AdminCrashes'
 import { AdminComponents } from '../components/AdminComponents'
 import { AdminPushHistory } from '../components/PushHistory'
+import { AdminCleanup } from '../components/AdminCleanup'
 import { useIsAdmin } from '../lib/admin'
 
 /** Espace admin de l'appli (icône en haut à droite des Paramètres, visible seulement par les admins) */
@@ -21,6 +22,7 @@ export default function AdminPage() {
         {admin && <AdminCrashes />}
         {admin && <AdminPushHistory />}
         <AdminUsage />
+        {admin && <AdminCleanup />}
         <AdminCircles />
         <AdminBeers />
         <AdminFeedback />
