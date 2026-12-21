@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { supabase, type Message } from './supabase'
 import { encryptMessage, forgetDevice } from './e2ee'
-import type { PhotoRef, FileRef, ReplyRef } from './crypto/core'
+import type { PhotoRef, FileRef, ReplyRef, DebtRef } from './crypto/core'
 
 // ---------- État de la connexion ----------
 
@@ -33,7 +33,7 @@ export function writeCache(key: string, value: unknown) {
 // ---------- File d'attente des messages (envoi hors-ligne) ----------
 
 export type Pending = Pick<Message, 'conversation_id' | 'author_id' | 'mentions' | 'mention_all' | 'created_at'>
-  & { content: string; client_id: string; failed?: string; photo?: PhotoRef; file?: FileRef; reply?: ReplyRef; snap?: boolean }
+  & { content: string; client_id: string; failed?: string; photo?: PhotoRef; file?: FileRef; reply?: ReplyRef; debts?: DebtRef; snap?: boolean }
 
 const KEY = 'outbox'
 const listeners = new Set<() => void>()
@@ -95,7 +95,7 @@ export async function flushOutbox() {
   try {
     for (const p of outbox.filter((x) => !x.failed)) {
       if (!outbox.some((x) => x.client_id === p.client_id)) continue  // annulé entre-temps
-      const { failed: _f, created_at: _c, photo, file, reply: _r, snap, ...row } = p
+      const { failed: _f, created_at: _c, photo, file, reply: _r, debts: _d, snap, ...row } = p
       // photo / vidéo envoyée en caché : invisible chez les autres tant qu'ils ne l'ont pas ouverte (snap.sql)
       const media_kind = photo ? (photo.v ? 'video' : 'photo') : file ? 'file' : null
       // Chiffré juste avant l'envoi, avec la clé à jour de la conversation

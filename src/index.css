@@ -391,6 +391,18 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--primary); 
 .ledger-action { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 2px; font-weight: 600; color: var(--primary); text-align: left; }
 .ledger-action + .ledger-action, .iban-toggle + .ledger-action { border-top: 1px solid var(--border); }
 .ledger-note { margin: 4px 2px 8px; }
+/* État des comptes : carte dans le chat + pop-up d'envoi */
+.debt-card { display: flex; flex-direction: column; gap: 6px; min-width: min(230px, 60vw); padding: 2px 0; }
+.debt-head { display: flex; align-items: center; gap: 6px; padding: 0 0 6px; color: inherit; text-align: left; border-bottom: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
+.debt-head b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.debt-row { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.debt-row.mine > span { font-weight: 700; }
+.debt-row small { opacity: .7; }
+.debt-iban { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 99px; font-size: 14px; font-weight: 700; background: var(--primary); color: var(--primary-text); }
+.bubble.mine .debt-iban { background: var(--bg); color: var(--text); }
+.debt-preview { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 12px; padding: 12px 14px; border-radius: 14px; background: var(--surface); }
+.debt-who { display: flex; flex-direction: column; min-width: 0; }
+.debt-who small { font-weight: 500; }
 .ledger-block .transfer { display: flex; align-items: center; gap: 8px; padding: 11px 6px; }
 .ledger-block .transfer > span { flex: 1; min-width: 0; }
 .transfer-amount { flex: none; }

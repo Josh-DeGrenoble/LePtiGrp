@@ -44,6 +44,14 @@ describe('messages', () => {
     expect(openMessage(key, 'conv', 2, 'cid-1', ct)).toBeNull()
     expect(openMessage(key, 'conv', 1, 'cid-2', ct)).toBeNull()
   })
+  it('état des comptes : gardé s’il est bien formé, ignoré sinon', () => {
+    const { key } = makeEpoch(alice, 'conv', 1, members())
+    const d = { l: '00000000-0000-4000-8000-000000000001', n: 'Annecy', t: [{ f: 'bob', fn: 'Bob', to: 'alice', tn: 'Alice', c: 2450 }] }
+    const open = (x: unknown) => openMessage(key, 'conv', 1, 'c', sealMessage(alice, key, 'conv', 1, 'c', { t: 'x', m: [], a: false, d: x as typeof d }))!.body.d
+    expect(open(d)).toEqual(d)
+    expect(open({ ...d, l: '../admin' })).toBeUndefined()
+    expect(open({ ...d, t: [{ ...d.t[0], c: -5 }] })).toBeUndefined()
+  })
   it('mauvaise clé : illisible', () => {
     const { key } = makeEpoch(alice, 'conv', 1, members())
     const other = makeEpoch(alice, 'conv', 1, members()).key

@@ -159,7 +159,17 @@ export type PhotoRef = { path: string; k: string; w: number; h: number; th: stri
 export type FileRef = { path: string; k: string; n: string; m: string; s: number }
 /** r : réponse à un message (client_id, auteur, extrait) */
 export type ReplyRef = { c: string; a: string | null; x: string }
-export type Body = { u: string; t: string; m: string[]; a: boolean; p?: PhotoRef; f?: FileRef; r?: ReplyRef }
+/** d : état de Comptes (l = id, n = nom, t = remboursements : f doit c centimes à to ; fn / tn = noms à l'envoi) */
+export type DebtRef = { l: string; n: string; t: { f: string; fn: string; to: string; tn: string; c: number }[] }
+export type Body = { u: string; t: string; m: string[]; a: boolean; p?: PhotoRef; f?: FileRef; r?: ReplyRef; d?: DebtRef }
+
+/** Contenu venu d'un autre téléphone : on ne garde que ce qui a la bonne forme */
+function readDebts(d: DebtRef | undefined): DebtRef | undefined {
+  if (!d || typeof d.l !== 'string' || !/^[0-9a-f-]{36}$/i.test(d.l) || typeof d.n !== 'string' || !Array.isArray(d.t)) return undefined
+  const t = d.t.filter((x) => x && [x.f, x.fn, x.to, x.tn].every((v) => typeof v === 'string') && Number.isInteger(x.c) && x.c > 0)
+    .slice(0, 100).map((x) => ({ f: x.f, fn: x.fn.slice(0, 60), to: x.to, tn: x.tn.slice(0, 60), c: x.c }))
+  return t.length ? { l: d.l, n: d.n.slice(0, 120), t } : undefined
+}
 
 // ---------- Fichiers (photos) ----------
 
@@ -204,7 +214,7 @@ export function openMessage(key: Uint8Array, conv: string, epoch: number, client
     const f = body.f && typeof body.f.path === 'string' && typeof body.f.k === 'string' && typeof body.f.n === 'string' && typeof body.f.m === 'string'
       ? { path: body.f.path, k: body.f.k, n: body.f.n.slice(0, 120), m: body.f.m, s: Number(body.f.s) || 0 } : undefined
     const r = body.r && typeof body.r.c === 'string' && typeof body.r.x === 'string' ? { c: body.r.c, a: typeof body.r.a === 'string' ? body.r.a : null, x: body.r.x.slice(0, 200) } : undefined
-    return { body: { ...body, m: Array.isArray(body.m) ? body.m : [], a: !!body.a, p, f, r }, sig: s, signed: `${ad}|${b}` }
+    return { body: { ...body, m: Array.isArray(body.m) ? body.m : [], a: !!body.a, p, f, r, d: readDebts(body.d) }, sig: s, signed: `${ad}|${b}` }
   } catch { return null }
 }
 
