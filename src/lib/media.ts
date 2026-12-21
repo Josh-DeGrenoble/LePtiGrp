@@ -8,7 +8,12 @@ import { reportCrash } from './crash'
 export type { PhotoRef, FileRef }
 const BUCKET = 'media'
 const MAX = 1600       // côté le plus long, en pixels
-const QUALITY = 0.8
+/** Option « Qualité d'origine » à l'envoi : pleine définition (jusqu'à 4096 px), JPEG 0,92 */
+export const HD_MAX = 4096
+// Réglage « façon WhatsApp » (14/12) : WebP 0,75 (≈ 120-180 Ko en 1600 px), JPEG 0,72 si le navigateur ne sait pas faire du WebP
+const WEBP_QUALITY = 0.75
+const JPEG_QUALITY = 0.72
+const HD_QUALITY = 0.92
 /** Taille max d'une vidéo envoyée (après compression) : le stockage gratuit fait 1 Go en tout */
 export const VIDEO_MAX = 20 * 1024 * 1024
 /** Taille max d'une vidéo choisie (elle est compressée en 720p avant l'envoi) */
@@ -16,8 +21,27 @@ export const VIDEO_INPUT_MAX = 600 * 1024 * 1024
 /** Plafond d'un fichier joint */
 export const FILE_MAX = 20 * 1024 * 1024
 
-const toBlob = (c: HTMLCanvasElement, q: number) =>
-  new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('Image illisible'))), 'image/jpeg', q))
+const toBlob = (c: HTMLCanvasElement, q: number, type = 'image/jpeg') =>
+  new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('Image illisible'))), type, q))
+
+/** Photo compressée : WebP si le navigateur sait l'encoder (Safari renvoie du PNG à la place), sinon JPEG */
+async function encodePhoto(c: HTMLCanvasElement, hd: boolean): Promise<Blob> {
+  if (hd) return toBlob(c, HD_QUALITY)
+  const webp = await toBlob(c, WEBP_QUALITY, 'image/webp').catch(() => null)
+  return webp?.type === 'image/webp' ? webp : toBlob(c, JPEG_QUALITY)
+}
+/** Canvas ramené à `max` px de côté (copie seulement si besoin) */
+function shrink(c: HTMLCanvasElement, max: number) {
+  const t = fitSize(c.width, c.height, max)
+  if (t.w === c.width && t.h === c.height) return c
+  const out = document.createElement('canvas')
+  out.width = t.w; out.height = t.h
+  const g = out.getContext('2d')!
+  g.imageSmoothingQuality = 'high'
+  g.drawImage(c, 0, 0, t.w, t.h)
+  return out
+}
+const photoMime = (ref: PhotoRef) => ref.v ? safeVideoType(ref.v.m) : ref.t === 'webp' ? 'image/webp' : 'image/jpeg'
 
 export async function loadImage(src: Blob): Promise<HTMLImageElement> {
   const url = URL.createObjectURL(src)
@@ -103,11 +127,11 @@ function drawOriented(src: CanvasImageSource, w: number, h: number, o: number) {
  * Photo prête à retoucher : redressée (EXIF, même sur un vieux navigateur), ramenée à 1600 px,
  * puis tournée de `quarter` quarts de tour vers la droite (bouton « pivoter » de l'éditeur).
  */
-export async function orientedPhoto(file: Blob, quarter = 0): Promise<HTMLCanvasElement> {
+export async function orientedPhoto(file: Blob, quarter = 0, max = MAX): Promise<HTMLCanvasElement> {
   const img = await loadImage(file)
   const o = (await browserAppliesExif()) ? 1 : exifOrientation(await file.slice(0, 128 * 1024).arrayBuffer())
   // dimensions telles que décodées (capteur si le navigateur ignore l'EXIF), ramenées à 1600 px
-  const fit = fitSize(img.naturalWidth, img.naturalHeight)
+  const fit = fitSize(img.naturalWidth, img.naturalHeight, max)
   const base = drawOriented(img, fit.w, fit.h, o)
   const q = ((quarter % 4) + 4) % 4
   return q ? drawOriented(base, base.width, base.height, [1, 6, 3, 8][q]) : base
@@ -122,17 +146,20 @@ function thumbnail(src: CanvasImageSource, w: number, h: number) {
   return c.toDataURL('image/jpeg', 0.5)
 }
 
-/** Chiffre la photo (canvas déjà à la bonne taille) et l'envoie ; renvoie la référence à mettre dans le message */
-export async function uploadPhoto(conv: string, clientId: string, canvas: HTMLCanvasElement): Promise<PhotoRef> {
+/** Chiffre la photo et l'envoie ; renvoie la référence à mettre dans le message.
+ *  hd = « Qualité d'origine » : définition gardée (HD_MAX), JPEG 0,92 ; sinon 1600 px en WebP (façon WhatsApp). */
+export async function uploadPhoto(conv: string, clientId: string, source: HTMLCanvasElement, hd = false): Promise<PhotoRef> {
   if (!navigator.onLine) throw new Error('Il faut du réseau pour envoyer une photo.')
   await ready()
-  const jpeg = new Uint8Array(await (await toBlob(canvas, QUALITY)).arrayBuffer())
-  const { key, data } = sealFile(jpeg)
+  const canvas = shrink(source, hd ? HD_MAX : MAX)
+  const blob = await encodePhoto(canvas, hd)
+  const bytes = new Uint8Array(await blob.arrayBuffer())
+  const { key, data } = sealFile(bytes)
   const path = `${conv}/${clientId}`
   const { error } = await supabase.storage.from(BUCKET).upload(path, new Blob([data as BlobPart]), { contentType: 'application/octet-stream', upsert: true })
   if (error) throw error
-  const ref = { path, k: key, w: canvas.width, h: canvas.height, th: thumbnail(canvas, canvas.width, canvas.height) }
-  urls.set(path, URL.createObjectURL(new Blob([jpeg as BlobPart], { type: 'image/jpeg' })))  // déjà en clair ici : pas besoin de la retélécharger
+  const ref: PhotoRef = { path, k: key, w: canvas.width, h: canvas.height, th: thumbnail(canvas, canvas.width, canvas.height), ...(blob.type === 'image/webp' ? { t: 'webp' as const } : {}) }
+  urls.set(path, URL.createObjectURL(new Blob([bytes as BlobPart], { type: blob.type })))  // déjà en clair ici : pas besoin de la retélécharger
   return ref
 }
 
@@ -174,7 +201,7 @@ export function photoUrl(ref: PhotoRef): Promise<string | null> {
       if (!sealed) return null
       const plain = openFile(sealed, ref.k)
       if (!plain) return null
-      const url = URL.createObjectURL(new Blob([plain as BlobPart], { type: ref.v ? safeVideoType(ref.v.m) : 'image/jpeg' }))
+      const url = URL.createObjectURL(new Blob([plain as BlobPart], { type: photoMime(ref) }))
       urls.set(ref.path, url)
       return url
     })().finally(() => loading.delete(ref.path))
@@ -195,7 +222,7 @@ export function photoName(ref: PhotoRef, at?: string) {
   const d = at ? new Date(at) : null
   const p = (n: number) => String(n).padStart(2, '0')
   const when = d ? `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}h${p(d.getMinutes())}` : 'photo'
-  return `LePtiGrp-${when}-${ref.path.slice(-4)}.${ref.v ? (ref.v.m.includes('webm') ? 'webm' : ref.v.m.includes('quicktime') ? 'mov' : 'mp4') : 'jpg'}`
+  return `LePtiGrp-${when}-${ref.path.slice(-4)}.${ref.v ? (ref.v.m.includes('webm') ? 'webm' : ref.v.m.includes('quicktime') ? 'mov' : 'mp4') : ref.t === 'webp' ? 'webp' : 'jpg'}`
 }
 
 /** Enregistre un fichier (Téléchargements du téléphone) */
@@ -211,7 +238,7 @@ export function saveFile(blob: Blob, name: string) {
 export async function downloadPhoto(ref: PhotoRef, at?: string) {
   const bytes = await photoBytes(ref)
   if (!bytes) throw new Error(ref.v ? 'Vidéo indisponible.' : 'Photo indisponible.')
-  saveFile(new Blob([bytes as BlobPart], { type: ref.v ? safeVideoType(ref.v.m) : 'image/jpeg' }), photoName(ref, at))
+  saveFile(new Blob([bytes as BlobPart], { type: photoMime(ref) }), photoName(ref, at))
 }
 
 /** Plusieurs photos / vidéos d'un coup : déchiffrées ici puis rangées dans un seul .zip (une seule demande de téléchargement) */
@@ -276,8 +303,8 @@ async function probeVideo(file: Blob): Promise<VideoInfo> {
 }
 
 const VIDEO_LONG_SIDE = 1280   // 720p
-const VIDEO_BITRATE = 1_800_000
-/** Vidéo recompressée sur le téléphone (720p, ~1,8 Mbit/s, ≈ 14 Mo la minute) avec WebCodecs (rapide).
+const VIDEO_BITRATE = 1_200_000
+/** Vidéo recompressée sur le téléphone (720p, ~1,2 Mbit/s façon WhatsApp, ≈ 10 Mo la minute) avec WebCodecs (rapide).
  *  null si le téléphone ne sait pas faire (format pas décodable, pas d'encodeur) ou si le résultat n'est pas plus léger. */
 export async function compressVideo(file: File, onPct?: (pct: number) => void): Promise<File | null> {
   if (typeof VideoEncoder === 'undefined') return null
@@ -371,15 +398,19 @@ export async function recordVideo(file: File, onPct?: (pct: number) => void): Pr
 
 /** Compresse (si utile), chiffre et envoie la vidéo ; renvoie la référence à mettre dans le message.
  *  onPct : avancement de la compression (0 à 100) ; slow = plan B en cours (prend la durée de la vidéo). */
-export async function uploadVideo(conv: string, clientId: string, original: File, onPct?: (pct: number, slow?: boolean) => void): Promise<PhotoRef> {
+export async function uploadVideo(conv: string, clientId: string, original: File, onPct?: (pct: number, slow?: boolean) => void, hd = false): Promise<PhotoRef> {
   if (!navigator.onLine) throw new Error('Il faut du réseau pour envoyer une vidéo.')
   if (original.size > VIDEO_INPUT_MAX) throw new Error(`Vidéo trop lourde (${mb(original.size)}). Coupe-la avant de l'envoyer.`)
   // aperçu et durée pris sur l'original (le fichier réenregistré n'a pas toujours sa durée)
   const info = await probeVideo(original)
   let file = original
-  if (original.size > 6 * 1024 * 1024) {
+  // toujours recompressée (façon WhatsApp) sauf toute petite ; « Qualité d'origine » : seulement si elle dépasse 20 Mo.
+  // Plan B (réenregistrement, aussi long que la vidéo) seulement si elle est lourde.
+  const fast = hd ? original.size > VIDEO_MAX : original.size > 1024 * 1024
+  const slow = original.size > (hd ? VIDEO_MAX : 6 * 1024 * 1024)
+  if (fast) {
     file = (await compressVideo(original, (p) => onPct?.(p)))
-      ?? (await recordVideo(original, (p) => onPct?.(p, true)))
+      ?? (slow ? await recordVideo(original, (p) => onPct?.(p, true)) : null)
       ?? original
   }
   if (file.size > VIDEO_MAX) throw new Error(file === original
