@@ -3,7 +3,7 @@ import { linkify } from '../../lib/linkify'
 import { PollCard } from '../../components/PollCard'
 import { memo, useEffect, useRef, useState, type ReactNode } from 'react'
 import { isPinned, type Member, type Message } from '../../lib/supabase'
-import { dropPending, retryPending, type Pending } from '../../lib/network'
+import { cancelPending, retryPending, type Pending } from '../../lib/network'
 import { hhmm, remaining, deletedLabel } from '../../lib/format'
 import { Avatar, colorOf } from '../../components/Avatar'
 import { IconPin, IconMore, IconSmilePlus } from '../../components/Icons'
@@ -185,9 +185,12 @@ export function PendingLine({ p, replyName }: { p: Pending; replyName: (uid: str
         <div className="line-status">⚠️ Non envoyé</div>
         <div className="pending-actions">
           <button onClick={() => retryPending(p.client_id)}>Réessayer</button>
-          <button onClick={() => dropPending(p.client_id)}>Supprimer</button>
+          <button onClick={() => cancelPending(p.client_id)}>Supprimer</button>
         </div>
-      </> : slow && <div className="line-status"><span className="spinner" aria-hidden /> En attente de réseau</div>}
+      </> : slow && <div className="line-status">
+        <span className="spinner" aria-hidden /> {navigator.onLine ? 'Envoi…' : 'En attente de réseau'}
+        <button className="pending-cancel" onClick={() => cancelPending(p.client_id)}>Annuler</button>
+      </div>}
     </div>
   )
 }

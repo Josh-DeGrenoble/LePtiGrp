@@ -597,6 +597,7 @@ button.srow:active, label.srow:active { background: var(--surface2); }
 .line.slow { opacity: .75; }
 .line.failed { background: var(--danger); color: #fff; margin: 2px -6px; padding: 4px 6px; }
 .line-status { font-size: 12px; opacity: .85; margin-top: 2px; display: flex; align-items: center; gap: 5px; }
+.line-status .pending-cancel { margin-left: 6px; font-weight: 700; text-decoration: underline; color: inherit; }
 .tick { margin-left: 3px; animation: fade .3s; }
 .pw-rule { margin: -4px 4px 0; font-size: 13px; color: var(--muted); }
 .pw-rule.ok { color: #10b981; font-weight: 600; }

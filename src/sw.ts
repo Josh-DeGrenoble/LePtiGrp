@@ -56,6 +56,8 @@ type Payload = { title: string; body: string; url: string; tag: string
   mid?: number
   /** message supprimé : on remplace sa ligne dans la notif déjà affichée (rien de nouveau à montrer) */
   deleted?: boolean
+  /** message annulé pendant l'envoi (cancel.sql) : sa ligne est retirée, la notif fermée s'il n'en reste aucune */
+  erase?: boolean
   e2ee?: { c: string; e: number; id: string; ct: string; a: string; prefix: string } }
 
 /** Déchiffre le message reçu avec les clés gardées sur le téléphone ; sinon texte neutre du serveur */
@@ -164,6 +166,22 @@ async function eraseLine(d: Payload) {
       const data = n.data as { url?: string; lines?: string[]; mids?: (number | null)[]; n?: number } | null
       const i = data?.mids?.indexOf(d.mid ?? -1) ?? -1
       if (!data?.lines || i < 0) continue
+      if (d.erase) {
+        const lines = data.lines.filter((_, j) => j !== i)
+        const mids = data.mids!.filter((_, j) => j !== i)
+        const left = Math.max(0, (data.n ?? data.lines.length) - 1)
+        if (!lines.length || !left) {
+          n.close()
+          await skip({ ...d, title: 'Message annulé' }, 'notif retirée')
+          return
+        }
+        const base = n.title.replace(/ · \d+ messages$/, '')
+        await self.registration.showNotification(left > 1 ? `${base} · ${left} messages` : base, {
+          body: lines.join('\n'), tag: n.tag || undefined, renotify: false, silent: true, data: { ...data, lines, mids, n: left },
+          icon: logoPng(seasonOf()), badge: '/badge-v1.png',
+        } as NotificationOptions)
+        return await phoneLog({ t: Date.now(), mid: d.mid, title: 'Message annulé', shown: true, why: 'ligne retirée' })
+      }
       const lines = data.lines.map((l, j) => (j === i ? d.body : l))
       await self.registration.showNotification(n.title, {
         body: lines.join('\n'), tag: n.tag || undefined, renotify: false, silent: true, data: { ...data, lines },
@@ -171,7 +189,7 @@ async function eraseLine(d: Payload) {
       } as NotificationOptions)
       return await phoneLog({ t: Date.now(), mid: d.mid, title: 'Message supprimé', shown: true, why: 'ligne remplacée' })
     }
-    await skip({ ...d, title: 'Message supprimé' }, 'notif déjà fermée')
+    await skip({ ...d, title: d.erase ? 'Message annulé' : 'Message supprimé' }, 'notif déjà fermée')
   } catch { /* rien */ }
 }
 

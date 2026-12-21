@@ -236,13 +236,26 @@ async function sendDeleted(message_id: number) {
   return Response.json({ sent: results.filter((r) => r.status === 'fulfilled').length, total: results.length })
 }
 
+/** Message annulé pendant l'envoi (cancel.sql) : déjà effacé de la base, sa ligne disparaît de la notif des autres */
+async function sendCancelled(message_id: number, conv: string, actor: string, at: string) {
+  if (!message_id || !conv) return new Response('bad request', { status: 400 })
+  const { data: members } = await db.from('members').select('user_id, last_read_at').eq('conversation_id', conv)
+  const users = ((members ?? []) as { user_id: string; last_read_at: string | null }[])
+    .filter((m) => m.user_id !== actor && (!m.last_read_at || Date.parse(m.last_read_at) < Date.parse(at))).map((m) => m.user_id)
+  if (!users.length) return new Response('nobody')
+  const { data: subs } = await db.from('push_subscriptions').select('*').in('user_id', users)
+  const payload = JSON.stringify({ deleted: true, erase: true, title: '', body: '', url: `/c/${conv}`, tag: `${conv}-message`, mid: message_id })
+  const results = await sendAll(subs ?? [], payload)
+  return Response.json({ sent: results.filter((r) => r.status === 'fulfilled').length, total: results.length })
+}
+
 const TOOL_PATH: Record<string, string> = { list: 'notes', ledger: 'accounts', poll: 'polls', event: 'calendar', santa: 'santa' }
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   if (!req.headers.get('x-push-secret')) return sendTest(req)
   if (req.headers.get('x-push-secret') !== Deno.env.get('PUSH_SECRET')) return new Response('forbidden', { status: 403 })
-  const body = await req.json() as { event: 'message' | 'pin' | 'reminders' | 'usage' | 'purge' | 'purge_file' | 'purge_event_file' | 'purge_paths' | 'invite' | 'santa' | 'shared' | 'deleted' | 'new_user'; message_id: number; user_id?: string; title?: string; body?: string; event_id?: string; santa_id?: string; actor?: string; kind?: string; tool_id?: string; to?: string[]; pct?: number; conv?: string; file?: string; bucket?: string; paths?: unknown }
+  const body = await req.json() as { event: 'message' | 'pin' | 'reminders' | 'usage' | 'purge' | 'purge_file' | 'purge_event_file' | 'purge_paths' | 'invite' | 'santa' | 'shared' | 'deleted' | 'cancelled' | 'new_user'; message_id: number; at?: string; user_id?: string; title?: string; body?: string; event_id?: string; santa_id?: string; actor?: string; kind?: string; tool_id?: string; to?: string[]; pct?: number; conv?: string; file?: string; bucket?: string; paths?: unknown }
   const { event, message_id } = body
   if (event === 'reminders') return sendReminders()
   if (event === 'usage') return sendUsage(body.kind as 'db' | 'storage', body.pct!)
@@ -252,6 +265,7 @@ Deno.serve(async (req) => {
   if (event === 'purge_event_file') return purgeEventFile(body.event_id ?? '', body.file ?? '')
   if (event === 'invite') return sendInvite(body.event_id ?? '')
   if (event === 'deleted') return sendDeleted(message_id)
+  if (event === 'cancelled') return sendCancelled(message_id, body.conv ?? '', body.actor ?? '', body.at ?? '')
   if (event === 'new_user') return sendNewUser(body.user_id ?? '', body.title ?? '👤 Nouveau compte', body.body ?? '')
   if (event === 'santa') return sendSanta(body.santa_id ?? '', body.actor)
   if (event === 'shared') return sendShared(body.kind ?? '', body.tool_id ?? '', body.actor ?? '', body.to ?? [])
