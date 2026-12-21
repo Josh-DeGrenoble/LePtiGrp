@@ -9,7 +9,7 @@ export function sections(list: List | null, items: ListItem[]): Section[] {
   const cats = [...(list?.categories ?? [])]
   for (const i of items) if (i.category && !cats.includes(i.category)) cats.push(i.category)
   return [null, ...cats].map((cat) => ({
-    cat, items: items.filter((i) => (i.category ?? null) === cat).sort((a, b) => pos(a) - pos(b)),
+    cat, items: items.filter((i) => (i.category ?? null) === cat).sort((a, b) => pos(a) - pos(b) || a.id - b.id),
   }))
 }
 

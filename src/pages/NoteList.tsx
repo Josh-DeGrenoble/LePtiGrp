@@ -101,12 +101,33 @@ export default function NoteList() {
     setList((l) => l && { ...l, categories })
     return run(dbWrite({ table: 'lists', op: 'update', values: { categories }, match: { id } }))
   }
-  const cats = () => sections(list, items).slice(1).map((s) => s.cat!)
+  // Dernier état affiché : une action qui attend (confirmation, serveur) ou une ligne d'ajout qui se ferme repart du bon
+  const latest = useRef({ list, items })
+  latest.current = { list, items }
+  const secsNow = () => sections(latest.current.list, latest.current.items)
+  const cats = () => secsNow().slice(1).map((s) => s.cat!)
+  // Catégories renommées ou supprimées pendant l'édition : un texte encore en cours de saisie dans l'une d'elles suit
+  // (sinon il recréait l'ancienne catégorie)
+  const movedCats = useRef(new Map<string, string | null>())
+  /** Renomme (to) ou supprime (null) une catégorie : éléments et ordre changent ensemble à l'écran, puis partent au serveur */
+  const replaceCategory = async (from: string, to: string | null) => {
+    lastLocal.current = Date.now()
+    const categories = cats().flatMap((c) => (c !== from ? [c] : to === null ? [] : [to]))
+    movedCats.current.set(from, to)
+    if (to !== null) movedCats.current.delete(to)
+    setItems((its) => its.map((i) => (i.category === from ? { ...i, category: to } : i)))
+    setList((l) => l && { ...l, categories })
+    await run(dbWrite({ table: 'list_items', op: 'update', values: { category: to }, match: { list_id: id, category: from } }))
+    lastLocal.current = Date.now()
+    run(dbWrite({ table: 'lists', op: 'update', values: { categories }, match: { id } }))
+  }
 
   const act: EditorActions = {
     update: updateItem,
-    add: async (content, cat, quantity) => {
-      const last = sections(list, items).find((s) => s.cat === cat)?.items.at(-1)
+    add: async (content, inCat, quantity) => {
+      let cat = inCat
+      while (cat !== null && movedCats.current.has(cat)) cat = movedCats.current.get(cat)!
+      const last = secsNow().find((s) => s.cat === cat)?.items.at(-1)
       const values = { list_id: id, content, quantity, category: cat, position: between(last) }
       const temp = tempId()
       const { data, error } = await dbWrite({ table: 'list_items', op: 'insert', values, temp })
@@ -119,12 +140,11 @@ export default function NoteList() {
       setItems((its) => its.filter((i) => i.id !== item.id))
       run(dbWrite({ table: 'list_items', op: 'delete', match: { id: item.id } }))
     },
-    addCategory: (name) => { if (!cats().includes(name)) setCategories([...cats(), name]) },
-    renameCategory: async (from, to) => {
-      if (cats().includes(to)) return notify('Cette catégorie existe déjà.')
-      setItems((its) => its.map((i) => (i.category === from ? { ...i, category: to } : i)))
-      await run(dbWrite({ table: 'list_items', op: 'update', values: { category: to }, match: { list_id: id, category: from } }))
-      setCategories(cats().map((c) => (c === from ? to : c)))
+    addCategory: (name) => { if (!cats().includes(name)) { movedCats.current.delete(name); setCategories([...cats(), name]) } },
+    renameCategory: (from, to) => {
+      if (cats().includes(to)) { notify('Cette catégorie existe déjà.'); return false }
+      replaceCategory(from, to)
+      return true
     },
     moveCategory: (cat, dir) => {
       const l = cats(), i = l.indexOf(cat), j = i + dir
@@ -135,9 +155,7 @@ export default function NoteList() {
     removeCategory: async (cat) => {
       const n = items.filter((i) => i.category === cat).length
       if (n && !(await ask(`Supprimer la catégorie « ${cat} » ? Ses ${n} élément${n > 1 ? 's' : ''} passeront dans « Sans catégorie ».`))) return
-      setItems((its) => its.map((i) => (i.category === cat ? { ...i, category: null } : i)))
-      await run(dbWrite({ table: 'list_items', op: 'update', values: { category: null }, match: { list_id: id, category: cat } }))
-      setCategories(cats().filter((c) => c !== cat))
+      replaceCategory(cat, null)
     },
   }
 
