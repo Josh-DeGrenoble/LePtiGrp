@@ -28,7 +28,8 @@ import { EmptyState } from '../components/EmptyState'
 import { pollEmojiOf, withPollEmoji } from '../lib/polls'
 import { TOOL_PATH, type Reaction, Line, Activity, SeenRow, QuickBar, PendingLine, EMOJIS } from './chat/Line'
 import { Composer } from './chat/Composer'
-import { isEventCreation, useChatEvents, dispoOf, DispoLines, DispoBar, HoursSheet, saveReply, spanLabel, toMin } from '../components/EventDispo'
+import { isEventCreation, useChatEvents, dispoOf, DispoLines, DispoBar, HoursSheet, saveReply } from '../components/EventDispo'
+import { spanLabel, toMin } from '../lib/dispo'
 import { isPhotoMsg, PhotoGrid, type Seg } from './chat/Media'
 import { keepBig, MenuPreview, Fold, SwipeRow, ChatSkeleton, dayLabel, follows, type Item } from './chat/parts'
 /** Critères combinables : des types (épinglés, sondages, activité des outils) OU entre eux, ET des auteurs (OU entre eux) */
@@ -472,7 +473,7 @@ export default function Chat() {
         <DispoLines d={d} flex={flex} />
       </div>,
       foot: <button type="button" className="dispo-me" onClick={(e) => { e.stopPropagation(); setHoursFor(ev) }}>
-        {!mine ? 'Je viens ?' : !mine.going ? 'Moi : ✗ ✎' : flex && mine.from_time ? `Moi : ${spanLabel(toMin(mine.from_time), toMin(mine.to_time))} ✎` : 'Moi : ✓ ✎'}
+        {!mine ? 'Je viens ?' : !mine.going ? 'Moi : ✗ ✎' : flex && (mine.from_time || mine.to_time) ? `Moi : ${spanLabel(toMin(mine.from_time), toMin(mine.to_time))} ✎` : 'Moi : ✓ ✎'}
       </button>,
     }
   }
