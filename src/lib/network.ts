@@ -39,6 +39,9 @@ const KEY = 'outbox'
 const listeners = new Set<() => void>()
 let outbox: Pending[] = readCache<Pending[]>(KEY, [])
 let flushing = false
+// Message en train de partir (chiffrement + envoi) et ceux annulés pendant ce temps
+let inFlight: string | null = null
+const cancelled = new Set<string>()
 
 // Message enregistré par le serveur : transmis tout de suite au chat, sans attendre le temps réel
 // (sinon il disparaît un instant entre la fin de l'envoi et son retour)
@@ -67,6 +70,20 @@ export function queueMessage(m: Omit<Pending, 'client_id' | 'created_at'> & { cl
 }
 
 export function dropPending(clientId: string) { set(outbox.filter((p) => p.client_id !== clientId)) }
+
+/** Annule un message en cours d'envoi : il disparaît tout de suite et complètement. Encore dans la file :
+ *  il ne part jamais. Déjà en route : effacé du serveur dès qu'il y arrive (cancel_message, cancel.sql).
+ *  Sa photo / vidéo / son fichier, déjà envoyé dans le stockage, est effacé aussi. */
+export function cancelPending(clientId: string) {
+  const p = outbox.find((x) => x.client_id === clientId)
+  if (!p) return
+  if (inFlight === clientId) cancelled.add(clientId)
+  else if (p.photo || p.file) void supabase.storage.from('media').remove([`${p.conversation_id}/${clientId}`]).catch(() => {})
+  dropPending(clientId)
+}
+const eraseSent = (clientId: string) => supabase.rpc('cancel_message', { cid: clientId }).then(({ error }) => {
+  if (error) console.warn('annulation', error.message)
+}, () => {})
 export function retryPending(clientId: string) {
   set(outbox.map((p) => (p.client_id === clientId ? { ...p, failed: undefined } : p))); flushOutbox()
 }
@@ -77,22 +94,34 @@ export async function flushOutbox() {
   flushing = true
   try {
     for (const p of outbox.filter((x) => !x.failed)) {
+      if (!outbox.some((x) => x.client_id === p.client_id)) continue  // annulé entre-temps
       const { failed: _f, created_at: _c, photo, file, reply: _r, snap, ...row } = p
       // photo / vidéo envoyée en caché : invisible chez les autres tant qu'ils ne l'ont pas ouverte (snap.sql)
       const media_kind = photo ? (photo.v ? 'video' : 'photo') : file ? 'file' : null
       // Chiffré juste avant l'envoi, avec la clé à jour de la conversation
       let error: { message: string } | null
+      inFlight = p.client_id
+      let tried = false
       try {
         const enc = await encryptMessage(p)
+        if (cancelled.has(p.client_id)) throw new Error('cancelled')
         let data: Message[] | null
         const base = { ...row, ...enc, content: null, has_media: !!(photo || file), ...(snap && photo ? { snap: true } : {}) }
+        tried = true
         const up = (r: object) => supabase.from('messages').upsert(r, { onConflict: 'client_id', ignoreDuplicates: true }).select()
         ;({ data, error } = await up(media_kind ? { ...base, media_kind } : base))
         // snap.sql pas encore lancé : on envoie quand même (la photo restera visible tout de suite chez les autres)
         if (error && media_kind && /media_kind/.test(error.message)) ({ data, error } = await up(base))
-        if (!error) data?.forEach((m) => sentListeners.forEach((l) => l(m)))
+        if (!error && !cancelled.has(p.client_id)) data?.forEach((m) => sentListeners.forEach((l) => l(m)))
       } catch (e) {
         error = { message: (e as Error)?.message ?? String(e) }
+      } finally { inFlight = null }
+      // annulé pendant l'envoi : déjà retiré de la file (et du serveur s'il y était arrivé)
+      if (cancelled.delete(p.client_id)) {
+        // parti quand même (ou réponse perdue en route) : effacé du serveur
+        if (tried) await eraseSent(p.client_id)
+        if (p.photo || p.file) void supabase.storage.from('media').remove([`${p.conversation_id}/${p.client_id}`]).catch(() => {})
+        continue
       }
       if (!error) { set(outbox.filter((x) => x.client_id !== p.client_id)); continue }
       // Erreur réseau : on réessaiera ; erreur refusée par le serveur (droits…) : on la signale

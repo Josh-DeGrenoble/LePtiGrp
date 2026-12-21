@@ -207,6 +207,7 @@ with c(ordre, fichier, type, a, b) as (values
   (46, 'housekeeping.sql',  'table',  'housekeeping_log', null), (46, 'housekeeping.sql', 'fn', 'orphan_files', null),
   (46, 'housekeeping.sql',  'fn',     'run_housekeeping', null), (46, 'housekeeping.sql', 'cron', 'housekeeping', null),
   (46, 'housekeeping.sql',  'noexec', 'public.run_housekeeping()', null),
+  (47, 'cancel.sql',        'fn',     'cancel_message', null),
 
   -- contrôles généraux (pas un fichier) : toutes les tables protégées par RLS, aucun compte de test (outils/seed.sql)
   (99, 'contrôles généraux', 'rls', 'public', null), (99, 'contrôles généraux', 'notest', null, null)
