@@ -258,10 +258,12 @@ export function PhotoEditor({ file, onCancel, onSend }: {
     setStrokes(last.strokes); setTexts(last.texts)
     setHistory((h) => h.slice(0, -1))
   }
+  const sendLock = useRef(false)  // anti double appui (busy n'est à jour qu'au rendu suivant)
   const send = async () => {
-    if (!canvas.current) return
+    if (!canvas.current || sendLock.current) return
+    sendLock.current = true
     setBusy(true); setErr('')
-    try { await onSend(canvas.current, caption.trim(), snap) } catch (e) { setErr((e as Error).message ?? String(e)); setBusy(false) }
+    try { await onSend(canvas.current, caption.trim(), snap) } catch (e) { setErr((e as Error).message ?? String(e)); setBusy(false); sendLock.current = false }
   }
 
   // aperçu de la saisie à la taille réelle du texte sur la photo
