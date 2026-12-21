@@ -202,6 +202,7 @@ with c(ordre, fichier, type, a, b) as (values
   (44, 'event-notes.sql',   'trg',    'zzz_on_event_autopin', null), (44, 'event-notes.sql', 'src', 'notify_push', 'autopin'),
   (44, 'event-notes.sql',   'col',    'events', 'flex'), (44, 'event-notes.sql', 'col', 'event_replies', 'to_time'),
   (44, 'event-notes.sql',   'upd',    'events', 'flex'), (44, 'event-notes.sql', 'src', 'activity_event_reply', 'fmt_span'),
+  (44, 'event-notes.sql',   'src',    'fmt_span', 'jusqu'),
   (45, 'expense_shares.sql', 'col', 'expenses', 'split_mode'), (45, 'expense_shares.sql', 'col', 'expenses', 'shares'),
   (45, 'expense_shares.sql', 'fn', 'expense_part', null), (45, 'expense_shares.sql', 'src', 'ledger_balance', 'expense_part'),
   (46, 'housekeeping.sql',  'table',  'housekeeping_log', null), (46, 'housekeeping.sql', 'fn', 'orphan_files', null),

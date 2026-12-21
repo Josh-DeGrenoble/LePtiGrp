@@ -8,6 +8,7 @@ import { Sheet, SheetAction } from './Sheet'
 import { Avatar } from './Avatar'
 import { IconBack } from './Icons'
 import { useSwipeX } from '../lib/swipeX'
+import { dispoRange, dispoSlots, dispoTicks, hasHours, hm, isHere, spanLabel, toMin } from '../lib/dispo'
 
 /** Message « 📅 … » de création d'un événement (pas celui de sa suppression) */
 export const isEventCreation = (m: Message) => m.kind === 'activity' && m.tool === 'event' && !!m.tool_new && !!m.tool_id && !(m.content ?? '').startsWith('🗑')
@@ -39,15 +40,6 @@ export function useChatEvents(convId: string, messages: Message[]) {
   return { replies, flexOf: (id: string) => !!events.find((e) => e.id === id)?.flex, reload: () => setTick((n) => n + 1) }
 }
 
-// ---------- Heures ----------
-const DAY = 24 * 60
-/** « 19:30:00 » → 1170 (minutes) */
-export const toMin = (t: string | null | undefined) => { if (!t) return null; const [h, m] = t.split(':').map(Number); return h * 60 + (m || 0) }
-/** 1170 → « 19h30 », 1140 → « 19h », 1440 → « minuit » */
-export const hm = (m: number) => m >= DAY ? 'minuit' : `${Math.floor(m / 60)}h${m % 60 ? String(m % 60).padStart(2, '0') : ''}`
-/** « 19h–23h », « dès 19h » */
-export const spanLabel = (from: number | null | undefined, to: number | null | undefined) => from == null ? '' : to == null ? `dès ${hm(from)}` : `${hm(from)}–${hm(to)}`
-
 export type Person = { id: string; name: string; avatar?: string | null; from?: number | null; to?: number | null }
 export type Dispo = { yes: Person[]; no: Person[]; wait: Person[] }
 
@@ -62,46 +54,39 @@ export function dispoOf(eventId: string, replies: EventReply[], people: Person[]
 /** ✓ / ✗ / ? sur trois lignes ; les heures de chacun si l'événement est « chacun ses heures » */
 export function DispoLines({ d, flex }: { d: Dispo; flex?: boolean }) {
   return <div className="dispo-lines">
-    <div className="dispo-line yes"><b>✓</b><span>{d.yes.length ? d.yes.map((p, i) => <Fragment key={p.id}>{i > 0 && ', '}<span>{p.name}{flex && p.from != null && <small> {spanLabel(p.from, p.to)}</small>}</span></Fragment>) : <i>personne pour l'instant</i>}</span></div>
+    <div className="dispo-line yes"><b>✓</b><span>{d.yes.length ? d.yes.map((p, i) => <Fragment key={p.id}>{i > 0 && ', '}<span>{p.name}{flex && hasHours(p) && <small> {spanLabel(p.from, p.to)}</small>}</span></Fragment>) : <i>personne pour l'instant</i>}</span></div>
     {d.no.length > 0 && <div className="dispo-line no"><b>✗</b><span>{d.no.map((p) => p.name).join(', ')}</span></div>}
     {d.wait.length > 0 && <div className="dispo-line wait"><b>?</b><span>{d.wait.map((p) => p.name).join(', ')}</span></div>}
   </div>
 }
 
-const STEP = 30
 /**
- * Barre des heures : du 1er arrivé au dernier parti (minuit si pas d'heure de fin), par tranches de 30 min,
+ * Barre des heures (échelle : dispoRange), par tranches de 30 min,
  * plus foncée quand il y a plus de monde. 👥 au-dessus du moment où il y a le plus de monde.
  */
 export function DispoBar({ yes }: { yes: Person[] }) {
   const [slot, setSlot] = useState<number | null>(null)
-  const spans = yes.filter((p) => p.from != null).map((p) => [p.from!, p.to ?? DAY] as const)
-  if (!spans.length) return null
-  const start = Math.floor(Math.min(...spans.map((s) => s[0])) / 60) * 60
-  const end = Math.min(DAY, Math.ceil(Math.max(...spans.map((s) => s[1])) / 60) * 60)
-  const cells = Array.from({ length: Math.max(1, (end - start) / STEP) }, (_, i) => {
-    const a = start + i * STEP
-    return spans.filter(([f, t]) => f < a + STEP && t > a).length  // présent pendant (une partie de) la tranche
-  })
+  const range = dispoRange(yes)
+  if (!range) return null
+  const { start, end } = range
+  const slots = dispoSlots(range)
   // toucher une tranche : qui est là (même feuille que « Vu par » / réactions), ← → tranche d'avant / d'après
-  const timed = yes.filter((p) => p.from != null)
-  const here = (i: number) => { const a = start + i * STEP; return timed.filter((p) => p.from! < a + STEP && (p.to ?? DAY) > a) }
+  const here = (i: number) => yes.filter((p) => isHere(p, ...slots[i]))
+  const cells = slots.map((_, i) => here(i).length)
   const max = Math.max(...cells)
   const first = cells.indexOf(max)
   // pic = 1re suite de tranches au maximum
   let peakEnd = first; while (peakEnd + 1 < cells.length && cells[peakEnd + 1] === max) peakEnd++
-  const pct = (i: number) => `${(i / cells.length) * 100}%`
-  const hours = Array.from({ length: (end - start) / 60 + 1 }, (_, i) => start + i * 60)
-  const every = hours.length > 7 ? 2 : 1
+  const pct = (m: number) => `${((m - start) / (end - start)) * 100}%`
   return <div className="dispo-bar-wrap">
-    <div className="dispo-peak-mark" style={{ left: pct(first), width: `calc(${pct(peakEnd + 1)} - ${pct(first)})` }}>👥 {max}</div>
+    <div className="dispo-peak-mark" style={{ left: pct(slots[first][0]), width: `calc(${pct(slots[peakEnd][1])} - ${pct(slots[first][0])})` }}>👥 {max}</div>
     <div className="dispo-bar">
-      {cells.map((n, i) => <button type="button" key={i} style={{ '--n': n / max } as React.CSSProperties} aria-label={`${hm(start + i * STEP)} : ${n} présent${n > 1 ? 's' : ''}`}
+      {cells.map((n, i) => <button type="button" key={slots[i][0]} style={{ '--n': n / max, flexGrow: slots[i][1] - slots[i][0] } as React.CSSProperties} aria-label={`${hm(slots[i][0])} : ${n} présent${n > 1 ? 's' : ''}`}
         onClick={(e) => { e.stopPropagation(); setSlot(i) }} />)}
     </div>
-    <div className="dispo-ticks">{hours.map((h, i) => <span key={h} style={{ left: pct((h - start) / STEP) }}>{i % every === 0 || i === hours.length - 1 ? hm(h) : ''}</span>)}</div>
+    <div className="dispo-ticks">{dispoTicks(range).map((h) => <span key={h} style={{ left: pct(h) }}>{hm(h)}</span>)}</div>
     {/* portail : la carte du chat peut être animée (transform) ; les clics ne remontent pas jusqu'à la carte */}
-    {slot != null && <SlotSheet slot={slot} setSlot={setSlot} count={cells.length} label={(i) => `${hm(start + i * STEP)} – ${hm(start + (i + 1) * STEP)}`} here={here} />}
+    {slot != null && slot < slots.length && <SlotSheet slot={slot} setSlot={setSlot} count={cells.length} label={(i) => `${hm(slots[i][0])} – ${hm(slots[i][1])}`} here={here} />}
   </div>
 }
 
@@ -139,14 +124,15 @@ export function saveReply(eventId: string, me: string, going: boolean | null, fr
     values: { event_id: eventId, user_id: me, going, ...(from || to ? { from_time: going ? from : null, to_time: going ? to : null } : {}) } })
 }
 
-/** Feuille « Je viens » d'un événement « chacun ses heures » : de … à … (sans fin = jusqu'à minuit) */
+/** Feuille « Je viens » d'un événement « chacun ses heures » : de … à … (une seule des deux heures suffit) */
 export function HoursSheet({ open, onClose, mine, suggest, onSave, flex = true }: {
   open: boolean; onClose: () => void; mine?: EventReply; suggest?: string | null; flex?: boolean
   onSave: (going: boolean | null, from: string | null, to: string | null) => void
 }) {
   const [from, setFrom] = useState(''), [to, setTo] = useState('')
   useEffect(() => { if (open) { setFrom(mine?.from_time?.slice(0, 5) ?? suggest ?? ''); setTo(mine?.to_time?.slice(0, 5) ?? '') } }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
-  const bad = !!to && !!from && to <= from
+  const bad = !!to && to <= (from || '00:00')
+  const hours = spanLabel(toMin(from || null), toMin(to || null))
   if (!flex) return <Sheet open={open} onClose={onClose} title="Ta réponse">
     <div className="hours-other">
       <button className={`btn${mine?.going === false ? ' danger-btn' : ''}`} onClick={() => onSave(false, null, null)}>✗ Je ne viens pas</button>
@@ -156,14 +142,14 @@ export function HoursSheet({ open, onClose, mine, suggest, onSave, flex = true }
   </Sheet>
   return <Sheet open={open} onClose={onClose} title="Tes heures" form>
     <div className="hours-form">
-      <label><span className="muted small">À partir de</span><input type="time" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+      <label><span className="muted small">À partir de (facultatif)</span><input type="time" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
       <label><span className="muted small">Jusqu'à (facultatif)</span><input type="time" value={to} onChange={(e) => setTo(e.target.value)} /></label>
     </div>
-    <p className="muted small hours-hint">{bad ? 'L\'heure de fin doit être après l\'heure de début.' : to ? `Tu es compté de ${from ? hm(toMin(from)!) : '…'} à ${hm(toMin(to)!)}.` : 'Sans heure de fin : tu es compté jusqu\'à minuit.'}</p>
+    <p className="muted small hours-hint">{bad ? 'L\'heure de fin doit être après l\'heure de début.' : from && to ? `Tu es compté de ${hm(toMin(from)!)} à ${hm(toMin(to)!)}.` : from ? 'Sans heure de fin : tu es compté jusqu\'au bout.' : to ? 'Sans heure de début : tu es compté depuis le début.' : 'Indique au moins une des deux heures.'}</p>
     <div className="hours-other">
       <button className={`btn${mine?.going === false ? ' danger-btn' : ''}`} onClick={() => onSave(false, null, null)}>✗ Je ne viens pas</button>
       {mine && <button className="btn" onClick={() => onSave(null, null, null)}>Effacer ma réponse</button>}
     </div>
-    <SheetAction disabled={!from || bad} onClick={() => onSave(true, from, to || null)}>✓ Je viens{from && !bad ? ` ${spanLabel(toMin(from), toMin(to || null))}` : ''}</SheetAction>
+    <SheetAction disabled={(!from && !to) || bad} onClick={() => onSave(true, from || null, to || null)}>✓ Je viens{hours && !bad ? ` ${hours}` : ''}</SheetAction>
   </Sheet>
 }

@@ -4930,8 +4930,8 @@ end $$;
 -- LePtiGrp - événements : champ « Notes » + message de création épinglé jusqu'au lendemain de l'événement
 -- À lancer après calendar.sql, push-log.sql et tool-created.sql (relançable sans risque), puis security.sql.
 --
--- Chacun ses heures (events.flex) : chaque « je viens » a une heure d'arrivée et, au choix, de départ
--- (event_replies.from_time / to_time ; sans fin = jusqu'à minuit). Redéfinit activity_event_reply (activity-merge.sql).
+-- Chacun ses heures (events.flex) : chaque « je viens » a une heure d'arrivée, de départ, ou les deux
+-- (event_replies.from_time / to_time ; null = pas de limite de ce côté). Redéfinit activity_event_reply (activity-merge.sql).
 -- Notes : texte libre (infos utiles, 2000 caractères max), modifiable par tous ceux qui voient l'événement.
 -- Épinglage : le message « 📅 … » de création (tool_new) est épinglé automatiquement jusqu'à la fin du
 -- lendemain du (dernier) jour de l'événement, heure de Paris. Récurrent : seulement la 1re fois.
@@ -4946,19 +4946,19 @@ grant update (notes) on public.events to authenticated;
 -- « Chacun ses heures » : pas d'heure fixe, chacun indique de quelle heure à quelle heure il est là
 alter table public.events add column if not exists flex boolean not null default false;
 grant update (flex) on public.events to authenticated;
--- Heures de la réponse « je viens » (événement flex) : sans heure de fin = jusqu'à minuit
+-- Heures de la réponse « je viens » (événement flex) : au moins une des deux heures
 alter table public.event_replies add column if not exists from_time time;
 alter table public.event_replies add column if not exists to_time time;
 alter table public.event_replies drop constraint if exists event_replies_times_check;
 alter table public.event_replies add constraint event_replies_times_check
-  check (to_time is null or (from_time is not null and to_time > from_time));
+  check (from_time is null or to_time is null or to_time > from_time);
 
--- « 19h », « 19h30 » ; « 19h–23h » ou « dès 19h »
+-- « 19h », « 19h30 » ; « 19h–23h », « dès 19h » ou « jusqu'à 23h »
 create or replace function public.fmt_hm(t time)
 returns text language sql immutable as $$ select replace(to_char(t, 'FMHH24"h"MI'), 'h00', 'h') $$;
 create or replace function public.fmt_span(f time, t time)
 returns text language sql immutable as $$
-  select case when f is null then '' when t is null then ' dès ' || fmt_hm(f) else ' ' || fmt_hm(f) || '–' || fmt_hm(t) end
+  select case when f is null and t is null then '' when f is null then ' jusqu''à ' || fmt_hm(t) when t is null then ' dès ' || fmt_hm(f) else ' ' || fmt_hm(f) || '–' || fmt_hm(t) end
 $$;
 
 -- Activité « ✓ vient » (activity-merge.sql) + les heures ; un changement d'heures remplace la ligne
