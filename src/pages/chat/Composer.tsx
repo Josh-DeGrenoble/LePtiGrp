@@ -95,28 +95,38 @@ export function Composer({ convId, members, me, canMentionAll, reply, replyName,
     setFile(null); onCancelReply()
   }
 
+  // Anti double envoi : le champ est vidé tout de suite (avant la vérification de place, qui peut attendre le
+  // réseau) et un verrou ignore les appuis suivants ; si l'envoi est bloqué, le texte revient dans le champ
+  const sendLock = useRef(false)
   const send = async () => {
     const content = text.trim()
-    if (!content) return
-    const full = await spaceBlock(false)
-    if (full) { notify(full); return }
-    const mentions = others.filter((m) => content.includes(`@${m.profiles!.display_name}`)).map((m) => m.user_id)
-    // Le message part dans la file d'attente : envoyé tout de suite, ou au retour du réseau
-    queueMessage({ conversation_id: convId, author_id: me, content, mentions, mention_all: canMentionAll && /(^|\s)@tous\b/.test(content), ...(reply ? { reply } : {}) })
-    setText(''); onCancelReply(); onTyping?.(false)
-    try { localStorage.removeItem(`cache:draft:${convId}`) } catch { /* rien */ }
+    if (!content || sendLock.current) return
+    sendLock.current = true
+    const replyTo = reply
+    setText(''); onTyping?.(false)
     input.current?.focus()
+    try {
+      const full = await spaceBlock(false)
+      if (full) { setText((t) => t || content); notify(full); return }
+      const mentions = others.filter((m) => content.includes(`@${m.profiles!.display_name}`)).map((m) => m.user_id)
+      // Le message part dans la file d'attente : envoyé tout de suite, ou au retour du réseau
+      queueMessage({ conversation_id: convId, author_id: me, content, mentions, mention_all: canMentionAll && /(^|\s)@tous\b/.test(content), ...(replyTo ? { reply: replyTo } : {}) })
+      onCancelReply()
+      try { localStorage.removeItem(`cache:draft:${convId}`) } catch { /* rien */ }
+    } finally { sendLock.current = false }
   }
 
   // Appui long sur Envoyer : programmer l'envoi (chiffré maintenant, envoyé par le serveur à l'heure dite)
   const [scheduling, setScheduling] = useState(false)
   const sendPress = useLongPress(() => { if (text.trim()) setScheduling(true) }, () => send())
+  const schedLock = useRef(false)
   const schedule = async (at: Date) => {
     const content = text.trim()
-    if (!content) return
+    if (!content || schedLock.current) return
+    schedLock.current = true
     try {
       await scheduleMessage({ conversation_id: convId, author_id: me, content, ...mentionsOf(content), ...(reply ? { reply } : {}) }, at)
-    } catch (e) { return notify(errMsg(e)) }
+    } catch (e) { return notify(errMsg(e)) } finally { schedLock.current = false }
     setScheduling(false); setText(''); onCancelReply(); onTyping?.(false)
     try { localStorage.removeItem(`cache:draft:${convId}`) } catch { /* rien */ }
     scheduled.reload()

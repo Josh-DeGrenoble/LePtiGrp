@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Sheet, SheetAction } from './Sheet'
 import { IconPlay } from './Icons'
 import { fileIcon } from './FileCard'
@@ -19,6 +19,7 @@ export function AttachSheet({ attach, onClose, onSend }: {
   const [snap, setSnap] = useState(false)
   const [hd, setHd] = useState(false)
   const [slow, setSlow] = useState(false)  // plan B : réenregistrement en temps réel
+  const sendLock = useRef(false)  // anti double appui (busy n'est à jour qu'au rendu suivant)
   useEffect(() => { if (attach) { setCaption(''); setStep(null); setSnap(false); setHd(false) } }, [attach])
   const urls = useMemo(() => attach?.kind === 'media' ? attach.files.map((f) => URL.createObjectURL(f)) : [], [attach])
   useEffect(() => () => urls.forEach((u) => URL.revokeObjectURL(u)), [urls])
@@ -29,9 +30,10 @@ export function AttachSheet({ attach, onClose, onSend }: {
   const busy = step !== null
   const what = attach.kind === 'file' ? 'le fichier' : vids.length === n ? (n > 1 ? `les ${n} vidéos` : 'la vidéo') : vids.length ? `les ${n} photos et vidéos` : `les ${n} photos`
   const send = async () => {
-    if (busy) return
+    if (busy || sendLock.current) return
+    sendLock.current = true
     setStep(0)
-    try { await onSend(attach, caption, (i, p, s) => { setStep(i); setPct(p ?? null); setSlow(!!s) }, snap, hd) } finally { setStep(null); setPct(null); setSlow(false) }
+    try { await onSend(attach, caption, (i, p, s) => { setStep(i); setPct(p ?? null); setSlow(!!s) }, snap, hd) } finally { setStep(null); setPct(null); setSlow(false); sendLock.current = false }
   }
   return (
     <Sheet form open onClose={() => !busy && onClose()} title={attach.kind === 'file' ? 'Envoyer un fichier' : n > 1 ? `${n} éléments` : vids.length ? 'Envoyer une vidéo' : 'Envoyer une photo'}>
