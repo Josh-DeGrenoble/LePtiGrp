@@ -8,7 +8,8 @@ import { Sheet } from '../components/Sheet'
 import { Avatar } from '../components/Avatar'
 import { ask, notify } from '../components/Dialog'
 import { ShareTool } from '../components/ShareTool'
-import { IconClose, IconTrash, IconUsers } from '../components/Icons'
+import { SendDebts } from '../components/SendDebts'
+import { IconClose, IconSend, IconTrash, IconUsers } from '../components/Icons'
 import { FriendPicker } from '../components/FriendPicker'
 import { supabase, errMsg, type Expense, type Ledger, liveChannel } from '../lib/supabase'
 import { readCache, writeCache, useOnResume, useOnline } from '../lib/network'
@@ -53,6 +54,7 @@ export default function LedgerPage() {
   const [filter, setFilter] = useState<{ period: Period; payer: string | null; concerned: string | null }>({ period: 'all', payer: null, concerned: null })
   const [filtering, setFiltering] = useState(false)
   const [editingPeople, setEditingPeople] = useState(false)
+  const [sending, setSending] = useState(false)
   const people = usePeople(ledger)
   const ghosts = useGhosts(people, expenses.flatMap((e) => [e.paid_by, ...e.split]))
   const everyone = [...people, ...ghosts]
@@ -107,6 +109,8 @@ export default function LedgerPage() {
 
   const bal = balances(expenses)
   const transfers = settle(bal)
+  // état à envoyer : dans la conv liée, sinon en privé à ceux (autres que moi) qui doivent de l'argent
+  const canSend = !!ledger && withOthers && transfers.length > 0 && (!!ledger.conversation_id || transfers.some((t) => t.from !== me))
   const total = expenses.reduce((s, e) => s + Number(e.amount) * occurrences(e).length, 0)
   // filtre de la liste des dépenses (les soldes restent ceux de tout le compte)
   const filtered = filter.period === 'all' && !filter.payer && !filter.concerned
@@ -175,6 +179,11 @@ export default function LedgerPage() {
               }}>{copiedFor === t.to ? 'Copié ✓' : 'Copier IBAN'}</button>}
             </div>
           ))}</div>}
+        {canSend && <div className="ledger-block-foot">
+          <button className={`ledger-action${ro ? ' ro-dim' : ''}`} onClick={() => online ? setSending(true) : offlineRefused()}>
+            <IconSend size={18} /><span>{ledger.conversation_id ? 'Envoyer dans le chat' : 'Envoyer à ceux qui doivent'}</span>
+          </button>
+        </div>}
       </section>
 
       <section className="ledger-block fade-bar" style={{ '--bar': '#8b5cf6' } as React.CSSProperties}>
@@ -222,6 +231,7 @@ export default function LedgerPage() {
         </div>
       </Sheet>
 
+      {sending && ledger && <SendDebts ledger={ledger} transfers={transfers} people={people} everyone={everyone} me={me} ibans={ibans} onClose={() => setSending(false)} />}
       {editingPeople && ledger && <PeopleSheet ledger={ledger} people={people} me={me} balanceOf={(uid) => bal.get(uid) ?? 0}
         onClose={() => setEditingPeople(false)}
         onLeft={() => { forgetTool('accounts', id); goBack(nav, backTo) }}
