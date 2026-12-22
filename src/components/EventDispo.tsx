@@ -8,7 +8,7 @@ import { Sheet, SheetAction } from './Sheet'
 import { Avatar } from './Avatar'
 import { IconBack } from './Icons'
 import { useSwipeX } from '../lib/swipeX'
-import { dispoRange, dispoSlots, dispoTicks, hasHours, hm, isHere, openEdge, spanLabel, toMin } from '../lib/dispo'
+import { dispoRange, dispoSlots, dispoTicks, hasHours, hm, isHere, spanLabel, toMin } from '../lib/dispo'
 
 /** Message « 📅 … » de création d'un événement (pas celui de sa suppression) */
 export const isEventCreation = (m: Message) => m.kind === 'activity' && m.tool === 'event' && !!m.tool_new && !!m.tool_id && !(m.content ?? '').startsWith('🗑')
@@ -64,7 +64,7 @@ export function DispoLines({ d, flex }: { d: Dispo; flex?: boolean }) {
 /**
  * Barre des heures (échelle : dispoRange), par tranches de 30 min,
  * plus foncée quand il y a plus de monde. 👥 au-dessus du moment où il y a le plus de monde.
- * Quelqu'un sans heure de début / de fin : la barre se termine en trois points de ce côté (ça peut continuer).
+ * Quelqu'un sans heure de début / de fin : la barre s'efface en fondu de ce côté (ça peut continuer).
  */
 export function DispoBar({ yes }: { yes: Person[] }) {
   const [slot, setSlot] = useState<number | null>(null)
@@ -82,14 +82,9 @@ export function DispoBar({ yes }: { yes: Person[] }) {
   const pct = (m: number) => `${((m - start) / (end - start)) * 100}%`
   return <div className="dispo-bar-wrap">
     <div className="dispo-peak-mark" style={{ left: pct(slots[first][0]), width: `calc(${pct(slots[peakEnd][1])} - ${pct(slots[first][0])})` }}>👥 {max}</div>
-    <div className={`dispo-track${openStart ? ' open-start' : ''}${openEnd ? ' open-end' : ''}`}
-      style={{ ...(openStart && { '--l': `${openEdge(slots, 'start') * 100}%` }), ...(openEnd && { '--r': `${openEdge(slots, 'end') * 100}%` }) } as React.CSSProperties}>
-    <div className="dispo-bar">
+    <div className={`dispo-bar${openStart ? ' open-start' : ''}${openEnd ? ' open-end' : ''}`}>
       {cells.map((n, i) => <button type="button" key={slots[i][0]} style={{ '--n': n / max, flexGrow: slots[i][1] - slots[i][0] } as React.CSSProperties} aria-label={`${hm(slots[i][0])} : ${n} présent${n > 1 ? 's' : ''}`}
         onClick={(e) => { e.stopPropagation(); setSlot(i) }} />)}
-    </div>
-    {openStart && <i className="dispo-dots" style={{ '--n': cells[0] / max } as React.CSSProperties} />}
-    {openEnd && <i className="dispo-dots end" style={{ '--n': cells[cells.length - 1] / max } as React.CSSProperties} />}
     </div>
     <div className="dispo-ticks">{dispoTicks(range).map((h) => <span key={h} style={{ left: pct(h) }}>{hm(h)}</span>)}</div>
     {/* portail : la carte du chat peut être animée (transform) ; les clics ne remontent pas jusqu'à la carte */}

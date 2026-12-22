@@ -39,15 +39,6 @@ export function dispoSlots({ start, end }: { start: number; end: number }): [num
   return slots
 }
 
-/** Part de la barre (0 à 1) remplacée par « ••• » à un bord ouvert : tranches entières, assez larges pour les trois points (au plus un quart si la barre est très courte) */
-export function openEdge(slots: [number, number][], side: 'start' | 'end'): number {
-  const list = side === 'start' ? slots : [...slots].reverse()
-  const len = slots[slots.length - 1][1] - slots[0][0]
-  let sum = 0
-  for (const [a, b] of list) { sum += (b - a) / len; if (sum >= 0.07) break }
-  return Math.min(0.25, sum)
-}
-
 /** Heures écrites sous la barre : début, fin, et des heures rondes entre les deux sans chevauchement */
 export function dispoTicks({ start, end }: { start: number; end: number }): number[] {
   const len = end - start

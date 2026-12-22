@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dispoRange, dispoSlots, dispoTicks, isHere, openEdge, spanLabel, type Hours } from './dispo'
+import { dispoRange, dispoSlots, dispoTicks, isHere, spanLabel, type Hours } from './dispo'
 
 const h = (n: number) => n * 60
 const p = (from: number | null, to: number | null): Hours => ({ from: from == null ? null : h(from), to: to == null ? null : h(to) })
@@ -33,13 +33,6 @@ describe('chacun ses heures : échelle de la barre', () => {
     expect(open(p(14, 18), p(null, 17))).toEqual([true, false])
     expect(open(p(14, null), p(null, 17))).toEqual([true, true])
     expect(open(p(14, 18), p(null, null))).toEqual([false, false])
-  })
-  it('trois points : tranches entières, au moins 7 % de la barre', () => {
-    const edge = (a: number, b: number, side: 'start' | 'end') => openEdge(dispoSlots({ start: h(a), end: h(b) }), side)
-    expect(edge(14, 18, 'end')).toBeCloseTo(1 / 8)
-    expect(edge(10, 24, 'end')).toBeCloseTo(2 / 28)
-    expect(edge(14, 18.25, 'end')).toBeCloseTo(0.75 / 4.25)
-    expect(edge(23.5, 24, 'start')).toBe(0.25)
   })
   it('aucune heure : pas de barre', () => expect(range(p(null, null))).toBeNull())
   it('baisser l’heure max ne laisse pas de tranche vide au bord', () => {
