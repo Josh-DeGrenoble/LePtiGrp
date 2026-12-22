@@ -1773,8 +1773,8 @@ button.chip { font: inherit; font-size: 12px; font-weight: 600; line-height: inh
 .hours-form { display: flex; gap: 10px; }
 .hours-form label { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .hours-hint { margin: 8px 4px 0; }
-.hours-other { display: flex; gap: 8px; margin-top: 12px; }
-.hours-other .btn { flex: 1; }
+.hours-other { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }  /* petit écran : un bouton par ligne, sinon la pop-up déborde */
+.hours-other .btn { flex: 1 1 auto; }
 .event-hour-mode { display: flex; gap: 8px; flex-wrap: wrap; }
 .event-flex-hint { margin: -2px 4px 0; }
 /* Notes d'un événement */
