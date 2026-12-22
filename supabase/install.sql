@@ -2833,7 +2833,7 @@ begin
   update santa_guest_mails set status = 'pending', error = null, sent_at = null, sends = sends + 1
    where santa_id = s and (only_guest is null or guest_id = only_guest) and sends < 10;
   if not found then return; end if;
-  select decrypted_secret into secret from vault.decrypted_secrets where name = 'push_secret';
+  secret := (select decrypted_secret from vault.decrypted_secrets where name = 'push_secret');
   if secret is null then return; end if;
   perform net.http_post(
     url := 'https://jsxwhyhriyeizlnmiknf.supabase.co/functions/v1/push',
