@@ -64,12 +64,13 @@ export function DispoLines({ d, flex }: { d: Dispo; flex?: boolean }) {
 /**
  * Barre des heures (échelle : dispoRange), par tranches de 30 min,
  * plus foncée quand il y a plus de monde. 👥 au-dessus du moment où il y a le plus de monde.
+ * Quelqu'un sans heure de début / de fin : la barre s'efface en fondu de ce côté (ça peut continuer).
  */
 export function DispoBar({ yes }: { yes: Person[] }) {
   const [slot, setSlot] = useState<number | null>(null)
   const range = dispoRange(yes)
   if (!range) return null
-  const { start, end } = range
+  const { start, end, openStart, openEnd } = range
   const slots = dispoSlots(range)
   // toucher une tranche : qui est là (même feuille que « Vu par » / réactions), ← → tranche d'avant / d'après
   const here = (i: number) => yes.filter((p) => isHere(p, ...slots[i]))
@@ -81,7 +82,7 @@ export function DispoBar({ yes }: { yes: Person[] }) {
   const pct = (m: number) => `${((m - start) / (end - start)) * 100}%`
   return <div className="dispo-bar-wrap">
     <div className="dispo-peak-mark" style={{ left: pct(slots[first][0]), width: `calc(${pct(slots[peakEnd][1])} - ${pct(slots[first][0])})` }}>👥 {max}</div>
-    <div className="dispo-bar">
+    <div className={`dispo-bar${openStart ? ' open-start' : ''}${openEnd ? ' open-end' : ''}`}>
       {cells.map((n, i) => <button type="button" key={slots[i][0]} style={{ '--n': n / max, flexGrow: slots[i][1] - slots[i][0] } as React.CSSProperties} aria-label={`${hm(slots[i][0])} : ${n} présent${n > 1 ? 's' : ''}`}
         onClick={(e) => { e.stopPropagation(); setSlot(i) }} />)}
     </div>

@@ -26,6 +26,14 @@ describe('chacun ses heures : échelle de la barre', () => {
     expect(range(p(null, 18))).toEqual([14, 18])
     expect(range(p(null, 2))).toEqual([0, 2])
   })
+  it('bord ouvert seulement du côté où quelqu’un n’a pas mis d’heure', () => {
+    const open = (...people: Hours[]) => { const r = dispoRange(people)!; return [r.openStart, r.openEnd] }
+    expect(open(p(19, 23), p(20, 22))).toEqual([false, false])
+    expect(open(p(14, 18), p(15, null))).toEqual([false, true])
+    expect(open(p(14, 18), p(null, 17))).toEqual([true, false])
+    expect(open(p(14, null), p(null, 17))).toEqual([true, true])
+    expect(open(p(14, 18), p(null, null))).toEqual([false, false])
+  })
   it('aucune heure : pas de barre', () => expect(range(p(null, null))).toBeNull())
   it('baisser l’heure max ne laisse pas de tranche vide au bord', () => {
     for (const to of [23, 22.5, 22.25, 20.75]) {
