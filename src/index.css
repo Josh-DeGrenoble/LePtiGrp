@@ -898,6 +898,9 @@ h1, .chat-title-text > span, .conv-name, .me-name, .sheet-title, .sgroup-title, 
 .santa-who { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .santa-who small { overflow-wrap: anywhere; }
 .santa-draw { margin-top: 14px; }
+.santa-pick { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
+.santa-pick > span { font-size: 14px; color: var(--muted); }
+.santa-pick select { width: 100%; font: inherit; padding: 11px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text); }
 .santa-wish-input { width: 100%; box-sizing: border-box; font: inherit; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text); resize: vertical; margin-bottom: 10px; }
 .event-extra { display: flex; flex-direction: column; gap: 8px; }
 /* formulaire d'événement (pop-up) */

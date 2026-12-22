@@ -83,7 +83,7 @@ const WHAT: Record<string, string> = {
   lists: 'un pense-bête', list_items: 'un élément de pense-bête', list_claims: 'une prise dans un pense-bête',
   ledgers: 'des comptes', expenses: 'une dépense', events: 'un événement', event_replies: 'une réponse à un événement',
   polls: 'un sondage', poll_votes: 'un vote', poll_answers: 'une réponse à un sondage', poll_answer_votes: 'un vote',
-  santas: 'un Père Noël secret', santa_players: 'un Père Noël secret', message_reactions: 'une réaction',
+  santas: 'un Père Noël secret', santa_players: 'un Père Noël secret', santa_guests: 'un Père Noël secret', santa_exclusions: 'un Père Noël secret', message_reactions: 'une réaction',
 }
 const what = (t: string) => WHAT[t] ?? 'une modification'
 

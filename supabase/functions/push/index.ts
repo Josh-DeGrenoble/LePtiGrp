@@ -215,6 +215,75 @@ async function sendSanta(id: string, actor?: string) {
   return Response.json({ sent: results.filter((r) => r.status === 'fulfilled').length })
 }
 
+// Père Noël secret : mail à chaque personne sans l'appli, avec la personne à qui elle offre un cadeau.
+// Secrets : BREVO_API_KEY et MAIL_FROM (adresse d'expéditeur validée dans Brevo). Résultat noté dans santa_guest_mails.
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
+const oneLine = (s: string) => s.replace(/\p{Cc}+/gu, ' ').trim()
+type SantaMail = { title: string; budget: string | null; day: string | null; organizer: string; guest: string; target: string; wish: string | null; again: boolean }
+function santaMail(m: SantaMail) {
+  const day = m.day && new Date(`${m.day}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
+  const lines = [m.budget && `💶 Budget : ${m.budget}`, day && `📅 Échange des cadeaux : ${day}`, m.wish && `💡 Ses idées : ${m.wish}`].filter((l): l is string => !!l)
+  const again = m.again ? 'Ce mail remplace les précédents : seul celui-ci compte.' : ''
+  const why = `Tu reçois ce mail parce que ${m.organizer} organise le Père Noël secret « ${m.title} » avec toi, sur LePtiGrp. Garde-le : personne d'autre ne connaît ce résultat.`
+  return {
+    subject: oneLine(`🎅 ${m.title} : découvre à qui tu offres un cadeau`),  // jamais le nom de la cible : l'objet s'affiche dans les notifications
+    textContent: [`Bonjour ${m.guest},`, again, `Pour « ${m.title} », tu offres un cadeau à : ${m.target}`, lines.join('\n'), 'Chut, c\'est un secret !', why].filter(Boolean).join('\n\n'),
+    htmlContent: `<!doctype html><html lang="fr"><body style="margin:0;padding:24px 12px;background:#f1f5f9;font-family:Arial,Helvetica,sans-serif;color:#1e2a3a">
+<div style="max-width:440px;margin:0 auto;background:#fff;border-radius:16px;padding:28px 24px;text-align:center">
+<div style="font-size:44px">🎁</div>
+<p style="margin:12px 0 4px">Bonjour ${esc(m.guest)},</p>
+${again ? `<p style="margin:4px 0;color:#b45309">${again}</p>` : ''}
+<p style="margin:4px 0">pour <b>${esc(m.title)}</b>, tu offres un cadeau à</p>
+<p style="margin:16px 0;font-size:26px;font-weight:bold">${esc(m.target)}</p>
+${lines.map((l) => `<p style="margin:6px 0;white-space:pre-wrap">${esc(l)}</p>`).join('\n')}
+<p style="margin:18px 0 0">Chut, c'est un secret 🤫</p>
+</div>
+<p style="max-width:440px;margin:16px auto 0;font-size:12px;color:#64748b;text-align:center">${esc(why)}</p>
+</body></html>`,
+  }
+}
+async function sendSantaMails(id: string) {
+  const { data: s } = await db.from('santas').select('id, title, budget, exchange_day, owner_id').eq('id', id).single()
+  if (!s) return new Response('no santa')
+  const [{ data: mails }, { data: pairs }, { data: guests }, { data: players }, { data: owner }] = await Promise.all([
+    db.from('santa_guest_mails').select('guest_id, email, sends').eq('santa_id', id).eq('status', 'pending'),
+    db.from('santa_pairs').select('giver_guest, receiver, receiver_guest').eq('santa_id', id).not('giver_guest', 'is', null),
+    db.from('santa_guests').select('id, name').eq('santa_id', id),
+    db.from('santa_players').select('user_id, wish, profiles(display_name)').eq('santa_id', id),
+    db.from('profiles').select('display_name').eq('id', s.owner_id).maybeSingle(),
+  ])
+  const guestName = new Map((guests ?? []).map((g) => [g.id as string, g.name as string]))
+  const key = Deno.env.get('BREVO_API_KEY'), from = Deno.env.get('MAIL_FROM')
+  const send = async (m: { guest_id: string; email: string; sends: number }): Promise<string | null> => {
+    if (!key || !from) return "L'envoi de mails n'est pas encore configuré"
+    const pair = (pairs ?? []).find((p) => p.giver_guest === m.guest_id)
+    const player = pair?.receiver ? (players ?? []).find((p) => p.user_id === pair.receiver) : null
+    const target = pair?.receiver_guest ? guestName.get(pair.receiver_guest) : (player?.profiles as unknown as { display_name: string } | null)?.display_name
+    if (!target) return 'Cible introuvable : refais le tirage'
+    const guest = guestName.get(m.guest_id) ?? ''
+    const mail = santaMail({ title: s.title, budget: s.budget, day: s.exchange_day, organizer: owner?.display_name ?? "l'organisateur", guest, target, wish: player?.wish ?? null, again: m.sends > 1 })
+    try {
+      const r = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST', headers: { 'api-key': key, 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify({ sender: { name: 'LePtiGrp', email: from }, to: [{ email: m.email, name: guest }], ...mail }),
+        signal: AbortSignal.timeout(15000),
+      })
+      if (r.ok) return null
+      const why = String(((await r.json().catch(() => null)) as { message?: string } | null)?.message ?? '')
+      console.error('brevo', r.status, why)
+      return short(`Refusé par le service de mail (${r.status}) ${why}`.trim(), 200)
+    } catch { return 'Service de mail injoignable' }
+  }
+  const results = await Promise.all((mails ?? []).map(async (m) => {
+    const error = await send(m)
+    // `sends` : si un autre envoi a été demandé entre-temps, c'est lui qui notera le résultat
+    await db.from('santa_guest_mails').update(error ? { status: 'error', error } : { status: 'sent', error: null, sent_at: new Date().toISOString() })
+      .eq('guest_id', m.guest_id).eq('sends', m.sends).eq('status', 'pending')
+    return !error
+  }))
+  return Response.json({ sent: results.filter(Boolean).length, total: results.length })
+}
+
 // Message supprimé : les téléphones qui en ont déjà la notif remplacent sa ligne par « Message supprimé » (sw.ts)
 async function sendDeleted(message_id: number) {
   const { data: msg } = await db.from('messages').select('id, conversation_id, author_id, deleted_by, media_kind, created_at').eq('id', message_id).maybeSingle()
@@ -255,7 +324,7 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   if (!req.headers.get('x-push-secret')) return sendTest(req)
   if (req.headers.get('x-push-secret') !== Deno.env.get('PUSH_SECRET')) return new Response('forbidden', { status: 403 })
-  const body = await req.json() as { event: 'message' | 'pin' | 'reminders' | 'usage' | 'purge' | 'purge_file' | 'purge_event_file' | 'purge_paths' | 'invite' | 'santa' | 'shared' | 'deleted' | 'cancelled' | 'new_user'; message_id: number; at?: string; user_id?: string; title?: string; body?: string; event_id?: string; santa_id?: string; actor?: string; kind?: string; tool_id?: string; to?: string[]; pct?: number; conv?: string; file?: string; bucket?: string; paths?: unknown }
+  const body = await req.json() as { event: 'message' | 'pin' | 'reminders' | 'usage' | 'purge' | 'purge_file' | 'purge_event_file' | 'purge_paths' | 'invite' | 'santa' | 'santa_mails' | 'shared' | 'deleted' | 'cancelled' | 'new_user'; message_id: number; at?: string; user_id?: string; title?: string; body?: string; event_id?: string; santa_id?: string; actor?: string; kind?: string; tool_id?: string; to?: string[]; pct?: number; conv?: string; file?: string; bucket?: string; paths?: unknown }
   const { event, message_id } = body
   if (event === 'reminders') return sendReminders()
   if (event === 'usage') return sendUsage(body.kind as 'db' | 'storage', body.pct!)
@@ -268,6 +337,7 @@ Deno.serve(async (req) => {
   if (event === 'cancelled') return sendCancelled(message_id, body.conv ?? '', body.actor ?? '', body.at ?? '')
   if (event === 'new_user') return sendNewUser(body.user_id ?? '', body.title ?? '👤 Nouveau compte', body.body ?? '')
   if (event === 'santa') return sendSanta(body.santa_id ?? '', body.actor)
+  if (event === 'santa_mails') return sendSantaMails(body.santa_id ?? '')
   if (event === 'shared') return sendShared(body.kind ?? '', body.tool_id ?? '', body.actor ?? '', body.to ?? [])
 
   try {

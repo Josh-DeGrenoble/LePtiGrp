@@ -105,6 +105,10 @@ with c(ordre, fichier, type, a, b) as (values
   (21, 'santa.sql',         'table',  'santa_pairs', null), (21, 'santa.sql', 'fn', 'draw_santa', null),
   (21, 'santa.sql',         'fn',     'reset_santa', null), (21, 'santa.sql', 'trg', 'santa_guard', null),
   (21, 'santa.sql',         'trg',    'on_santa_draw', null), (21, 'santa.sql', 'trg', 'on_santa_seed', null),
+  (21, 'santa.sql',         'table',  'santa_guests', null), (21, 'santa.sql', 'table', 'santa_guest_mails', null),
+  (21, 'santa.sql',         'table',  'santa_exclusions', null), (21, 'santa.sql', 'col', 'santa_pairs', 'receiver_guest'),
+  (21, 'santa.sql',         'src',    'draw_santa', 'santa_exclusions'), (21, 'santa.sql', 'fn', 'resend_santa_mail', null),
+  (21, 'santa.sql',         'noexec', 'public.queue_santa_mails(uuid,uuid)', null), (21, 'santa.sql', 'pub', 'santa_guest_mails', null),
   (21, 'santa.sql',         'trg',    'on_santa_activity', null), (21, 'santa.sql', 'con', 'messages_tool_check', '''santa'''),
 
   (22, 'deleted.sql',       'col',    'messages', 'deleted_at'), (22, 'deleted.sql', 'col', 'messages', 'deleted_by'),

@@ -110,9 +110,9 @@ export const TOOLS: Record<ToolKind, {
   },
   santa: {
     table: 'santas', label: 'Père Noël secret', newTitle: 'Nouveau Père Noël secret', placeholder: 'Nom (ex. : Noël en famille)', field: 'title',
-    select: '*, santa_players(santa_id, user_id, wish, at)',
+    select: '*, santa_players(santa_id, user_id, wish, at), santa_guests(id, santa_id, name, at)',
     summary: (r) => {
-      const n = (r.santa_players as unknown[]).length
+      const n = (r.santa_players as unknown[]).length + (r.santa_guests as unknown[]).length
       return r.drawn_at ? 'Tirage fait 🎁' : `${n} participant${n > 1 ? 's' : ''}`
     },
   },
@@ -173,9 +173,11 @@ function keepOffline(k: ToolKind, rows: Row[]) {
         writeCache(`event-replies:${id}`, ((event_replies ?? []) as object[]).map((x) => ({ ...x, event_id: id })))
       }
       if (k === 'santa') {
-        const { santa_players, ...e } = r
+        const { santa_players, santa_guests, ...e } = r
         writeCache(`santa:${id}`, e)
-        writeCache(`santa-players:${id}`, [...((santa_players ?? []) as { at?: string }[])].sort((a, b) => (a.at ?? '').localeCompare(b.at ?? '')).map(({ at: _a, ...p }) => p))
+        const byDate = (l: unknown) => [...((l ?? []) as { at?: string }[])].sort((a, b) => (a.at ?? '').localeCompare(b.at ?? '')).map(({ at: _a, ...p }) => p)
+        writeCache(`santa-players:${id}`, byDate(santa_players))
+        writeCache(`santa-guests:${id}`, byDate(santa_guests))
       }
       if (k === 'polls') { const { poll_votes, poll_answers, ...p } = r; writeCache(`poll:${id}`, p); writeCache(`votes:${id}`, poll_votes ?? []); writeCache(`answers:${id}`, poll_answers ?? []) }
     }
