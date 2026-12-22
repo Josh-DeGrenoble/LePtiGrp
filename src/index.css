@@ -500,6 +500,8 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--primary); 
 .edit-add input { background: transparent; border-style: dashed; padding: 8px 10px; }
 .edit-add.next { cursor: text; animation: fade .15s; }
 .edit-add.next > span { flex: 1; min-width: 0; padding: 8px 10px; border: 1px dashed var(--border); border-radius: 12px; opacity: .7; }
+/* pendant un glisser : les lignes d'ajout s'effacent (place gardée, rien ne saute sous le doigt) */
+.note-editor.sorting :is(.edit-add, .edit-newcat) { opacity: 0; pointer-events: none; }
 .edit-newcat { display: flex; gap: 8px; margin-top: 20px; }
 .level-value { font-size: 32px; font-weight: 800; text-align: center; color: var(--primary); }
 .sheet input[type=range] { width: 100%; accent-color: var(--primary); padding: 0; margin: 8px 0; }
