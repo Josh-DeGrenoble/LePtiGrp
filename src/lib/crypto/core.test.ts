@@ -52,6 +52,14 @@ describe('messages', () => {
     expect(open({ ...d, l: '../admin' })).toBeUndefined()
     expect(open({ ...d, t: [{ ...d.t[0], c: -5 }] })).toBeUndefined()
   })
+  it('rappel d’un pense-bête : gardé s’il est bien formé, ignoré sinon', () => {
+    const { key } = makeEpoch(alice, 'conv', 1, members())
+    const l = { l: '00000000-0000-4000-8000-000000000001', n: 'Raclette', i: [{ x: 'Fromage', q: '2 kg' }], r: 0 }
+    const open = (x: unknown) => openMessage(key, 'conv', 1, 'c', sealMessage(alice, key, 'conv', 1, 'c', { t: 'x', m: [], a: false, l: x as typeof l }))!.body.l
+    expect(open(l)).toEqual(l)
+    expect(open({ ...l, l: '../admin' })).toBeUndefined()
+    expect(open({ ...l, i: [{ x: 3 }] })).toBeUndefined()
+  })
   it('mauvaise clé : illisible', () => {
     const { key } = makeEpoch(alice, 'conv', 1, members())
     const other = makeEpoch(alice, 'conv', 1, members()).key

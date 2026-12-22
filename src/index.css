@@ -401,6 +401,14 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--primary); 
 .debt-iban { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 99px; font-size: 14px; font-weight: 700; background: var(--primary); color: var(--primary-text); }
 .bubble.mine .debt-iban { background: var(--bg); color: var(--text); }
 .debt-preview { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 12px; padding: 12px 14px; border-radius: 14px; background: var(--surface); }
+/* Rappel d'un pense-bête : même carte, entièrement cliquable */
+/* l'heure (flottante) reste dans la bulle sous une carte */
+.bubble-text:has(> .debt-card) { display: flow-root; }
+.todo-card { width: 100%; color: inherit; font: inherit; text-align: left; }
+.todo-card small { opacity: .7; }
+.todo-items { display: flex; flex-direction: column; gap: 3px; }
+.todo-items > span { display: flex; gap: 8px; overflow-wrap: anywhere; }
+.todo-items > span::before { content: '○'; opacity: .55; }
 .debt-who { display: flex; flex-direction: column; min-width: 0; }
 .debt-who small { font-weight: 500; }
 .ledger-block .transfer { display: flex; align-items: center; gap: 8px; padding: 11px 6px; }

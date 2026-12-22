@@ -6,14 +6,16 @@ import { HeaderMenu } from '../components/HeaderMenu'
 import { LimitedInput } from '../components/LimitedInput'
 import { NoteEditor, type EditorActions } from '../components/NoteEditor'
 import { ask, notify } from '../components/Dialog'
-import { IconBack, IconMoney, IconNext, IconPencil, IconTrash, IconCheck } from '../components/Icons'
+import { IconBack, IconMoney, IconNext, IconPencil, IconSend, IconTrash, IconCheck } from '../components/Icons'
 import { ShareTool } from '../components/ShareTool'
+import { SendTodo } from '../components/SendTodo'
 import { Sheet, SheetButton } from '../components/Sheet'
 import { ExpenseSheet } from './LedgerPage'
 import { supabase, errMsg, type Ledger, type List, type ListItem, liveChannel } from '../lib/supabase'
 import { readCache, writeCache, useOnResume, useOnline } from '../lib/network'
 import { cachedTools, itemStatus, useGhosts, usePeople, forgetTool } from '../lib/tools'
 import { between, sections } from '../lib/notes'
+import { todoOf } from '../lib/todo'
 import { dbWrite, flushWrites, tempId } from '../lib/offlineDb'
 import { OfflineBanner, OfflineLocked, offlineRefused } from '../components/OfflineLocked'
 import { isShared } from '../lib/tools'
@@ -51,6 +53,7 @@ export default function NoteList() {
   const claimQueue = useRef(new Map<number, Promise<void>>())
   const [linking, setLinking] = useState(false)
   const [paying, setPaying] = useState(false)
+  const [reminding, setReminding] = useState(false)
   const people = usePeople(list)
   const ghosts = useGhosts(people, items.flatMap((i) => i.list_claims.map((c) => c.user_id)))
   const nameOf = new Map([...people, ...ghosts].map((p) => [p.id, p.id === me ? 'Moi' : p.display_name]))
@@ -257,6 +260,8 @@ export default function NoteList() {
   }
   // partagé et sans réseau : lecture seule, sauf cocher / dire combien je prends (mes lignes à moi, envoyées au retour du réseau)
   const ro = !online && !!list && isShared(list)
+  // rappel de ce que personne n'a pris : dans la conv liée, sinon en privé aux autres participants
+  const todo = list && !solo ? todoOf(list, items) : null
   const secs = sections(list, items).filter((s) => s.items.length)
   const hasCats = secs.some((s) => s.cat !== null)
 
@@ -296,6 +301,10 @@ export default function NoteList() {
         <ShareTool kind="notes" item={list} me={me} onShared={(patch) => setList((l) => l && { ...l, ...patch })} />
         {list && <button className="settings-row danger note-delete" onClick={destroy}><IconTrash /><span>Supprimer le pense-bête</span></button>}
       </> : <>
+        {todo && <button className={`ledger-link add${ro ? ' ro-dim' : ''}`} onClick={() => ro ? offlineRefused() : setReminding(true)}>
+          <IconSend size={18} /> Rappeler ce qui reste à prendre
+        </button>}
+        {reminding && list && todo && <SendTodo list={list} todo={todo} people={people} me={me} onClose={() => setReminding(false)} />}
         {items.length === 0 && <p className="empty">Rien pour l'instant. Touche « Modifier » pour ajouter des éléments.</p>}
         {secs.map((s) => {
           const key = s.cat ?? ''
