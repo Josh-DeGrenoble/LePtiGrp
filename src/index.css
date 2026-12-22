@@ -1772,6 +1772,19 @@ button.chip { font: inherit; font-size: 12px; font-weight: 600; line-height: inh
 .dispo-peak-mark { position: absolute; top: 0; min-width: 28px; text-align: center; font-size: 11px; font-weight: 700; color: var(--primary); white-space: nowrap; }
 .dispo-bar { display: flex; gap: 1px; height: 14px; border-radius: 99px; overflow: hidden; background: color-mix(in srgb, var(--primary) 8%, transparent); }
 .dispo-bar button { flex: 1; padding: 0; min-height: 0; border-radius: 0; background: color-mix(in srgb, var(--primary) calc(10% + 90% * var(--n)), var(--bubble)); }
+/* bord ouvert (quelqu'un sans heure de ce côté) : les dernières tranches (--l / --r, en %) sont masquées et
+   remplacées par trois points posés au même endroit : aucune place en plus, et toujours touchables */
+.dispo-track { position: relative; }
+.dispo-track.open-start .dispo-bar { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.dispo-track.open-end .dispo-bar { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.dispo-track.open-start .dispo-bar, .dispo-track.open-end .dispo-bar { --mask: linear-gradient(90deg, transparent var(--l, 0%), #000 0 calc(100% - var(--r, 0%)), transparent 0);
+  -webkit-mask: var(--mask); mask: var(--mask); }
+.dispo-dots { position: absolute; inset: 0 auto 0 0; width: var(--l); pointer-events: none;
+  --c: color-mix(in srgb, var(--primary) calc(10% + 90% * var(--n)), var(--bubble));
+  background: radial-gradient(circle, var(--c) 2px, transparent 2.5px) center / 7px 7px no-repeat,
+    radial-gradient(circle, var(--c) 2px, transparent 2.5px) calc(50% - 7px) center / 7px 7px no-repeat,
+    radial-gradient(circle, var(--c) 2px, transparent 2.5px) calc(50% + 7px) center / 7px 7px no-repeat; }
+.dispo-dots.end { inset: 0 0 0 auto; width: var(--r); }
 .dispo-ticks { position: relative; height: 14px; font-size: 10px; color: var(--muted); }
 .dispo-ticks span { position: absolute; top: 2px; transform: translateX(-50%); white-space: nowrap; }
 .dispo-ticks span:first-child { transform: none; }

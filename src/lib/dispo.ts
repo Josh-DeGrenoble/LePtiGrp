@@ -18,16 +18,18 @@ export const isHere = (p: Hours, a: number, b: number) => hasHours(p) && (p.from
  * Début et fin de la barre = heures réellement indiquées (pas d'arrondi, donc pas de vide au bord).
  * Quelqu'un sans heure de fin : dernière heure indiquée + 1 h ; aucune heure de fin du tout : 4 h de créneaux.
  * Pareil dans l'autre sens pour les heures de début.
+ * openStart / openEnd : quelqu'un n'a pas mis cette heure, le bord affiché n'est donc pas une vraie limite.
  */
-export function dispoRange(people: Hours[]): { start: number; end: number } | null {
+export function dispoRange(people: Hours[]): { start: number; end: number; openStart: boolean; openEnd: boolean } | null {
   const list = people.filter(hasHours)
   if (!list.length) return null
   const froms = list.flatMap((p) => p.from ?? []), tos = list.flatMap((p) => p.to ?? [])
   // toutes les heures comptent : quelqu'un « dès 22h » doit rester visible si les autres partent à 20h
   const min = Math.min(...froms, ...tos), max = Math.max(...froms, ...tos)
-  const start = !froms.length ? Math.min(max - 4 * HOUR, min - HOUR) : froms.length < list.length ? min - HOUR : min
-  const end = !tos.length ? Math.max(min + 4 * HOUR, max + HOUR) : tos.length < list.length ? max + HOUR : max
-  return { start: Math.max(0, start), end: Math.min(DAY, end) }
+  const openStart = froms.length < list.length, openEnd = tos.length < list.length
+  const start = !froms.length ? Math.min(max - 4 * HOUR, min - HOUR) : openStart ? min - HOUR : min
+  const end = !tos.length ? Math.max(min + 4 * HOUR, max + HOUR) : openEnd ? max + HOUR : max
+  return { start: Math.max(0, start), end: Math.min(DAY, end), openStart, openEnd }
 }
 
 /** Tranches [a, b] coupées aux heures et demi-heures ; la 1re et la dernière peuvent être plus courtes */
@@ -35,6 +37,15 @@ export function dispoSlots({ start, end }: { start: number; end: number }): [num
   const slots: [number, number][] = []
   for (let a = start; a < end;) { const b = Math.min(end, (Math.floor(a / STEP) + 1) * STEP); slots.push([a, b]); a = b }
   return slots
+}
+
+/** Part de la barre (0 à 1) remplacée par « ••• » à un bord ouvert : tranches entières, assez larges pour les trois points (au plus un quart si la barre est très courte) */
+export function openEdge(slots: [number, number][], side: 'start' | 'end'): number {
+  const list = side === 'start' ? slots : [...slots].reverse()
+  const len = slots[slots.length - 1][1] - slots[0][0]
+  let sum = 0
+  for (const [a, b] of list) { sum += (b - a) / len; if (sum >= 0.07) break }
+  return Math.min(0.25, sum)
 }
 
 /** Heures écrites sous la barre : début, fin, et des heures rondes entre les deux sans chevauchement */
