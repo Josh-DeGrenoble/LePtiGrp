@@ -124,12 +124,13 @@ export type Expense = { id: number; ledger_id: string; label: string; amount: nu
   split_mode?: 'amount' | 'percent' | null; shares?: number[] | null }
 /** Type de réponse (poll_types.sql) : choice = choix à cocher (poll_votes), les autres = une réponse par personne (poll_answers) */
 export type PollKind = 'choice' | 'stars' | 'scale' | 'percent' | 'number' | 'text'
+/** Vote après clôture (poll_vote_modes.sql) : votes simples, note de 1 à 10, ou 0 à 100 % */
+export type VoteMode = 'votes' | 'scale' | 'percent'
 export type Poll = Shared & { question: string; options: string[]; multiple: boolean; closes_at?: string | null; dates?: string[] | null; kind?: PollKind
-  /** texte : une fois les réponses clôturées, on vote pour elles (votes_per_person chacun) jusqu'à vote_closes_at */
-  vote_after?: boolean; votes_per_person?: number; vote_closes_at?: string | null }
+  /** texte et choix : une fois les réponses clôturées, on vote pour elles (selon vote_mode) jusqu'à vote_closes_at */
+  vote_after?: boolean; vote_mode?: VoteMode; votes_per_person?: number; vote_closes_at?: string | null }
 /** `n` : numéro de la réponse (texte avec plusieurs réponses possibles), 0 sinon */
 export type Answer = { poll_id: string; user_id: string; n: number; value: number | null; body: string | null; updated_at?: string }
-export type AnswerVote = { poll_id: string; voter: string; author: string; n: number }
 export type Vote = { poll_id: string; user_id: string; option: number }
 export type Reminder = { id: number; conversation_id: string | null; message: string; remind_at: string; sent_at: string | null }
 

@@ -144,7 +144,7 @@ export default function PollPage() {
           ))}
           {form.opts.length < 31 && !poll?.dates && <button className="link-btn add-option" onClick={() => setForm({ ...form, opts: [...form.opts, { from: null, text: '', voted: false }] })}><IconPlus size={16} /> Ajouter une réponse</button>}
         </div>
-        <p className="muted small">🔒 Les réponses qui ont déjà des votes ne peuvent pas changer.</p>
+        <p className="muted small">🔒 Les réponses qui ont déjà des votes ne peuvent pas changer.{poll?.vote_after && ' Changer les réponses remet à zéro les votes du 2e tour.'}</p>
         <Toggle label="Plusieurs réponses possibles" checked={form.multi} onChange={(multi) => setForm({ ...form, multi })} /></>}
         <button className="btn primary wide" disabled={!form.q.trim()} onClick={save}>Enregistrer</button>
       </Sheet>

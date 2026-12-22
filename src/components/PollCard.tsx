@@ -7,7 +7,8 @@ import { usePeople } from '../lib/tools'
 import { notify } from './Dialog'
 import { IconCheck, IconPencil } from './Icons'
 import { PollAnswers } from './PollAnswers'
-import { isDatePoll, notePoll } from '../lib/polls'
+import { PollVote, VotePhase } from './PollVote'
+import { isDatePoll, notePoll, voteModeLabel } from '../lib/polls'
 import { PollDates } from './PollDates'
 
 const MAX = 5
@@ -64,6 +65,11 @@ export function PollCard({ pollId, compact, version = 0 }: { pollId: string; com
   const dates = isDatePoll(poll)
   const count = (i: number) => votes.filter((v) => v.option === i).length
   const locked = !!compact && !closed && !unlocked
+  const refresh = () => setReload((n) => n + 1)
+  // option « Voter ensuite » : les choix clôturés, on vote (ou on note) dessus
+  if (poll.vote_after && closed && !dates) return <PollVote poll={poll} compact={compact} version={version} me={me} nameOf={nameOf}
+    head={`☑️ Choix · ${voters} votant${voters > 1 ? 's' : ''} au 1er tour`}
+    items={poll.options.map((label, i) => ({ id: { option: i }, label, by: count(i) ? `${count(i)} vote${count(i) > 1 ? 's' : ''} au 1er tour` : '' }))} />
   const vote = async (option: number) => {
     if (closed) return notify('Ce sondage est clôturé.')
     if (locked && !dates) return
@@ -90,6 +96,7 @@ export function PollCard({ pollId, compact, version = 0 }: { pollId: string; com
       {!compact && <div className="poll-question">{poll.question}</div>}
       <div className="poll-meta">{poll.multiple ? 'Plusieurs réponses possibles' : 'Une seule réponse'} · {voters} votant{voters > 1 ? 's' : ''}
         {closed ? <b className="poll-closed"> · 🔒 Clôturé</b> : closesLabel && <span> · clôture {closesLabel}</span>}
+        {!closed && poll.vote_after && !dates && <span> · puis vote ({voteModeLabel(poll)})</span>}
         {(compact || dates) && !closed && <button className="poll-edit" onClick={() => { setOpen(!unlocked); setUnlocked(!unlocked) }}>
           {unlocked ? <><IconCheck size={13} /> Terminer</> : <><IconPencil size={13} /> {mine.length ? 'Modifier' : 'Voter'}</>}</button>}</div>
       {dates ? <>
@@ -110,6 +117,7 @@ export function PollCard({ pollId, compact, version = 0 }: { pollId: string; com
       })}
       {compact && !open && poll.options.length > MAX && <button className="poll-more" onClick={() => setOpen(true)}>
         +{poll.options.length - MAX} autre{poll.options.length - MAX > 1 ? 's' : ''} choix</button>}
+      {poll.vote_after && !closed && <VotePhase poll={poll} me={me} ready={voters > 0} onChanged={refresh} />}
       </>}
     </div>
   )
