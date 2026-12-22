@@ -4,7 +4,7 @@ import { PollCard } from '../../components/PollCard'
 import { memo, useEffect, useRef, useState, type ReactNode } from 'react'
 import { isPinned, type Member, type Message } from '../../lib/supabase'
 import { cancelPending, retryPending, type Pending } from '../../lib/network'
-import { hhmm, remaining, deletedLabel } from '../../lib/format'
+import { hhmm, remaining, deletedLabel, toolLine } from '../../lib/format'
 import { Avatar, colorOf } from '../../components/Avatar'
 import { IconPin, IconMore, IconSmilePlus } from '../../components/Icons'
 import { ToolIcon } from '../../components/ToolIcon'
@@ -138,8 +138,8 @@ function pinShort(until: string | null) {
 }
 
 /** Modif d'un pense-bête, d'un compte ou d'un sondage de la conv : petite carte centrée, touche = ouvre l'outil */
-export function Activity({ m, who, onOpen, children, foot }: { m: Message; who: string; onOpen: () => void; children?: ReactNode; foot?: ReactNode }) {
-  const lines = (m.content ?? '').split('\n')
+/** Création ou suppression d'un outil. `title` / `line` : version à jour, sinon celle du message. */
+export function Activity({ m, who, onOpen, children, foot, title, line }: { m: Message; who: string; onOpen: () => void; children?: ReactNode; foot?: ReactNode; title?: string; line?: string | null }) {
   const pinned = isPinned(m)
   // div (pas button) : peut contenir un bouton (dispos d'un événement)
   return (
@@ -147,11 +147,11 @@ export function Activity({ m, who, onOpen, children, foot }: { m: Message; who: 
       onKeyDown={(e) => { if (e.key === 'Enter') onOpen() }}>
       <span className="activity-head">
         {m.tool && <ToolIcon kind={TOOL_KIND[m.tool]} size={15} />}
-        <b>{who}</b><span className="activity-tool">{m.tool_name}</span>
+        <b>{who}</b><span className="activity-tool">{title ?? m.tool_name}</span>
         <span className="msg-meta">{hhmm(new Date(m.created_at))}</span>
         {pinned && <span className="activity-pin" aria-label="Épinglé"><IconPin size={13} filled /></span>}
       </span>
-      <span className="activity-lines">{lines.map((l, i) => <span key={i}>{l}</span>)}</span>
+      <span className="activity-lines"><span>{line || toolLine(m.content, m.tool)}</span></span>
       {children}
       {(pinned || foot) && <span className="activity-foot">{pinned ? <span className="pin-until">{pinShort(m.pinned_until)}</span> : <span />}{foot}</span>}
     </div>

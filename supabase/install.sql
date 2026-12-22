@@ -1593,7 +1593,7 @@ alter table public.members drop column if exists notify_activity;
 alter table public.profiles drop column if exists notify_activity_default;
 alter table public.members add column if not exists show_tools text[];
 alter table public.members add column if not exists notify_tools text[];
-alter table public.profiles add column if not exists show_tools_default text[] not null default '{ledger,event,santa}';
+alter table public.profiles add column if not exists show_tools_default text[] not null default '{}';
 alter table public.profiles add column if not exists notify_tools_default text[] not null default '{list,poll,ledger}';
 grant update (show_tools, notify_tools) on public.members to authenticated;
 grant update (show_tools_default, notify_tools_default) on public.profiles to authenticated;
@@ -1638,9 +1638,9 @@ begin
     lines := string_to_array(last.content, E'\n');
     if lines[array_length(lines, 1)] = line then return; end if;
     lines := (lines || line)[greatest(1, array_length(lines, 1) - 10):];
-    update messages set content = left(array_to_string(lines, E'\n'), 4000), created_at = now(), tool_name = name_
+    update messages set content = left(array_to_string(lines, E'\n'), 4000), tool_name = name_,
+           created_at = case when tool_new then created_at else now() end  -- la carte de création ne bouge pas
      where id = last.id;
-    update conversations set last_message_at = now() where id = conv;
   else
     perform set_config('leptigrp.activity', 'on', true);
     insert into messages (conversation_id, author_id, content, kind, tool, tool_id, tool_name, mentions, mention_all)
@@ -2164,9 +2164,9 @@ begin
     out_k := (select jsonb_agg(e order by o) from jsonb_array_elements(out_k) with ordinality t(e, o) where o > n - 11);
   end if;
   update messages set content = left(array_to_string(out_l, E'\n'), 4000), activity_keys = out_k,
-                      created_at = now(), tool_name = name_
+                      tool_name = name_,
+                      created_at = case when tool_new then created_at else now() end  -- la carte de création ne bouge pas
    where id = last.id;
-  update conversations set last_message_at = now() where id = conv;
 end $$;
 revoke all on function public.log_activity_kv(uuid, text, uuid, text, text, text, text, text) from public, anon, authenticated;
 
@@ -4723,21 +4723,15 @@ grant execute on function public.edit_ledger_participants(uuid, uuid[], uuid[]) 
 -- #####################################################################
 -- =====================================================================
 -- LePtiGrp - réglages par défaut d'une conversation (11/12)
---   « Modifs des outils » : Chat activé pour Comptes, Calendrier, Père Noël secret
---                           (pas Pense-bêtes ni Sondages) ; Notif activée pour les 5.
+--   « Notifs des outils » : activées pour les 5 (plus de modifs dans le chat : tool-quiet.sql).
 --   « Les nouveaux voient les anciens messages » coché à la création d'un groupe.
 -- Relançable. À lancer après activity.sql, calendar.sql, santa.sql et members.sql.
 -- =====================================================================
 
--- 1. Outils affichés dans le chat (défaut du profil, utilisé quand la conv n'a pas de réglage perso)
-alter table public.profiles alter column show_tools_default set default '{ledger,event,santa}';
--- Profils restés sur l'ancien défaut (rien d'affiché) : passés au nouveau défaut.
-update public.profiles set show_tools_default = '{ledger,event,santa}' where show_tools_default = '{}';
-
--- 2. Notifs : les 5 outils (déjà le cas, on s'assure que santa/event y sont)
+-- 1. Notifs : les 5 outils (déjà le cas, on s'assure que santa/event y sont)
 alter table public.profiles alter column notify_tools_default set default '{list,poll,ledger,event,santa}';
 
--- 3. Nouveaux groupes : historique partagé avec les nouveaux membres (les groupes existants ne changent pas)
+-- 2. Nouveaux groupes : historique partagé avec les nouveaux membres (les groupes existants ne changent pas)
 alter table public.conversations alter column share_history set default true;
 
 
@@ -5497,6 +5491,46 @@ begin
 end $$;
 revoke all on function public.cancel_message(uuid) from public, anon;
 grant execute on function public.cancel_message(uuid) to authenticated;
+
+
+-- #####################################################################
+-- tool-quiet.sql
+-- #####################################################################
+-- LePtiGrp - les modifs des outils ne s'affichent plus dans le chat (22/12)
+-- À lancer après activity-merge.sql, tool-created.sql et conv-defaults.sql. Relançable.
+-- Les messages d'activité restent écrits : la fonction push s'en sert pour les notifs du téléphone.
+-- Mais ils ne comptent plus comme non lus et ne font plus remonter la conv ; seules la création
+-- et la suppression d'un outil (tool_new) comptent encore.
+
+alter table public.profiles alter column show_tools_default set default '{}';
+update public.profiles set show_tools_default = '{}' where show_tools_default <> '{}';
+update public.members set show_tools = null where show_tools is not null;
+
+create or replace function public.touch_conversation()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+if new.kind = 'activity' and not new.tool_new then return new; end if;
+update conversations set last_message_at = greatest(last_message_at, new.created_at) where id = new.conversation_id;
+return new;
+end $$;
+
+drop trigger if exists on_message_tool_new on public.messages;
+create trigger on_message_tool_new after update of tool_new on public.messages
+for each row when (new.tool_new and not old.tool_new) execute function public.touch_conversation();
+
+-- Base installée avant le 22/12 : même correction que dans activity.sql et activity-merge.sql
+do $$
+declare f regprocedure; s text;
+begin
+foreach f in array array['public.log_activity(uuid,text,uuid,text,text)', 'public.log_activity_kv(uuid,text,uuid,text,text,text,text,text)']::regprocedure[] loop
+s := pg_get_functiondef(f);
+if s not like '%when tool_new%' then
+s := replace(s, 'created_at = now()', 'created_at = case when tool_new then created_at else now() end');
+s := replace(s, 'update conversations set last_message_at = now() where id = conv;', '');
+execute s;
+end if;
+end loop;
+end $$;
 
 
 -- #####################################################################

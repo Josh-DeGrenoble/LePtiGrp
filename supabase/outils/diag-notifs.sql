@@ -12,8 +12,8 @@ select x.created_at at time zone 'Europe/Paris' as quand,
        x.kind, x.tool,
        case
          when x.deleted_at is not null then 'supprimé par ' || coalesce(d.display_name, '?')
-         when x.kind = 'activity' and not (x.tool = any(coalesce(m.show_tools, pm.show_tools_default)))
-           then 'activité masquée dans le chat (réglage Chat de l''outil)'
+         when x.kind = 'activity' and not x.tool_new
+           then 'modif d''un outil : jamais affichée dans le chat'
          when m.hidden_at is not null and x.created_at <= m.hidden_at then 'conv supprimée de ton côté après ce message'
          when x.ciphertext is not null and not exists (select 1 from public.conv_epochs e
                where e.conversation_id = x.conversation_id and e.epoch = x.epoch and e.keys ? me.id::text)
@@ -23,7 +23,6 @@ select x.created_at at time zone 'Europe/Paris' as quand,
        x.id, x.conversation_id
   from me
   join public.members m on m.user_id = me.id
-  join public.profiles pm on pm.id = me.id
   join public.conversations c on c.id = m.conversation_id
   join public.messages x on x.conversation_id = m.conversation_id
   left join public.profiles p on p.id = x.author_id

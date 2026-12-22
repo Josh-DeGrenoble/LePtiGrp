@@ -8,10 +8,10 @@ export const supabase = createClient(url ?? 'http://localhost', key ?? 'missing'
 
 export type Profile = {
   id: string; display_name: string; avatar_url: string | null; friend_code: string
-  /** Activité des outils dans le chat : réglages par défaut (voir supabase/activity.sql) */
-  show_tools_default?: ToolKey[]; notify_tools_default?: ToolKey[]
+  /** Notifs du téléphone pour les outils : réglage par défaut (voir supabase/activity.sql) */
+  notify_tools_default?: ToolKey[]
 }
-/** Outils dont l'activité peut s'afficher dans le chat */
+/** Outils d'une conversation */
 export type ToolKey = 'list' | 'poll' | 'ledger' | 'event' | 'santa'
 export type Tag = { id: string; name: string; color: string }
 export type Role = 'super_admin' | 'admin' | 'member'
@@ -21,7 +21,7 @@ export type ConvSummary = {
   is_favorite: boolean; notify_all: boolean; notify_mentions: boolean; notify_pins: boolean
   last_message_at: string; last_content: string | null; last_author: string | null; unread: number
   last_ciphertext?: string | null; last_epoch?: number | null; last_author_id?: string | null; last_client_id?: string | null
-  show_tools?: ToolKey[] | null; notify_tools?: ToolKey[] | null; last_kind?: 'msg' | 'activity' | 'member'
+  notify_tools?: ToolKey[] | null; last_kind?: 'msg' | 'activity' | 'member'
   /** dernier message supprimé (deleted-preview.sql) et son type (photo, vidéo, fichier) */
   last_deleted?: boolean; last_media_kind?: 'photo' | 'video' | 'file' | null
   /** nombre de membres (deleted-preview.sql) */
@@ -43,7 +43,7 @@ export type Member = {
   conversation_id: string; user_id: string; role: Role; is_favorite: boolean
   notify_all: boolean; notify_mentions: boolean; notify_pins: boolean; joined_at: string
   /** vide = réglage par défaut du profil */
-  show_tools?: ToolKey[] | null; notify_tools?: ToolKey[] | null
+  notify_tools?: ToolKey[] | null
   /** « Supprimer la conversation » : les messages d'avant ne sont plus montrés */
   hidden_at?: string | null
   /** jusqu'où la personne a lu (date du dernier message vu) : accusés de lecture */

@@ -53,3 +53,11 @@ export const norm = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu,
 
 /** Message supprimé : « Photo supprimée », « Message supprimé »… selon ce qu'il contenait */
 export const deletedLabel = (k?: string | null) => k === 'photo' ? 'Photo supprimée' : k === 'video' ? 'Vidéo supprimée' : k === 'file' ? 'Fichier supprimé' : 'Message supprimé'
+
+/** Carte d'un outil dans le chat : seulement sa création ou sa suppression, pas les modifs que le serveur
+ *  regroupe à la suite dans les 10 min (elles peuvent même avoir poussé la 1re ligne dehors). */
+const TOOL_NEW = { list: '📝 Nouveau pense-bête', ledger: '💶 Nouveau compte', event: '📅 Nouvel événement', santa: '🎅 Nouveau Père Noël secret', poll: '📊 Nouveau sondage' }
+export function toolLine(content: string | null | undefined, tool?: keyof typeof TOOL_NEW | null) {
+  const first = (content ?? '').split('\n')[0]
+  return /^(📝|📅|🎅|🗑|💶 Nouveau compte$)/u.test(first) ? first : tool ? TOOL_NEW[tool] : first
+}

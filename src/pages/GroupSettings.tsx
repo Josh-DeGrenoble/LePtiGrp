@@ -203,7 +203,7 @@ export default function GroupSettings() {
       <SGroup title="Mes notifications">
         <NotifToggles prefs={c.mine} onChange={setNotif} />
       </SGroup>
-      <SGroup title="Modifs des outils" note="Afficher dans le chat et/ou être notifié des modifs des outils de cette conversation.">
+      <SGroup title="Notifs des outils" note="Sur ton téléphone, quand quelqu'un modifie un outil de cette conversation.">
         <ActivityToggles prefs={c.mine} onChange={setNotif} />
       </SGroup>
 
