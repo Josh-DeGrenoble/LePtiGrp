@@ -12,7 +12,7 @@ import { DevSection } from '../components/Feedback'
 import { AccountForm } from '../components/AccountForms'
 import { ask, notify } from '../components/Dialog'
 import { Sheet } from '../components/Sheet'
-import { ToolPrefsGrid, ALL_TOOLS, DEFAULT_SHOW } from '../components/NotifToggles'
+import { ToolNotifs, ALL_TOOLS } from '../components/NotifToggles'
 import type { ToolKey } from '../lib/supabase'
 import { pushState, enablePush, disablePush, isIos, testPush, type PushState } from '../lib/push'
 import { useOnResume } from '../lib/network'
@@ -26,21 +26,19 @@ import { Link } from 'react-router-dom'
 import { WeatherSettings } from '../components/WeatherSettings'
 import { MySafetyRow } from '../components/SafetyCode'
 
-/** Réglages par défaut de l'activité des outils (enregistrés sur le profil) */
-function ActivityDefaults() {
+/** Notifs du téléphone pour les outils : réglage par défaut (enregistré sur le profil) */
+function ToolNotifDefaults() {
   const { profile, refreshProfile } = useAuth()
-  const [show, setShow] = useState<ToolKey[]>(profile?.show_tools_default ?? DEFAULT_SHOW)
   const [notif, setNotif] = useState<ToolKey[]>(profile?.notify_tools_default ?? ALL_TOOLS)
-  useEffect(() => { setShow(profile?.show_tools_default ?? DEFAULT_SHOW); setNotif(profile?.notify_tools_default ?? ALL_TOOLS) }, [profile])
-  const save = async (p: { show?: ToolKey[]; notify?: ToolKey[] }) => {
-    if (p.show) setShow(p.show)
-    if (p.notify) setNotif(p.notify)
-    const { error } = await supabase.from('profiles').update({ ...(p.show && { show_tools_default: p.show }), ...(p.notify && { notify_tools_default: p.notify }) }).eq('id', profile!.id)
+  useEffect(() => { setNotif(profile?.notify_tools_default ?? ALL_TOOLS) }, [profile])
+  const save = async (next: ToolKey[]) => {
+    setNotif(next)
+    const { error } = await supabase.from('profiles').update({ notify_tools_default: next }).eq('id', profile!.id)
     if (error) notify(errMsg(error))
     refreshProfile()
   }
-  return <SGroup title="Modifs des outils" note="Tes préférences par défaut. Chaque conversation peut avoir les siennes.">
-    <ToolPrefsGrid show={show} notify={notif} onChange={save} />
+  return <SGroup title="Notifs des outils" note="Sur ton téléphone, quand quelqu'un modifie un outil. Chaque conversation peut avoir ses propres réglages.">
+    <ToolNotifs notify={notif} onChange={save} />
   </SGroup>
 }
 
@@ -117,7 +115,7 @@ export default function Settings() {
         <Encryption />
 
         <h2 className="settings-block">Appli</h2>
-        {profile && <ActivityDefaults />}
+        {profile && <ToolNotifDefaults />}
 
         <ThemeChoice />
 

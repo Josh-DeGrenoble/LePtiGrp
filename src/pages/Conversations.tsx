@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { supabase, errMsg, type ConvSummary, liveChannel } from '../lib/supabase'
 import { useMe } from '../lib/auth'
-import { norm, shortDate, deletedLabel } from '../lib/format'
+import { norm, shortDate, deletedLabel, toolLine } from '../lib/format'
 import { Screen } from '../components/Layout'
 import { Avatar } from '../components/Avatar'
 import { IconGear, IconPlus, IconUser, IconStar, IconSearch, IconChat, IconUserPlus, IconImage, IconPlay, IconClock } from '../components/Icons'
@@ -82,7 +82,7 @@ export default function Conversations() {
     // supprimé : vidé par le serveur (sans deleted-preview.sql, un message vidé est aussi reconnu à son contenu vide)
     if (c.last_deleted || (c.last_kind === 'msg' && c.last_client_id && !r.content && !r.ciphertext)) return `🚫 ${deletedLabel(c.last_media_kind)}`
     if (!r.content && !r.ciphertext) return null
-    if (c.last_kind === 'activity') return (c.last_content ?? '').split('\n').pop() ?? ''
+    if (c.last_kind === 'activity') return toolLine(c.last_content)
     const p = plainOf(r)
     return !p ? '🔒' : p.status === 'locked' ? '🔒 Message chiffré' : p.status === 'invalid' ? '⚠️ Message illisible' : (p.text || (p.photo ? (p.photo.v ? '🎬 Vidéo' : '📷 Photo') : p.file ? `📎 ${p.file.n}` : ''))
   }
@@ -168,7 +168,7 @@ export default function Conversations() {
           </button>
           <div className="sheet-section">Notifications</div>
           <NotifToggles prefs={selected} onChange={updateMember} />
-          <div className="sheet-section">Modifs des outils</div>
+          <div className="sheet-section">Notifs des outils</div>
           <ActivityToggles prefs={selected} onChange={updateMember} />
           <div className="sheet-sep" />
           <SheetButton danger onClick={async () => {

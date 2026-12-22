@@ -72,9 +72,9 @@ begin
     out_k := (select jsonb_agg(e order by o) from jsonb_array_elements(out_k) with ordinality t(e, o) where o > n - 11);
   end if;
   update messages set content = left(array_to_string(out_l, E'\n'), 4000), activity_keys = out_k,
-                      created_at = now(), tool_name = name_
+                      tool_name = name_,
+                      created_at = case when tool_new then created_at else now() end  -- la carte de création ne bouge pas
    where id = last.id;
-  update conversations set last_message_at = now() where id = conv;
 end $$;
 revoke all on function public.log_activity_kv(uuid, text, uuid, text, text, text, text, text) from public, anon, authenticated;
 

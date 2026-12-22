@@ -1,7 +1,6 @@
 import { KeyChangeBar } from '../components/SafetyCode'
 import { HeaderMenu } from '../components/HeaderMenu'
 import { BackButton } from '../components/BackButton'
-import { DEFAULT_SHOW } from '../components/NotifToggles'
 import { ask, notify } from '../components/Dialog'
 import { clearNotifs, onScreen } from '../lib/push'
 import { useBackClose } from '../lib/backClose'
@@ -14,7 +13,7 @@ import { useConversation } from '../lib/conversation'
 import { eventLabel } from '../lib/format'
 import { Screen } from '../components/Layout'
 import { Avatar, colorOf } from '../components/Avatar'
-import { IconCheck, IconClose, IconFilter, IconPin, IconPoll, IconBell, IconImage, IconChat, IconArrowDown, IconArrowUp, IconClip } from '../components/Icons'
+import { IconCheck, IconClose, IconFilter, IconPin, IconPoll, IconImage, IconChat, IconArrowDown, IconArrowUp, IconClip } from '../components/Icons'
 import { Sheet } from '../components/Sheet'
 import { MessageMenu } from '../components/MessageMenu'
 import { EmojiPicker } from '../components/EmojiPicker'
@@ -26,14 +25,15 @@ import { SnapViewer, type Snap } from '../components/SnapViewer'
 import { useDecrypted, decryptRows, shareHistory, type ReplyRef } from '../lib/e2ee'
 import { EmptyState } from '../components/EmptyState'
 import { pollEmojiOf, withPollEmoji } from '../lib/polls'
+import { eventWhen, repeatLabel } from '../lib/tools'
 import { TOOL_PATH, type Reaction, Line, Activity, SeenRow, QuickBar, PendingLine, EMOJIS } from './chat/Line'
 import { Composer } from './chat/Composer'
 import { isEventCreation, useChatEvents, dispoOf, DispoLines, DispoBar, HoursSheet, saveReply } from '../components/EventDispo'
 import { spanLabel, toMin } from '../lib/dispo'
 import { isPhotoMsg, PhotoGrid, type Seg } from './chat/Media'
 import { keepBig, MenuPreview, Fold, SwipeRow, ChatSkeleton, dayLabel, follows, type Item } from './chat/parts'
-/** Critères combinables : des types (épinglés, sondages, activité des outils) OU entre eux, ET des auteurs (OU entre eux) */
-type Kind = 'pinned' | 'polls' | 'photos' | 'files' | 'activity'
+/** Critères combinables : des types (épinglés, sondages, photos, fichiers) OU entre eux, ET des auteurs (OU entre eux) */
+type Kind = 'pinned' | 'polls' | 'photos' | 'files'
 type Filter = { kinds: Kind[]; authors: string[] }
 const NO_FILTER: Filter = { kinds: [], authors: [] }
 const flip = <T,>(xs: T[], x: T) => xs.includes(x) ? xs.filter((y) => y !== x) : [...xs, x]
@@ -307,7 +307,7 @@ export default function Chat() {
     return () => { supabase.removeChannel(ch); window.clearInterval(t); off() }
   }, [id, markRead, load])
 
-  const keepMsg = (m: Message) => (!filter.kinds.length || filter.kinds.some((k) => k === 'pinned' ? isPinned(m) : k === 'polls' ? !!m.poll_id : k === 'photos' ? isPhotoMsg(m) : k === 'files' ? m.media_kind === 'file' : m.kind === 'activity'))
+  const keepMsg = (m: Message) => (!filter.kinds.length || filter.kinds.some((k) => k === 'pinned' ? isPinned(m) : k === 'polls' ? !!m.poll_id : k === 'photos' ? isPhotoMsg(m) : m.media_kind === 'file'))
     && (!filter.authors.length || filter.authors.includes(m.author_id ?? ''))
   const keep = (it: Item) => !active || (!!it.m && keepMsg(it.m))
   const sentIds = new Set(messages.map((m) => m.client_id))
@@ -369,18 +369,16 @@ export default function Chat() {
 
   if (c.notFound) return <Screen header={<><BackButton to="/" /><h1>Introuvable</h1><span className="icon-btn" /></>}><p className="empty">Cette conversation n'existe plus ou tu n'en fais plus partie.</p></Screen>
 
-  // Activité des outils (par outil) : réglage de la conv, sinon celui par défaut (Paramètres). Le filtre « Activité » la montre toujours.
-  // La création d'un outil (tool_new, tool-created.sql) s'affiche toujours.
-  const showTools = c.mine?.show_tools ?? profile?.show_tools_default ?? DEFAULT_SHOW
   // conversation supprimée puis revenue (nouveau message) : l'ancien historique reste effacé pour moi
   const hiddenAt = c.mine?.hidden_at ?? null
-  const visible = hiddenAt ? messages.filter((m) => m.created_at > hiddenAt) : messages
-  const allShown = filter.kinds.includes('activity') ? visible : visible.filter((m) => m.kind !== 'activity' || m.tool_new || (!!m.tool && showTools.includes(m.tool)))
+  // Outils : seules leur création et leur suppression (tool_new, tool-created.sql) s'affichent. Les modifs ne servent
+  // qu'aux notifs du téléphone (fonction push).
+  const visible = messages.filter((m) => (!hiddenAt || m.created_at > hiddenAt) && (m.kind !== 'activity' || m.tool_new))
   // fenêtre dessinée : les `limit` derniers (tout, quand un filtre est actif)
-  const shown = active ? allShown : allShown.slice(-limit)
+  const shown = active ? visible : visible.slice(-limit)
   const oldestAt = messages[0]?.created_at ?? ''
   const olderPins = pinIndex.filter((p) => p.at < oldestAt && (!hiddenAt || p.at > hiddenAt))
-  pinnedKeys.current = active ? [] : [...olderPins.map((p) => p.key), ...allShown.filter((m) => isPinned(m) && !m.deleted_at && !isHiddenSnap(m, me)).map((m) => m.client_id ?? `m${m.id}`)]
+  pinnedKeys.current = active ? [] : [...olderPins.map((p) => p.key), ...visible.filter((m) => isPinned(m) && !m.deleted_at && !isHiddenSnap(m, me)).map((m) => m.client_id ?? `m${m.id}`)]
   const goPin = () => {
     const k = pinTarget()
     if (!k) return
@@ -388,11 +386,11 @@ export default function Chat() {
     const old = olderPins.find((p) => p.key === k)
     if (old) loadUntil(old.at, k); else jump(k)
   }
-  const moreAbove = !active && (allShown.length > limit || hasMore)
+  const moreAbove = !active && (visible.length > limit || hasMore)
   canGrow.current = moreAbove
   growRef.current = () => {
-    if (allShown.length > limit) { keepScroll(); setLimit((l) => l + PAGE) }
-    if (allShown.length <= limit + PAGE && hasMore) loadOlder().then(() => { keepScroll(); setLimit((l) => l + PAGE) })
+    if (visible.length > limit) { keepScroll(); setLimit((l) => l + PAGE) }
+    if (visible.length <= limit + PAGE && hasMore) loadOlder().then(() => { keepScroll(); setLimit((l) => l + PAGE) })
   }
   myReadRef.current = c.mine?.last_read_at
   // Vus (comme Insta) : chaque membre est placé sous le dernier message qu'il a lu. Rien sous ses propres messages
@@ -449,10 +447,10 @@ export default function Chat() {
   const jump = (key: string) => {
     const el = document.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`)
     if (!el) {
-      const i = allShown.findIndex((m) => (m.client_id ?? `m${m.id}`) === key)
+      const i = visible.findIndex((m) => (m.client_id ?? `m${m.id}`) === key)
       if (i < 0 || active) return notify('Message trop ancien : il n\'est plus affiché.')
       pendingJump.current = key
-      keepScroll(); setLimit(Math.max(limit, allShown.length - i + 5))
+      keepScroll(); setLimit(Math.max(limit, visible.length - i + 5))
       return
     }
     el.scrollIntoView({ behavior: 'smooth', block: 'center' })
@@ -464,10 +462,14 @@ export default function Chat() {
   // carte d'un événement créé dans la conv : ✓ / ✗ / ?, barre des heures (chacun ses heures), ma réponse
   const eventCard = (ev: string) => {
     const flex = chatEvents.flexOf(ev)
+    const e = chatEvents.eventOf(ev)
     const people = c.members.map((m) => ({ id: m.user_id, name: m.profiles?.display_name ?? '?', avatar: m.profiles?.avatar_url }))
     const d = dispoOf(ev, chatEvents.replies, people, me)
     const mine = chatEvents.replies.find((r) => r.event_id === ev && r.user_id === me)
     return {
+      // titre, date et lieu actuels (l'événement a pu changer depuis sa création)
+      title: e?.title,
+      line: e?.day && `📅 ${[eventWhen(e.day, e.at_time, undefined, e.end_day), e.place, repeatLabel(e)].filter(Boolean).join(' · ')}`,
       body: <div className="event-dispo">
         {flex && <DispoBar yes={d.yes} />}
         <DispoLines d={d} flex={flex} />
@@ -477,7 +479,7 @@ export default function Chat() {
       </button>,
     }
   }
-  const kindLabel = { pinned: <><IconPin size={14} filled /> Épinglés</>, polls: <><IconPoll size={14} /> Sondages</>, photos: <><IconImage size={14} /> Photos</>, files: <><IconClip size={14} /> Fichiers</>, activity: <><IconBell size={14} /> Activité</> }
+  const kindLabel = { pinned: <><IconPin size={14} filled /> Épinglés</>, polls: <><IconPoll size={14} /> Sondages</>, photos: <><IconImage size={14} /> Photos</>, files: <><IconClip size={14} /> Fichiers</> }
 
   const act = async (fn: () => PromiseLike<{ error: unknown }>) => {
     const { error } = await fn()
@@ -574,7 +576,7 @@ export default function Chat() {
             <Fold hidden={!keep(first)} dataKey={first.key} mid={first.m.id}>
               {(() => {
                 const card = isEventCreation(first.m) ? eventCard(first.m.tool_id!) : null
-                return <Activity m={first.m} who={first.author === me ? 'Toi' : name} foot={card?.foot}
+                return <Activity m={first.m} who={first.author === me ? 'Toi' : name} foot={card?.foot} title={card?.title} line={card?.line}
                   onOpen={() => first.m!.tool && first.m!.tool_id && nav(`/${TOOL_PATH[first.m!.tool]}/${first.m!.tool_id}`, { state: { from: `/c/${id}`, root: `/c/${id}` } })}>
                   {/* création d'un événement : qui vient / ne vient pas */}
                   {card?.body}
@@ -641,8 +643,7 @@ export default function Chat() {
               ['pinned', 'Épinglés', <IconPin size={15} />, visible.filter((m) => isPinned(m)).length],
               ['polls', 'Sondages', <IconPoll size={15} />, visible.filter((m) => m.poll_id).length],
               ['photos', 'Photos', <IconImage size={15} />, visible.filter(isPhotoMsg).length],
-              ['files', 'Fichiers', <IconClip size={15} />, visible.filter((m) => m.media_kind === 'file').length],
-              ['activity', 'Activité', <IconBell size={15} />, visible.filter((m) => m.kind === 'activity').length]] as [Kind | null, string, React.ReactNode, number][])
+              ['files', 'Fichiers', <IconClip size={15} />, visible.filter((m) => m.media_kind === 'file').length]] as [Kind | null, string, React.ReactNode, number][])
               .map(([k, label, icon, n]) => (
                 <button key={String(k)} className={`fchip${(k ? filter.kinds.includes(k) : !active) ? ' on' : ''}`}
                   onClick={() => setFilter(k ? { ...filter, kinds: flip(filter.kinds, k) } : NO_FILTER)} aria-pressed={k ? filter.kinds.includes(k) : !active}>

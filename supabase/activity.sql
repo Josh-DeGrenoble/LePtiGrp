@@ -32,7 +32,7 @@ alter table public.members drop column if exists notify_activity;
 alter table public.profiles drop column if exists notify_activity_default;
 alter table public.members add column if not exists show_tools text[];
 alter table public.members add column if not exists notify_tools text[];
-alter table public.profiles add column if not exists show_tools_default text[] not null default '{ledger,event,santa}';
+alter table public.profiles add column if not exists show_tools_default text[] not null default '{}';
 alter table public.profiles add column if not exists notify_tools_default text[] not null default '{list,poll,ledger}';
 grant update (show_tools, notify_tools) on public.members to authenticated;
 grant update (show_tools_default, notify_tools_default) on public.profiles to authenticated;
@@ -77,9 +77,9 @@ begin
     lines := string_to_array(last.content, E'\n');
     if lines[array_length(lines, 1)] = line then return; end if;
     lines := (lines || line)[greatest(1, array_length(lines, 1) - 10):];
-    update messages set content = left(array_to_string(lines, E'\n'), 4000), created_at = now(), tool_name = name_
+    update messages set content = left(array_to_string(lines, E'\n'), 4000), tool_name = name_,
+           created_at = case when tool_new then created_at else now() end  -- la carte de création ne bouge pas
      where id = last.id;
-    update conversations set last_message_at = now() where id = conv;
   else
     perform set_config('leptigrp.activity', 'on', true);
     insert into messages (conversation_id, author_id, content, kind, tool, tool_id, tool_name, mentions, mention_all)

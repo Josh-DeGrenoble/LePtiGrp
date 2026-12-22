@@ -189,7 +189,6 @@ with c(ordre, fichier, type, a, b) as (values
   (38, 'ledger_members.sql', 'fn', 'edit_ledger_participants', null), (38, 'ledger_members.sql', 'fn', 'ledger_balance', null),
   (38, 'ledger_members.sql', 'fn', 'expense_times', null),
 
-  (39, 'conv-defaults.sql', 'def', 'profiles', 'show_tools_default|ledger,event,santa'),
   (39, 'conv-defaults.sql', 'def', 'conversations', 'share_history|true'),
   (39, 'media-ttl.sql',     'col',    'conversations', 'media_ttl'), (39, 'media-ttl.sql', 'col', 'messages', 'media_expired_at'),
   (39, 'media-ttl.sql',     'fn',     'set_media_ttl', null), (39, 'media-ttl.sql', 'cron', 'expire-media', null),
@@ -213,6 +212,9 @@ with c(ordre, fichier, type, a, b) as (values
   (46, 'housekeeping.sql',  'fn',     'run_housekeeping', null), (46, 'housekeeping.sql', 'cron', 'housekeeping', null),
   (46, 'housekeeping.sql',  'noexec', 'public.run_housekeeping()', null),
   (47, 'cancel.sql',        'fn',     'cancel_message', null),
+  (48, 'tool-quiet.sql',    'def',    'profiles', 'show_tools_default|{}'), (48, 'tool-quiet.sql', 'trg', 'on_message_tool_new', null),
+  (48, 'tool-quiet.sql',    'src',    'touch_conversation', 'tool_new'), (48, 'tool-quiet.sql', 'src', 'log_activity', 'when tool_new'),
+  (48, 'tool-quiet.sql',    'src',    'log_activity_kv', 'when tool_new'),
 
   -- contrôles généraux (pas un fichier) : toutes les tables protégées par RLS, aucun compte de test (outils/seed.sql)
   (99, 'contrôles généraux', 'rls', 'public', null), (99, 'contrôles généraux', 'notest', null, null)

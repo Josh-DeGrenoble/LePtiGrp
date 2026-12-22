@@ -2,7 +2,7 @@
 // feuille pour répondre avec ses heures. Sert sur la page de l'événement et sur sa carte dans le chat.
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { supabase, liveChannel, type EventReply, type Message } from '../lib/supabase'
+import { supabase, liveChannel, type CalEvent, type EventReply, type Message } from '../lib/supabase'
 import { dbWrite } from '../lib/offlineDb'
 import { Sheet, SheetAction } from './Sheet'
 import { Avatar } from './Avatar'
@@ -13,7 +13,7 @@ import { dispoRange, dispoSlots, dispoTicks, hasHours, hm, isHere, spanLabel, to
 /** Message « 📅 … » de création d'un événement (pas celui de sa suppression) */
 export const isEventCreation = (m: Message) => m.kind === 'activity' && m.tool === 'event' && !!m.tool_new && !!m.tool_id && !(m.content ?? '').startsWith('🗑')
 
-type ChatEvent = { id: string; flex?: boolean }
+type ChatEvent = Pick<CalEvent, 'id' | 'title' | 'day' | 'end_day' | 'at_time' | 'place' | 'repeat' | 'repeat_until'> & { flex?: boolean }
 /** Événements créés dans cette conv (message de création chargé) et leurs réponses, en temps réel */
 export function useChatEvents(convId: string, messages: Message[]) {
   const ids = useMemo(() => [...new Set(messages.filter(isEventCreation).map((m) => m.tool_id!))].sort(), [messages])
@@ -37,7 +37,8 @@ export function useChatEvents(convId: string, messages: Message[]) {
       .subscribe()
     return () => { supabase.removeChannel(ch) }
   }, [convId, key, tick]) // eslint-disable-line react-hooks/exhaustive-deps
-  return { replies, flexOf: (id: string) => !!events.find((e) => e.id === id)?.flex, reload: () => setTick((n) => n + 1) }
+  const eventOf = (id: string) => events.find((e) => e.id === id)
+  return { replies, eventOf, flexOf: (id: string) => !!eventOf(id)?.flex, reload: () => setTick((n) => n + 1) }
 }
 
 export type Person = { id: string; name: string; avatar?: string | null; from?: number | null; to?: number | null }
