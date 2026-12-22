@@ -2767,16 +2767,17 @@ begin
   if not santa_admin(s) then raise exception 'Seul l''organisateur peut lancer le tirage'; end if;
   perform 1 from santas where id = s and drawn_at is null for update;
   if not found then raise exception 'Le tirage est déjà fait'; end if;
-  select array_agg(x.id order by random()) into p
-    from (select user_id as id from santa_players where santa_id = s union all select id from santa_guests where santa_id = s) x;
+  -- (partout ici : « x := (select …) » et pas « select … into x », que l'éditeur SQL de Supabase prend pour une création de table)
+  p := (select array_agg(x.id order by random())
+    from (select user_id as id from santa_players where santa_id = s union all select id from santa_guests where santa_id = s) x);
   n := coalesce(cardinality(p), 0);
   if n < 3 then raise exception 'Il faut au moins 3 participants'; end if;
 
-  select array_agg(a = b or exists (select 1 from santa_exclusions e where e.santa_id = s and e.giver = p[a] and e.receiver = p[b]) order by a, b)
-    into bad from generate_series(1, n) a, generate_series(1, n) b;
+  bad := (select array_agg(a = b or exists (select 1 from santa_exclusions e where e.santa_id = s and e.giver = p[a] and e.receiver = p[b]) order by a, b)
+    from generate_series(1, n) a, generate_series(1, n) b);
 
   for t in 1..300 loop
-    select array_agg(k order by random()) into o from generate_series(1, n) k;
+    o := (select array_agg(k order by random()) from generate_series(1, n) k);
     ok := true;
     for i in 1..n loop
       if bad[(o[i] - 1) * n + o[(i % n) + 1]] then ok := false; exit; end if;
@@ -2847,7 +2848,7 @@ create or replace function public.resend_santa_mail(g uuid, new_email text)
 returns void language plpgsql security definer set search_path = public as $$
 declare s uuid; em text := trim(coalesce(new_email, ''));
 begin
-  select santa_id into s from santa_guests where id = g;
+  s := (select santa_id from santa_guests where id = g);
   if s is null or not santa_admin(s) then raise exception 'Seul l''organisateur peut renvoyer le mail'; end if;
   if santa_open(s) then raise exception 'Le tirage n''est pas encore fait'; end if;
   if em !~ '^[^[:space:]@<>,;"]+@[^[:space:]@<>,;"]+[.][^[:space:]@<>,;"]+$' or char_length(em) > 254 then raise exception 'Adresse mail invalide'; end if;
@@ -2969,7 +2970,7 @@ returns trigger language plpgsql security definer set search_path = public as $$
 declare s santas; r santa_guests := coalesce(new, old);
 begin
   if pg_trigger_depth() > 1 then return null; end if;
-  select * into s from santas where id = r.santa_id;
+  s := (select x from santas x where x.id = r.santa_id);
   if s.conversation_id is null then return null; end if;
   perform log_activity(s.conversation_id, 'santa', s.id, s.title, case when tg_op = 'INSERT' then '+ ' else '− ' end || r.name || ' (par mail)');
   return null;
