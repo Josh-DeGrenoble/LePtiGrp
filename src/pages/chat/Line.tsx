@@ -12,6 +12,7 @@ import { useLongPress } from '../../components/useLongPress'
 import { Photo } from '../../components/Photo'
 import { type PhotoRef } from '../../lib/media'
 import { DebtCard } from '../../components/DebtCard'
+import { TodoCard } from '../../components/TodoCard'
 import { FileCard } from '../../components/FileCard'
 import { type Plain, type ReplyRef } from '../../lib/e2ee'
 import { usePollEmoji, withPollEmoji } from '../../lib/polls'
@@ -105,6 +106,7 @@ export function LineView({ m, plain, mine, names, onMenu, onPhoto, last, onTap, 
         : plain.status === 'locked' ? <i className="muted">🔒 Message illisible : envoyé avant ton arrivée ou avec une ancienne phrase</i>
         : plain.status === 'invalid' ? <i className="muted">⚠️ Message altéré ou signature invalide</i>
         : plain.debts ? <DebtCard debts={plain.debts} me={me} conv={m.conversation_id} names={names} />
+        : plain.todo ? <TodoCard todo={plain.todo} conv={m.conversation_id} />
         : renderMentions(m.poll_id ? withPollEmoji(plain.text, pollEmoji) : plain.text, names)}
         <span className="msg-meta">{hhmm(new Date(m.created_at))}
           {mine && last && <span className="tick" aria-label="Envoyé">✓</span>}</span></div>}
@@ -182,7 +184,7 @@ export function PendingLine({ p, replyName }: { p: Pending; replyName: (uid: str
       {p.photo && <Photo photo={p.photo} />}
       {p.file && <FileCard f={p.file} />}
       {/* même mise en page que le message envoyé (heure + coche grisée) : rien ne bouge quand il arrive */}
-      {p.content && <div className="bubble-text">{p.debts ? <DebtCard debts={p.debts} me={p.author_id ?? ''} conv={p.conversation_id} /> : linkify(p.content)}<span className="msg-meta">{hhmm(new Date(p.created_at))}<span className="tick wait" aria-label="Envoi…">✓</span></span></div>}
+      {p.content && <div className="bubble-text">{p.debts ? <DebtCard debts={p.debts} me={p.author_id ?? ''} conv={p.conversation_id} /> : p.todo ? <TodoCard todo={p.todo} conv={p.conversation_id} /> : linkify(p.content)}<span className="msg-meta">{hhmm(new Date(p.created_at))}<span className="tick wait" aria-label="Envoi…">✓</span></span></div>}
       {p.failed ? <>
         <div className="line-status">⚠️ Non envoyé</div>
         <div className="pending-actions">
