@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Sheet } from './Sheet'
 import { SRow } from './SettingsRow'
-import { IconCheck, IconClose, IconLock, IconShield } from './Icons'
+import { IconCheck, IconClose, IconLock } from './Icons'
 import { dismissKeyChange, isVerified, keyChangedAt, safetyCodeOf, setVerified, usePins } from '../lib/e2ee'
 import type { Member } from '../lib/supabase'
 
@@ -22,7 +22,7 @@ export function SafetySheet({ uid, name, me, onClose }: { uid: string | null; na
   return (
     <Sheet open onClose={onClose} title="Code de sécurité">
       <div className="safety">
-        <p className="small">Ouvre ce code avec {name}, à côté de toi ou au téléphone : sur son téléphone, « Mon code de sécurité » (Paramètres &gt; Chiffrement) doit afficher <b>exactement</b> les mêmes chiffres. Sinon, quelqu'un peut lire vos messages.</p>
+        <p className="small">Ouvre ce code avec {name}, à côté de toi ou au téléphone : sur son téléphone, dans votre conversation à deux, « Code de sécurité » doit afficher <b>exactement</b> les mêmes chiffres sous « Mon code ». Sinon, quelqu'un peut lire vos messages.</p>
         <h3>Code de {name}</h3>
         <Code uid={uid} />
         <h3>Mon code</h3>
@@ -34,20 +34,6 @@ export function SafetySheet({ uid, name, me, onClose }: { uid: string | null; na
       </div>
     </Sheet>
   )
-}
-
-/** Paramètres > Chiffrement : mon propre code, à montrer aux autres */
-export function MySafetyRow({ me }: { me: string }) {
-  const [open, setOpen] = useState(false)
-  return <>
-    <SRow icon={<IconShield size={20} />} label="Mon code de sécurité" sub="À comparer avec un ami pour vérifier le chiffrement" onClick={() => setOpen(true)} />
-    <Sheet open={open} onClose={() => setOpen(false)} title="Mon code de sécurité">
-      <div className="safety">
-        <p className="small">Dans la conv avec un ami, « Code de sécurité » affiche ton code sur son téléphone : il doit être identique à celui-ci.</p>
-        <Code uid={me} />
-      </div>
-    </Sheet>
-  </>
 }
 
 /** Profil d'un ami (conv à deux) : ligne « Code de sécurité » + état vérifié */

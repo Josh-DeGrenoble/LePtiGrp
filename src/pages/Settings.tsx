@@ -24,7 +24,6 @@ import { ACCENTS, appColor, getAccent, setAccent } from '../lib/accent'
 import { THEMES, getTheme, setTheme } from '../lib/theme'
 import { Link } from 'react-router-dom'
 import { WeatherSettings } from '../components/WeatherSettings'
-import { MySafetyRow } from '../components/SafetyCode'
 
 /** Notifs du téléphone pour les outils : réglage par défaut (enregistré sur le profil) */
 function ToolNotifDefaults() {
@@ -240,7 +239,6 @@ function Encryption() {
         <span className="srow-icon"><IconShield /></span>
         <span className="srow-text">Messages chiffrés de bout en bout<small>Actif sur ce téléphone</small></span>
       </div>
-      <MySafetyRow me={id.uid} />
     </SGroup>
   )
 }
