@@ -2,7 +2,9 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { useBackClose } from '../lib/backClose'
 import { Avatar } from './Avatar'
 import { IconReply, IconCopy, IconPin, IconTrash, IconSmilePlus, IconCheck, IconEye, IconDown, IconDownload, IconSmile } from './Icons'
+import { ListenRow } from './ListenRow'
 import { remaining } from '../lib/format'
+import { canSpeak } from '../lib/speak'
 
 const PIN_DURATIONS: { label: string; ms: number | null }[] = [
   { label: '1 h', ms: 3600e3 },
@@ -18,10 +20,12 @@ export type Reader = { id: string; name: string; avatar_url?: string | null }
  * et en dessous les actions. Épingler déplie les durées sur place ; « Lu par » montre qui l'a vu.
  */
 export function MessageMenu({ open, onClose, mine, author, at, preview, emojis, picked, onReact, onAllEmojis,
-  onReply, onCopy, pin, onDelete, readers, download, reacts = [] }: {
+  onReply, onCopy, listen, pin, onDelete, readers, download, reacts = [] }: {
   open: boolean; onClose: () => void; mine: boolean; author: string; at: string; preview: ReactNode
   emojis: string[]; picked?: string; onReact: (e: string) => void; onAllEmojis: () => void
   onReply?: () => void; onCopy?: () => void
+  /** texte à lire à voix haute */
+  listen?: string
   pin?: { pinned: boolean; until: string | null; onPin: (until: Date | null) => void; onUnpin: () => void }
   onDelete?: () => void
   /** photo / vidéo / fichier : enregistrer sur le téléphone ; `all` = toute la grille en .zip */
@@ -65,6 +69,7 @@ export function MessageMenu({ open, onClose, mine, author, at, preview, emojis, 
           {onReply && <button className="mm-row" onClick={onReply}><IconReply size={20} /><span>Répondre</span></button>}
           {download && <button className="mm-row" onClick={download.run}><IconDownload size={20} /><span>{download.label}</span></button>}
           {download?.all && <button className="mm-row" onClick={download.all.run}><IconDownload size={20} /><span>Tout télécharger ({download.all.n})</span></button>}
+          {listen && canSpeak() && <ListenRow text={listen} />}
           {onCopy && <button className="mm-row" onClick={onCopy}><IconCopy size={20} /><span>Copier le texte</span></button>}
           {pin && <>
             <button className={`mm-row${pinOpen ? ' open' : ''}`} onClick={() => setPinOpen((o) => !o)} aria-expanded={pinOpen}>

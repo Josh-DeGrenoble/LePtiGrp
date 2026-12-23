@@ -87,3 +87,5 @@ export const IconMic = ({ size = 22 }: P) => svg(size, <><rect x="9" y="2.5" wid
 export const IconToolbox = ({ size = 24 }: P) => svg(size, <><rect x="2.5" y="8" width="19" height="12" rx="2" /><path d="M8.5 8V5.5a1.5 1.5 0 0 1 1.5-1.5h4a1.5 1.5 0 0 1 1.5 1.5V8" /><path d="M2.5 13h19" /><path d="M7.5 11.5v3M16.5 11.5v3" /></>)
 export const IconApps = ({ size = 24 }: P) => svg(size, <><rect x="4" y="4" width="6.5" height="6.5" rx="1.8" /><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8" /><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8" /><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8" /></>)
 export const IconClock = ({ size = 18 }: P) => svg(size, <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>)
+export const IconSpeaker = ({ size = 20 }: P) => svg(size, <><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" /><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.3 6.2a8.2 8.2 0 0 1 0 11.6" /></>)
+export const IconStop = ({ size = 20 }: P) => svg(size, <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />)
