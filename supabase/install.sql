@@ -5274,6 +5274,10 @@ returns boolean language sql immutable set search_path = public as $$
           from unnest(shares) v)
   end
 $$;
+-- appelée par la contrainte ci-dessous avec les droits de la personne connectée : sans ce droit, tout ajout de
+-- dépense échoue (« permission denied for function expense_shares_ok »)
+revoke all on function public.expense_shares_ok(numeric, uuid[], text, numeric[]) from public, anon;
+grant execute on function public.expense_shares_ok(numeric, uuid[], text, numeric[]) to authenticated;
 alter table public.expenses drop constraint if exists expenses_shares_check;
 alter table public.expenses add constraint expenses_shares_check check (public.expense_shares_ok(amount, split, split_mode, shares));
 
