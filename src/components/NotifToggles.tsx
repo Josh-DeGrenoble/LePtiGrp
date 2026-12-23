@@ -23,16 +23,11 @@ const TOOL_LABELS: [ToolKey, string][] = [['list', 'Pense-bêtes'], ['poll', 'So
 export const ALL_TOOLS: ToolKey[] = ['list', 'poll', 'ledger', 'event', 'santa']
 const KIND = { list: 'notes', poll: 'polls', ledger: 'accounts', event: 'calendar', santa: 'santa' } as const
 
-/** Notifs du téléphone quand un outil est modifié : une puce par outil */
+/** Notifs du téléphone quand un outil est modifié : un interrupteur par outil */
 export function ToolNotifs({ notify, onChange }: { notify: ToolKey[]; onChange: (notify: ToolKey[]) => void }) {
   return <div className="tool-prefs">
-    {TOOL_LABELS.map(([k, label]) => {
-      const on = notify.includes(k)
-      return <div key={k} className="tool-pref">
-        <span className="tool-pref-name"><ToolIcon kind={KIND[k]} size={18} />{label}</span>
-        <button className={`pref-chip${on ? ' on' : ''}`} aria-pressed={on} aria-label={`Notif ${label}`} onClick={() => onChange(on ? notify.filter((x) => x !== k) : [...notify, k])}>Notif</button>
-      </div>
-    })}
+    {TOOL_LABELS.map(([k, label]) => <Toggle key={k} label={<><ToolIcon kind={KIND[k]} size={18} />{label}</>} checked={notify.includes(k)}
+      onChange={(on) => onChange(on ? [...notify, k] : notify.filter((x) => x !== k))} />)}
   </div>
 }
 

@@ -78,7 +78,7 @@ export function SheetButton({ children, onClick, danger, disabled, icon }: { chi
   return <button className={`sheet-btn${danger ? ' danger' : ''}${icon ? ' with-icon' : ''}`} onClick={onClick} disabled={disabled}>{icon}{children}</button>
 }
 
-export function Toggle({ label, checked, onChange, disabled }: { label: string; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
+export function Toggle({ label, checked, onChange, disabled }: { label: ReactNode; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
   return (
     <label className={`toggle-row${disabled ? ' disabled' : ''}`}>
       <span>{label}</span>
