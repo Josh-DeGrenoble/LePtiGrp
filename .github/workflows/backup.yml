@@ -24,7 +24,7 @@ jobs:
           PASS: ${{ secrets.BACKUP_PASSPHRASE }}
         run: |
           if [ -z "$DB" ] || [ -z "$PASS" ]; then echo "::error::Secrets SUPABASE_DB_URL et BACKUP_PASSPHRASE manquants"; exit 1; fi
-      - name: Dump (rôles, structure, données : public, auth, storage…)
+      - name: 'Dump (rôles, structure, données : public, auth, storage…)'
         env: { DB: '${{ secrets.SUPABASE_DB_URL }}' }
         run: |
           mkdir dump && cd dump
