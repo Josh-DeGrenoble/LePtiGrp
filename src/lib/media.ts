@@ -4,6 +4,7 @@ import { ready, sealFile, openFile, type PhotoRef, type FileRef } from './crypto
 import { detectType, cleanName, downloadName } from './eventFiles'
 import { zip, type ZipEntry } from './zip'
 import { reportCrash } from './crash'
+import type { Voice } from './voice'
 
 export type { PhotoRef, FileRef }
 const BUCKET = 'media'
@@ -452,6 +453,21 @@ export async function uploadChatFile(conv: string, clientId: string, file: File)
   return { path, k: key, n: cleanName(file.name), m: mime, s: file.size }
 }
 
+const VOICE_EXT: Record<string, string> = { 'audio/mp4': 'm4a', 'audio/webm': 'webm', 'audio/ogg': 'ogg' }
+/** Chiffre et envoie un message vocal (même chemin qu'un fichier joint, plus sa durée et la forme du son) */
+export async function uploadVoice(conv: string, clientId: string, v: Voice): Promise<FileRef> {
+  if (!navigator.onLine) throw new Error('Il faut du réseau pour envoyer un vocal. Ton enregistrement est gardé : réessaie quand le réseau revient.')
+  await ready()
+  const plain = new Uint8Array(await v.blob.arrayBuffer())
+  const { key, data } = sealFile(plain)
+  const path = `${conv}/${clientId}`
+  const { error } = await supabase.storage.from(BUCKET).upload(path, new Blob([data as BlobPart]), { contentType: 'application/octet-stream', upsert: true })
+  if (error) throw error
+  const m = v.blob.type
+  fileBlobs.set(path, v.blob)
+  return { path, k: key, n: `Message vocal.${VOICE_EXT[m] ?? 'webm'}`, m, s: plain.length, a: { d: v.d, w: v.w } }
+}
+
 /** Fichier joint déchiffré */
 export async function chatFileBlob(f: FileRef): Promise<Blob> {
   const hit = fileBlobs.get(f.path)
@@ -467,5 +483,6 @@ export async function chatFileBlob(f: FileRef): Promise<Blob> {
 }
 
 export async function saveChatFile(f: FileRef) {
+  if (f.a) return saveFile(await chatFileBlob(f), `LePtiGrp-vocal-${f.path.slice(-4)}.${VOICE_EXT[f.m] ?? 'webm'}`)
   saveFile(await chatFileBlob(f), downloadName({ name: f.n, mime: f.m }))
 }

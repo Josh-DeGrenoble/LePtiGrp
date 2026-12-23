@@ -6,6 +6,7 @@ import { IconPin, IconReply } from '../../components/Icons'
 import { swallowNextClick } from '../../components/useLongPress'
 import { Photo } from '../../components/Photo'
 import { type Plain } from '../../lib/e2ee'
+import { fileLabel } from '../../lib/format'
 import { pollEmojiOf, withPollEmoji } from '../../lib/polls'
 import { renderMentions } from './Line'
 
@@ -23,7 +24,7 @@ export function MenuPreview({ m, plain, names }: { m: Message; plain: Plain | un
   if (plain.status === 'locked' || plain.status === 'invalid') return <i className="muted">{plain.status === 'locked' ? '🔒 Message illisible' : '⚠️ Message altéré'}</i>
   return <>
     {plain.photo && <div className="mm-photo"><Photo photo={plain.photo} square /></div>}
-    {plain.file && <div className="mm-file">📎 {plain.file.n}</div>}
+    {plain.file && <div className="mm-file">{fileLabel(plain.file)}</div>}
     {m.poll_id && !plain.text && <div>{pollEmojiOf(m.poll_id)} Sondage</div>}
     {plain.text && <div className="mm-text">{renderMentions(m.poll_id ? withPollEmoji(plain.text, pollEmojiOf(m.poll_id)) : plain.text, names)}</div>}
   </>

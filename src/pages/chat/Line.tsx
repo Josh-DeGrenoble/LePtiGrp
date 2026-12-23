@@ -14,6 +14,7 @@ import { type PhotoRef } from '../../lib/media'
 import { DebtCard } from '../../components/DebtCard'
 import { TodoCard } from '../../components/TodoCard'
 import { FileCard } from '../../components/FileCard'
+import { VoiceCard } from '../../components/Voice'
 import { type Plain, type ReplyRef } from '../../lib/e2ee'
 import { usePollEmoji, withPollEmoji } from '../../lib/polls'
 
@@ -100,7 +101,7 @@ export function LineView({ m, plain, mine, names, onMenu, onPhoto, last, onTap, 
     <div className={`line${pinned ? ' pinned' : ''}${photo ? ' has-photo' : ''}`} tabIndex={0} {...press}>
       {plain?.reply && <Quote r={gone(plain.reply.c) ? { ...plain.reply, x: '🚫 Message supprimé' } : plain.reply} name={replyName(plain.reply.a)} onClick={() => onJump(plain.reply!.c)} />}
       {photo && <Photo photo={photo} onOpen={() => onPhoto(photo)} />}
-      {plain?.file && <FileCard f={plain.file} />}
+      {plain?.file && (plain.file.a ? <VoiceCard f={plain.file} /> : <FileCard f={plain.file} />)}
       {plain?.expired && <div className="bubble-text"><i className="muted">⌛ {m.media_kind === 'video' ? 'Vidéo expirée' : 'Photo expirée'}</i>{!plain.text && <span className="msg-meta">{hhmm(new Date(m.created_at))}</span>}</div>}
       {!(photo && !plain.text) && !(plain?.expired && !plain.text) && <div className="bubble-text">{!plain ? <i className="muted">🔒 Déchiffrement…</i>
         : plain.status === 'locked' ? <i className="muted">🔒 Message illisible : envoyé avant ton arrivée ou avec une ancienne phrase</i>
@@ -182,7 +183,7 @@ export function PendingLine({ p, replyName }: { p: Pending; replyName: (uid: str
     <div className={`line new${p.failed ? ' failed' : slow ? ' slow' : ''}`}>
       {p.reply && <Quote r={p.reply} name={replyName(p.reply.a)} />}
       {p.photo && <Photo photo={p.photo} />}
-      {p.file && <FileCard f={p.file} />}
+      {p.file && (p.file.a ? <VoiceCard f={p.file} /> : <FileCard f={p.file} />)}
       {/* même mise en page que le message envoyé (heure + coche grisée) : rien ne bouge quand il arrive */}
       {p.content && <div className="bubble-text">{p.debts ? <DebtCard debts={p.debts} me={p.author_id ?? ''} conv={p.conversation_id} /> : p.todo ? <TodoCard todo={p.todo} conv={p.conversation_id} /> : linkify(p.content)}<span className="msg-meta">{hhmm(new Date(p.created_at))}<span className="tick wait" aria-label="Envoi…">✓</span></span></div>}
       {p.failed ? <>
