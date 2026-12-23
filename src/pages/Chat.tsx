@@ -728,6 +728,7 @@ export default function Chat() {
             const x = pl?.text ? (m.poll_id ? withPollEmoji(pl.text, pollEmojiOf(m.poll_id)) : pl.text).slice(0, 140) : pl?.photo ? (pl.photo.v ? '🎬 Vidéo' : '📷 Photo') : pl?.file ? `📎 ${pl.file.n}` : m.poll_id ? `${pollEmojiOf(m.poll_id)} Sondage` : '…'
             setReply({ c: m.client_id ?? `m${m.id}`, a: m.author_id, x }); setSelected(null)
           } : undefined}
+          listen={pl?.text || undefined}
           onCopy={pl?.text ? () => { navigator.clipboard?.writeText(pl.text); setSelected(null) } : undefined}
           pin={m && c.can('pin') ? { pinned: isPinned(m), until: m.pinned_until, onPin: pin, onUnpin: () => act(() => supabase.rpc('unpin_message', { msg: m.id })) } : undefined}
           onDelete={m && (mineSel || c.can('delete_others')) ? async () => {
