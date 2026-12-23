@@ -38,12 +38,12 @@ export default function NewTool({ kind }: { kind: ToolKind }) {
   const [voteAfter, setVoteAfter] = useState(false)
   const [voteMode, setVoteMode] = useState<VoteMode>('votes')
   const [votesPer, setVotesPer] = useState(1)
-  const [closeDay, setCloseDay] = useState<Date[]>([])
+  const [closeDay, setCloseDay] = useState<Date | null>(null)  // null = pas de clôture programmée
   const [closeTime, setCloseTime] = useState('20:00')
   const rated = pollType === 'choice' && voteMode !== 'votes'  // choix à noter au lieu de cocher
   const closesAt = (() => {
-    if (closeDay.length !== 1 || !closeTime) return null
-    const [h, m] = closeTime.split(':').map(Number); const d = new Date(closeDay[0]); d.setHours(h, m, 0, 0); return d
+    if (!closeDay || !closeTime) return null
+    const [h, m] = closeTime.split(':').map(Number); const d = new Date(closeDay); d.setHours(h, m, 0, 0); return d
   })()
   const advCount = (multiple && !rated ? 1 : 0) + (rated || (isText && voteAfter) ? 1 : 0) + (closesAt ? 1 : 0)
   const [busy, setBusy] = useState(false)
@@ -127,10 +127,15 @@ export default function NewTool({ kind }: { kind: ToolKind }) {
             <b>{votesPer}</b>
             <button className="icon-btn" disabled={votesPer >= 10} onClick={() => setVotesPer(votesPer + 1)} aria-label="Plus">+</button>
           </div>}
-          <div className="section-title">Clôture programmée {closesAt ? '' : '(facultatif)'}</div>
-          <WeekPicker value={closeDay[0] ?? null} onChange={(d) => setCloseDay(d ? [d] : [])} />
-          {closeDay.length === 1 && <input type="time" value={closeTime} onChange={(e) => setCloseTime(e.target.value)} aria-label="Heure de clôture" />}
-          {closeDay.length === 1 && <button className="link-btn" onClick={() => setCloseDay([])}>Pas de clôture programmée</button>}
+          <div className="toggle-info">
+            {/* activée : demain par défaut, à changer dans le calendrier */}
+            <Toggle label="Clôture programmée" checked={!!closeDay} onChange={(on) => { const d = new Date(); d.setDate(d.getDate() + 1); setCloseDay(on ? d : null) }} />
+            <InfoDot text="Le sondage se clôture tout seul à la date choisie." />
+          </div>
+          {closeDay && <div className="fade-in">
+            <WeekPicker value={closeDay} onChange={(d) => d && setCloseDay(d)} />
+            <input type="time" value={closeTime} onChange={(e) => setCloseTime(e.target.value)} aria-label="Heure de clôture" />
+          </div>}
           <button className="btn primary wide" onClick={() => setAdvanced(false)}>OK</button>
         </Sheet>
       </>}
