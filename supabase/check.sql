@@ -218,7 +218,7 @@ with c(ordre, fichier, type, a, b) as (values
   (49, 'poll_vote_modes.sql', 'col',  'polls', 'vote_mode'), (49, 'poll_vote_modes.sql', 'col', 'poll_answer_votes', 'value'),
   (49, 'poll_vote_modes.sql', 'table', 'poll_choice_votes', null), (49, 'poll_vote_modes.sql', 'pub', 'poll_choice_votes', null),
   (49, 'poll_vote_modes.sql', 'trg',  'on_choice_vote_check', null), (49, 'poll_vote_modes.sql', 'trg', 'on_choice_vote_activity', null),
-  (49, 'poll_vote_modes.sql', 'trg',  'on_poll_options_changed', null), (49, 'poll_vote_modes.sql', 'src', 'check_answer_vote', 'vote direct'),
+  (49, 'poll_vote_modes.sql', 'trg',  'on_poll_options_changed', null), (49, 'poll_vote_modes.sql', 'src', 'check_answer_vote', 'Pas de note sur ce sondage'),
   (49, 'poll_vote_modes.sql', 'fn',   'move_choice_votes', null),
 
   -- contrôles généraux (pas un fichier) : toutes les tables protégées par RLS, aucun compte de test (outils/seed.sql)
