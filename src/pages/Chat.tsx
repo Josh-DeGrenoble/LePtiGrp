@@ -10,10 +10,10 @@ import { supabase, errMsg, isPinned, type Member, type Message, liveChannel } fr
 import { useAuth, useMe } from '../lib/auth'
 import { queueMessage, readCache, writeCache, useOnResume, usePending, onSent } from '../lib/network'
 import { useConversation } from '../lib/conversation'
-import { eventLabel } from '../lib/format'
+import { eventLabel, fileLabel } from '../lib/format'
 import { Screen } from '../components/Layout'
 import { Avatar, colorOf } from '../components/Avatar'
-import { IconCheck, IconClose, IconFilter, IconPin, IconPoll, IconImage, IconChat, IconArrowDown, IconArrowUp, IconClip } from '../components/Icons'
+import { IconCheck, IconClose, IconFilter, IconPin, IconPoll, IconImage, IconChat, IconArrowDown, IconArrowUp, IconClip, IconMic } from '../components/Icons'
 import { Sheet } from '../components/Sheet'
 import { MessageMenu } from '../components/MessageMenu'
 import { EmojiPicker } from '../components/EmojiPicker'
@@ -33,7 +33,7 @@ import { spanLabel, toMin } from '../lib/dispo'
 import { isPhotoMsg, PhotoGrid, type Seg } from './chat/Media'
 import { keepBig, MenuPreview, Fold, SwipeRow, ChatSkeleton, dayLabel, follows, type Item } from './chat/parts'
 /** Critères combinables : des types (épinglés, sondages, photos, fichiers) OU entre eux, ET des auteurs (OU entre eux) */
-type Kind = 'pinned' | 'polls' | 'photos' | 'files'
+type Kind = 'pinned' | 'polls' | 'photos' | 'voices' | 'files'
 type Filter = { kinds: Kind[]; authors: string[] }
 const NO_FILTER: Filter = { kinds: [], authors: [] }
 const flip = <T,>(xs: T[], x: T) => xs.includes(x) ? xs.filter((y) => y !== x) : [...xs, x]
@@ -307,7 +307,10 @@ export default function Chat() {
     return () => { supabase.removeChannel(ch); window.clearInterval(t); off() }
   }, [id, markRead, load])
 
-  const keepMsg = (m: Message) => (!filter.kinds.length || filter.kinds.some((k) => k === 'pinned' ? isPinned(m) : k === 'polls' ? !!m.poll_id : k === 'photos' ? isPhotoMsg(m) : m.media_kind === 'file'))
+  // un vocal part comme un fichier (le serveur ne voit pas la différence) : seul le contenu déchiffré les distingue
+  const isVoice = (m: Message) => m.media_kind === 'file' && !!plainOf(m)?.file?.a
+  const isFile = (m: Message) => m.media_kind === 'file' && !isVoice(m)
+  const keepMsg = (m: Message) => (!filter.kinds.length || filter.kinds.some((k) => k === 'pinned' ? isPinned(m) : k === 'polls' ? !!m.poll_id : k === 'photos' ? isPhotoMsg(m) : k === 'voices' ? isVoice(m) : isFile(m)))
     && (!filter.authors.length || filter.authors.includes(m.author_id ?? ''))
   const keep = (it: Item) => !active || (!!it.m && keepMsg(it.m))
   const sentIds = new Set(messages.map((m) => m.client_id))
@@ -439,7 +442,7 @@ export default function Chat() {
     const m = swipedMsg(g, target)
     if (!m) return
     const pl = plainOf(m)
-    const x = pl?.text ? (m.poll_id ? withPollEmoji(pl.text, pollEmojiOf(m.poll_id)) : pl.text).slice(0, 140) : pl?.photo ? (pl.photo.v ? '🎬 Vidéo' : '📷 Photo') : pl?.file ? `📎 ${pl.file.n}` : m.poll_id ? `${pollEmojiOf(m.poll_id)} Sondage` : '…'
+    const x = pl?.text ? (m.poll_id ? withPollEmoji(pl.text, pollEmojiOf(m.poll_id)) : pl.text).slice(0, 140) : pl?.photo ? (pl.photo.v ? '🎬 Vidéo' : '📷 Photo') : pl?.file ? fileLabel(pl.file) : m.poll_id ? `${pollEmojiOf(m.poll_id)} Sondage` : '…'
     setReply({ c: m.client_id ?? `m${m.id}`, a: m.author_id, x })
   }
   // toucher la citation : on remonte au message d'origine (s'il est chargé)
@@ -479,7 +482,7 @@ export default function Chat() {
       </button>,
     }
   }
-  const kindLabel = { pinned: <><IconPin size={14} filled /> Épinglés</>, polls: <><IconPoll size={14} /> Sondages</>, photos: <><IconImage size={14} /> Photos</>, files: <><IconClip size={14} /> Fichiers</> }
+  const kindLabel = { pinned: <><IconPin size={14} filled /> Épinglés</>, polls: <><IconPoll size={14} /> Sondages</>, photos: <><IconImage size={14} /> Photos</>, voices: <><IconMic size={14} /> Vocaux</>, files: <><IconClip size={14} /> Fichiers</> }
 
   const act = async (fn: () => PromiseLike<{ error: unknown }>) => {
     const { error } = await fn()
@@ -643,7 +646,8 @@ export default function Chat() {
               ['pinned', 'Épinglés', <IconPin size={15} />, visible.filter((m) => isPinned(m)).length],
               ['polls', 'Sondages', <IconPoll size={15} />, visible.filter((m) => m.poll_id).length],
               ['photos', 'Photos', <IconImage size={15} />, visible.filter(isPhotoMsg).length],
-              ['files', 'Fichiers', <IconClip size={15} />, visible.filter((m) => m.media_kind === 'file').length]] as [Kind | null, string, React.ReactNode, number][])
+              ['voices', 'Vocaux', <IconMic size={15} />, visible.filter(isVoice).length],
+              ['files', 'Fichiers', <IconClip size={15} />, visible.filter(isFile).length]] as [Kind | null, string, React.ReactNode, number][])
               .map(([k, label, icon, n]) => (
                 <button key={String(k)} className={`fchip${(k ? filter.kinds.includes(k) : !active) ? ' on' : ''}`}
                   onClick={() => setFilter(k ? { ...filter, kinds: flip(filter.kinds, k) } : NO_FILTER)} aria-pressed={k ? filter.kinds.includes(k) : !active}>
@@ -725,14 +729,14 @@ export default function Chat() {
           onReact={(e) => { if (m) { setSelected(null); react(m, e) } }}
           onAllEmojis={() => { setEmojiFor(m); setSelected(null) }}
           onReply={canWrite && m ? () => {
-            const x = pl?.text ? (m.poll_id ? withPollEmoji(pl.text, pollEmojiOf(m.poll_id)) : pl.text).slice(0, 140) : pl?.photo ? (pl.photo.v ? '🎬 Vidéo' : '📷 Photo') : pl?.file ? `📎 ${pl.file.n}` : m.poll_id ? `${pollEmojiOf(m.poll_id)} Sondage` : '…'
+            const x = pl?.text ? (m.poll_id ? withPollEmoji(pl.text, pollEmojiOf(m.poll_id)) : pl.text).slice(0, 140) : pl?.photo ? (pl.photo.v ? '🎬 Vidéo' : '📷 Photo') : pl?.file ? fileLabel(pl.file) : m.poll_id ? `${pollEmojiOf(m.poll_id)} Sondage` : '…'
             setReply({ c: m.client_id ?? `m${m.id}`, a: m.author_id, x }); setSelected(null)
           } : undefined}
           onCopy={pl?.text ? () => { navigator.clipboard?.writeText(pl.text); setSelected(null) } : undefined}
           pin={m && c.can('pin') ? { pinned: isPinned(m), until: m.pinned_until, onPin: pin, onUnpin: () => act(() => supabase.rpc('unpin_message', { msg: m.id })) } : undefined}
           onDelete={m && (mineSel || c.can('delete_others')) ? async () => {
             setSelected(null)  // le menu se ferme : la confirmation reste bien visible
-            const what = pl?.photo ? (pl.photo.v ? 'cette vidéo' : 'cette photo') : pl?.file ? 'ce fichier' : 'ce message'
+            const what = pl?.photo ? (pl.photo.v ? 'cette vidéo' : 'cette photo') : pl?.file ? (pl.file.a ? 'ce vocal' : 'ce fichier') : 'ce message'
             if (await ask(`Supprimer ${what} pour tout le monde ?`)) act(() => supabase.rpc('delete_message', { msg: m.id }))
           } : undefined}
           readers={mineSel || c.conv?.is_group ? readers : null}
@@ -746,7 +750,7 @@ export default function Chat() {
             const grid = selGroup?.some((x) => x.id === m.id) ? selGroup.flatMap((x) => { const p = plainOf(x)?.photo; return p ? [{ p, at: x.created_at }] : [] }) : []
             const all = grid.length > 1 ? { n: grid.length, run: () => { close(); downloadPhotosZip(grid).then((k) => { if (k) notify(`${k} photo${k > 1 ? 's' : ''} indisponible${k > 1 ? 's' : ''} (pas dans l'archive).`) }).catch(fail) } } : undefined
             if (pl.photo) { const ph = pl.photo; return { label: ph.v ? 'Télécharger la vidéo' : 'Télécharger la photo', run: () => { close(); downloadPhoto(ph, m.created_at).catch(fail) }, all } }
-            if (pl.file) { const f = pl.file; return { label: 'Télécharger le fichier', run: () => { close(); saveChatFile(f).catch(fail) } } }
+            if (pl.file) { const f = pl.file; return { label: f.a ? 'Télécharger le vocal' : 'Télécharger le fichier', run: () => { close(); saveChatFile(f).catch(fail) } } }
           })()} />
       })()}
     </Screen>

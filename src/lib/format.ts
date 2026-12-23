@@ -52,6 +52,11 @@ export function remaining(until: string | null) {
 export const norm = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
 
 /** Message supprimé : « Photo supprimée », « Message supprimé »… selon ce qu'il contenait */
+/** Pièce jointe en une ligne (liste des discussions, réponse, notif) : vocal ou fichier */
+export const fileLabel = (f: { n: string; a?: { d: number } }) => f.a ? `🎤 Message vocal (${voiceTime(f.a.d)})` : `📎 ${f.n}`
+/** 0:07, 2:59 : secondes entières écoulées */
+export const voiceTime = (s: number) => { const t = Math.max(0, Math.floor(s + 0.05)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}` }
+
 export const deletedLabel = (k?: string | null) => k === 'photo' ? 'Photo supprimée' : k === 'video' ? 'Vidéo supprimée' : k === 'file' ? 'Fichier supprimé' : 'Message supprimé'
 
 /** Carte d'un outil dans le chat : seulement sa création ou sa suppression, pas les modifs que le serveur
