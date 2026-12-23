@@ -4,7 +4,7 @@ import { useBackClose } from '../lib/backClose'
 import { voiceTime } from '../lib/format'
 import { errMsg } from '../lib/supabase'
 import { notify } from './Dialog'
-import { IconSend, IconStop, IconTrash } from './Icons'
+import { IconSend, IconRecStop, IconTrash } from './Icons'
 import { pauseVoices, VoicePlayer } from './Voice'
 
 const LIVE = 36        // barres affichées pendant l'enregistrement
@@ -92,7 +92,7 @@ export function VoiceRecorder({ onClose, onSend }: { onClose: () => void; onSend
             })}</span>
             {phase === 'start' ? <span className="voice-left">Micro…</span> : left <= 15 && phase === 'rec' ? <span className="voice-left hot">{left} s</span> : null}
           </div>}
-      {(phase === 'rec' || phase === 'start') && <button className="icon-btn voice-stop" onClick={() => finish('review')} disabled={phase === 'start'} aria-label="Arrêter et réécouter"><IconStop size={20} /></button>}
+      {(phase === 'rec' || phase === 'start') && <button className="icon-btn voice-stop" onClick={() => finish('review')} disabled={phase === 'start'} aria-label="Arrêter et réécouter"><IconRecStop size={20} /></button>}
       <button className="send" disabled={phase === 'start' || working} onClick={() => { if (phase === 'rec') finish('send'); else if (voice) { pauseVoices(); send(voice) } }}
         aria-label="Envoyer le vocal">{working ? <span className="spinner" aria-hidden /> : <IconSend />}</button>
     </div>
