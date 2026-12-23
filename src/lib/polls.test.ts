@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NEW_POLL_TYPES, rankVotes, voteModeLabel } from './polls'
+import { NEW_POLL_TYPES, isRatedChoice, rankVotes, voteModeLabel } from './polls'
 
 describe('sondages', () => {
   it('ne propose que choix, dates et texte à la création', () => {
@@ -14,5 +14,14 @@ describe('sondages', () => {
     expect(voteModeLabel({})).toBe('1 vote chacun')
     expect(voteModeLabel({ votes_per_person: 3, vote_mode: 'votes' })).toBe('3 votes chacun')
     expect(voteModeLabel({ vote_mode: 'percent' })).toBe('en pourcentage')
+  })
+})
+
+describe('choix notés', () => {
+  it('seulement pour un choix avec note ou %', () => {
+    expect(isRatedChoice({ kind: 'choice', vote_mode: 'scale' })).toBe(true)
+    expect(isRatedChoice({ kind: 'choice', vote_mode: 'votes' })).toBe(false)
+    expect(isRatedChoice({ kind: 'text', vote_mode: 'percent' })).toBe(false)
+    expect(isRatedChoice({})).toBe(false)
   })
 })

@@ -14,8 +14,9 @@ type Row = { poll_id: string; voter: string; author?: string; n?: number; option
 const keyOf = (r: { author?: string; n?: number; option?: number }) => (r.option !== undefined ? String(r.option) : `${r.author}:${r.n}`)
 
 /**
- * Vote après la clôture des réponses (option « Voter ensuite »), pour les sondages texte et choix.
- * vote_mode : votes simples (votes_per_person chacun), note de 1 à 10 ou pourcentage pour chaque réponse.
+ * Vote sur des réponses : votes simples (votes_per_person chacun), note de 1 à 10 ou pourcentage pour chacune (vote_mode).
+ * Texte : après la clôture des réponses (option « Voter ensuite »), jusqu'à vote_closes_at.
+ * Choix : directement, jusqu'à closes_at (notes seulement ; les choix à cocher restent dans PollCard).
  */
 export function PollVote({ poll, items, head, compact, version, me, nameOf }: {
   poll: Poll; items: VoteItem[]; head: string; compact?: boolean; version: number; me: string; nameOf: (uid: string) => string
@@ -49,7 +50,9 @@ export function PollVote({ poll, items, head, compact, version, me, nameOf }: {
     return () => { clearTimeout(t); supabase.removeChannel(ch) }
   }, [poll.id, table, cacheKey, version, reload])
 
-  const closed = !!poll.vote_closes_at && Date.parse(poll.vote_closes_at) <= Date.now()
+  const closesAt = text ? poll.vote_closes_at : poll.closes_at
+  const closed = !!closesAt && Date.parse(closesAt) <= Date.now()
+  const voters = new Set(votes.map((v) => v.voter)).size
   const locked = !!compact && !unlocked
   const canVote = !closed && !locked
   const perPerson = poll.votes_per_person ?? 1
@@ -90,9 +93,10 @@ export function PollVote({ poll, items, head, compact, version, me, nameOf }: {
   return (
     <div className={`poll${compact ? ' compact' : ''}`} onClick={(e) => e.stopPropagation()}>
       {!compact && <div className="poll-question">{poll.question}</div>}
-      <div className="poll-meta">{head}
-        {closed ? <b className="poll-closed"> · 🔒 Vote clôturé</b>
-          : <b> · 🗳️ Vote en cours{rating ? ` (${voteModeLabel(poll)})` : ''}{poll.vote_closes_at ? ` jusqu'au ${fmtCloseDate(poll.vote_closes_at)}` : ''}</b>}
+      <div className="poll-meta">{head}{!text && ` · ${voters} votant${voters > 1 ? 's' : ''}`}
+        {!text ? closed ? <b className="poll-closed"> · 🔒 Clôturé</b> : closesAt && <span> · clôture {fmtCloseDate(closesAt)}</span>
+          : closed ? <b className="poll-closed"> · 🔒 Vote clôturé</b>
+          : <b> · 🗳️ Vote en cours{rating ? ` (${voteModeLabel(poll)})` : ''}{closesAt ? ` jusqu'au ${fmtCloseDate(closesAt)}` : ''}</b>}
         {compact && !closed && <button className="poll-edit" onClick={() => { setOpen(!unlocked); setUnlocked(!unlocked) }}>
           {unlocked ? <><IconCheck size={13} /> Terminer</> : <><IconPencil size={13} /> {mine.length ? 'Modifier' : 'Voter'}</>}</button>}</div>
 

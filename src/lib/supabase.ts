@@ -124,10 +124,10 @@ export type Expense = { id: number; ledger_id: string; label: string; amount: nu
   split_mode?: 'amount' | 'percent' | null; shares?: number[] | null }
 /** Type de réponse (poll_types.sql) : choice = choix à cocher (poll_votes), les autres = une réponse par personne (poll_answers) */
 export type PollKind = 'choice' | 'stars' | 'scale' | 'percent' | 'number' | 'text'
-/** Vote après clôture (poll_vote_modes.sql) : votes simples, note de 1 à 10, ou 0 à 100 % */
+/** Façon de voter (poll_vote_modes.sql) : votes simples, note de 1 à 10, ou 0 à 100 % */
 export type VoteMode = 'votes' | 'scale' | 'percent'
 export type Poll = Shared & { question: string; options: string[]; multiple: boolean; closes_at?: string | null; dates?: string[] | null; kind?: PollKind
-  /** texte et choix : une fois les réponses clôturées, on vote pour elles (selon vote_mode) jusqu'à vote_closes_at */
+  /** vote_mode : choix = on vote directement ainsi ; texte avec vote_after = une fois les réponses clôturées, jusqu'à vote_closes_at */
   vote_after?: boolean; vote_mode?: VoteMode; votes_per_person?: number; vote_closes_at?: string | null }
 /** `n` : numéro de la réponse (texte avec plusieurs réponses possibles), 0 sinon */
 export type Answer = { poll_id: string; user_id: string; n: number; value: number | null; body: string | null; updated_at?: string }
