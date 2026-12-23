@@ -10,10 +10,10 @@ import { notify } from '../components/Dialog'
 import { IconClose } from '../components/Icons'
 import { DatePicker, dateLabel } from '../components/DatePicker'
 import { WeekPicker } from '../components/WeekPicker'
-import { supabase, errMsg } from '../lib/supabase'
+import { supabase, errMsg, type VoteMode } from '../lib/supabase'
 import { useMe } from '../lib/auth'
 import { TOOLS, createTool, type Share, type ToolKind } from '../lib/tools'
-import { POLL_TYPES, type PollType } from '../lib/polls'
+import { NEW_POLL_TYPES, VOTE_MODES, type PollType } from '../lib/polls'
 
 /** Création d'un pense-bête, de comptes ou d'un sondage, avec le choix du partage */
 export default function NewTool({ kind }: { kind: ToolKind }) {
@@ -31,32 +31,32 @@ export default function NewTool({ kind }: { kind: ToolKind }) {
   const [multiple, setMultiple] = useState(false)
   const [pollType, setPollType] = useState<PollType>('choice')
   const byDates = pollType === 'dates'
-  const free = pollType !== 'choice' && pollType !== 'dates'  // étoiles, note, %, nombre, texte : pas de réponses à écrire
+  const isText = pollType === 'text'  // pas de réponses à écrire
   const [dates, setDates] = useState<Date[]>([])
-  // Options avancées des sondages : vote sur les réponses (texte), votes par personne, clôture programmée
+  // Options avancées des sondages : façon de voter (choix : directement ; texte : après la clôture des réponses), clôture programmée
   const [advanced, setAdvanced] = useState(false)
   const [voteAfter, setVoteAfter] = useState(false)
+  const [voteMode, setVoteMode] = useState<VoteMode>('votes')
   const [votesPer, setVotesPer] = useState(1)
   const [closeDay, setCloseDay] = useState<Date[]>([])
   const [closeTime, setCloseTime] = useState('20:00')
-  const isText = pollType === 'text'
-  const canMulti = pollType === 'choice' || pollType === 'dates' || isText
+  const rated = pollType === 'choice' && voteMode !== 'votes'  // choix à noter au lieu de cocher
   const closesAt = (() => {
     if (closeDay.length !== 1 || !closeTime) return null
     const [h, m] = closeTime.split(':').map(Number); const d = new Date(closeDay[0]); d.setHours(h, m, 0, 0); return d
   })()
-  const advCount = (canMulti && multiple ? 1 : 0) + (isText && voteAfter ? 1 : 0) + (closesAt ? 1 : 0)
+  const advCount = (multiple && !rated ? 1 : 0) + (rated || (isText && voteAfter) ? 1 : 0) + (closesAt ? 1 : 0)
   const [busy, setBusy] = useState(false)
   const filled = byDates ? dates.map(dateLabel) : options.map((o) => o.trim()).filter(Boolean)
-  const valid = !!title.trim() && (share.mode !== 'conv' || !!share.conv) && (kind !== 'polls' || free || filled.length >= 2)
+  const valid = !!title.trim() && (share.mode !== 'conv' || !!share.conv) && (kind !== 'polls' || isText || filled.length >= 2)
 
   const create = async () => {
     setBusy(true)
     try {
       const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-      const adv = { ...(closesAt && { closes_at: closesAt.toISOString() }), ...(isText && voteAfter && { vote_after: true, votes_per_person: votesPer }) }
-      const fields = kind === 'polls' ? free ? { question: title.trim(), options: [], multiple: isText && multiple, kind: pollType, ...adv }
-        : { question: title.trim(), options: filled, multiple, ...(byDates && { dates: dates.map(ymd) }), ...adv }
+      const adv = { ...(closesAt && { closes_at: closesAt.toISOString() }), ...(rated && { vote_mode: voteMode }), ...(isText && voteAfter && { vote_after: true, vote_mode: voteMode, votes_per_person: votesPer }) }
+      const fields = kind === 'polls' ? isText ? { question: title.trim(), options: [], multiple, kind: pollType, ...adv }
+        : { question: title.trim(), options: filled, multiple: multiple && !rated, ...(byDates && { dates: dates.map(ymd) }), ...adv }
         : kind === 'santa' ? { title: title.trim(), budget: budget.trim() || null, exchange_day: exchange && ymd(exchange) }
         : { name: title.trim() }
       const item = await createTool(kind, fields, share, me)
@@ -87,7 +87,7 @@ export default function NewTool({ kind }: { kind: ToolKind }) {
       {kind === 'polls' && <>
         <div className="section-title">Type de réponse</div>
         <div className="poll-types">
-          {POLL_TYPES.map((pt) => (
+          {NEW_POLL_TYPES.map((pt) => (
             // pour trouver une date, on peut en général cocher plusieurs jours
             <button key={pt.key} className={pollType === pt.key ? 'on' : ''} onClick={() => { setPollType(pt.key); if (pt.key === 'dates') setMultiple(true) }}>
               <span>{pt.emoji}</span>{pt.label}<InfoDot text={pt.hint} />
@@ -97,7 +97,7 @@ export default function NewTool({ kind }: { kind: ToolKind }) {
             <span>⚙️</span>Avancé{advCount > 0 && <i>{advCount}</i>}
           </button>
         </div>
-        {free ? null : byDates ? <DatePicker value={dates} onChange={setDates} max={31} /> : <div className="poll-options-edit">
+        {isText ? null : byDates ? <DatePicker value={dates} onChange={setDates} max={31} /> : <div className="poll-options-edit">
           {options.map((o, i) => (
             <div key={i} className="inline-form">
               <LimitedInput placeholder={`Réponse ${i + 1}`} value={o} max={80} onChange={(e) => setOption(i, e.target.value)} />
@@ -106,22 +106,27 @@ export default function NewTool({ kind }: { kind: ToolKind }) {
           ))}
         </div>}
         <Sheet open={advanced} onClose={() => setAdvanced(false)} title="Options avancées">
-          {canMulti && <div className="toggle-info">
+          {!rated && <div className="toggle-info">
             <Toggle label={isText ? 'Plusieurs réponses par personne' : 'Plusieurs réponses possibles'} checked={multiple} onChange={setMultiple} />
             <InfoDot text={isText ? 'Chacun peut écrire plusieurs réponses (20 max).' : 'Chacun peut cocher plusieurs réponses.'} />
           </div>}
-          {isText && <>
-            <div className="toggle-info">
-              <Toggle label="Voter ensuite pour les réponses" checked={voteAfter} onChange={setVoteAfter} />
-              <InfoDot text="À la clôture, les réponses de chacun deviennent des choix et tout le monde vote." />
+          {isText && <div className="toggle-info">
+            <Toggle label="Voter ensuite pour les réponses" checked={voteAfter} onChange={setVoteAfter} />
+            <InfoDot text="À la clôture, les réponses de chacun deviennent des choix et tout le monde vote." />
+          </div>}
+          {(pollType === 'choice' || (isText && voteAfter)) && <>
+            <div className="section-title">Façon de voter</div>
+            <div className="segmented poll-modes" role="group" aria-label="Façon de voter">
+              {VOTE_MODES.map((m) => <button key={m.key} className={voteMode === m.key ? 'on' : ''} aria-pressed={voteMode === m.key} onClick={() => setVoteMode(m.key)}>{m.label}</button>)}
             </div>
-            {voteAfter && <div className="poll-stepper">
-              <span>Votes par personne</span>
-              <button className="icon-btn" disabled={votesPer <= 1} onClick={() => setVotesPer(votesPer - 1)} aria-label="Moins">−</button>
-              <b>{votesPer}</b>
-              <button className="icon-btn" disabled={votesPer >= 10} onClick={() => setVotesPer(votesPer + 1)} aria-label="Plus">+</button>
-            </div>}
+            {voteMode !== 'votes' && <p className="muted small">{VOTE_MODES.find((m) => m.key === voteMode)!.hint}</p>}
           </>}
+          {isText && voteAfter && voteMode === 'votes' && <div className="poll-stepper">
+            <span>Votes par personne</span>
+            <button className="icon-btn" disabled={votesPer <= 1} onClick={() => setVotesPer(votesPer - 1)} aria-label="Moins">−</button>
+            <b>{votesPer}</b>
+            <button className="icon-btn" disabled={votesPer >= 10} onClick={() => setVotesPer(votesPer + 1)} aria-label="Plus">+</button>
+          </div>}
           <div className="section-title">Clôture programmée {closesAt ? '' : '(facultatif)'}</div>
           <WeekPicker value={closeDay[0] ?? null} onChange={(d) => setCloseDay(d ? [d] : [])} />
           {closeDay.length === 1 && <input type="time" value={closeTime} onChange={(e) => setCloseTime(e.target.value)} aria-label="Heure de clôture" />}

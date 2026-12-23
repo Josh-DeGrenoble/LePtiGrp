@@ -1855,3 +1855,13 @@ button.chip { font: inherit; font-size: 12px; font-weight: 600; line-height: inh
 .pd-who .pd-chips { padding: 0; flex: 1; }
 /* sondages dans le chat : presque toute la largeur (dates plus grandes, plus lisible) */
 .chat-screen .bubble.has-poll { --bw: 100%; flex: 1; width: auto; max-width: 100%; min-width: 0; }
+
+/* Vote après clôture : façon de voter (création) et notes sous chaque réponse */
+.poll-modes { margin: 4px 0 6px; }
+.poll-modes button { flex: 1; font-size: 13px; padding: 8px 4px; }
+.poll-rate { position: relative; grid-column: 1 / -1; margin-top: 6px; }
+.poll-percent input.unset { opacity: .5; }
+/* ma bulle est déjà de la couleur principale : note choisie, curseur et « Retirer » en contraste */
+.bubble.mine .poll-scale button.on { background: var(--bg); border-color: var(--bg); color: var(--text); }
+.bubble.mine .poll-percent input { accent-color: currentColor; }
+.bubble.mine .poll-percent .link-btn { color: inherit; text-decoration: underline; }

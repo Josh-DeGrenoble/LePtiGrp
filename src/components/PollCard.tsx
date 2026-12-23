@@ -7,7 +7,8 @@ import { usePeople } from '../lib/tools'
 import { notify } from './Dialog'
 import { IconCheck, IconPencil } from './Icons'
 import { PollAnswers } from './PollAnswers'
-import { isDatePoll, notePoll } from '../lib/polls'
+import { PollVote } from './PollVote'
+import { isDatePoll, isRatedChoice, notePoll, voteModeLabel } from '../lib/polls'
 import { PollDates } from './PollDates'
 
 const MAX = 5
@@ -64,6 +65,9 @@ export function PollCard({ pollId, compact, version = 0 }: { pollId: string; com
   const dates = isDatePoll(poll)
   const count = (i: number) => votes.filter((v) => v.option === i).length
   const locked = !!compact && !closed && !unlocked
+  // choix à noter (/10 ou %) : on vote directement avec des notes au lieu de cocher
+  if (isRatedChoice(poll)) return <PollVote poll={poll} compact={compact} version={version} me={me} nameOf={nameOf} head={`☑️ Choix · ${voteModeLabel(poll)}`}
+    items={poll.options.map((label, i) => ({ id: { option: i }, label, by: '' }))} />
   const vote = async (option: number) => {
     if (closed) return notify('Ce sondage est clôturé.')
     if (locked && !dates) return
