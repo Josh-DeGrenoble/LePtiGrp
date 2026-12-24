@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { nextOccurrence, occurrenceEnd, occursOn, spanOf } from './tools'
+import { eventWhen, nextOccurrence, occurrenceEnd, occursOn, spanOf } from './tools'
 
 const ev = (o: Record<string, unknown>) => ({ day: '2026-03-02', end_day: null, repeat: null, repeat_until: null, ...o }) as Parameters<typeof occursOn>[0]
 
@@ -42,5 +42,21 @@ describe('calendrier : plusieurs jours', () => {
   it('événement passé : plus de prochaine occurrence', () => {
     expect(nextOccurrence(ev({}), '2026-03-03')).toBeNull()
     expect(nextOccurrence(ev({ repeat: 'week', repeat_until: '2026-03-10' }), '2026-03-11')).toBeNull()
+  })
+})
+
+describe('eventWhen', () => {
+  it('un seul jour : jour de la semaine gardé', () => {
+    expect(eventWhen('2026-12-05', '20:00:00')).toBe('Sam. 5 déc. à 20h')
+  })
+  it('plusieurs jours : début et fin, sans jour de la semaine', () => {
+    expect(eventWhen('2026-12-05', null, undefined, '2026-12-08')).toBe('5 – 8 déc.')
+    expect(eventWhen('2026-12-05', '20:30:00', undefined, '2026-12-08')).toBe('5 – 8 déc., dès 20h30')
+    expect(eventWhen('2026-12-30', null, undefined, '2027-01-02')).toBe('30 déc. – 2 janv.')
+  })
+  it('format long : année une seule fois si elle ne change pas', () => {
+    const long = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' } as const
+    expect(eventWhen('2026-11-29', null, long, '2026-12-02')).toBe('29 novembre – 2 décembre 2026')
+    expect(eventWhen('2026-12-30', null, long, '2027-01-02')).toBe('30 décembre 2026 – 2 janvier 2027')
   })
 })

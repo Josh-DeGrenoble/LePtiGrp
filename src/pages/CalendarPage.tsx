@@ -23,7 +23,6 @@ import { useWeather } from '../lib/weather'
 type Row = CalEvent & { event_replies: { user_id: string; going: boolean }[]; event_files?: { id: string }[] }
 const DOW = ['L', 'M', 'M', 'J', 'V', 'S', 'D']
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-const untilLabel = (d: string) => `→ ${new Date(`${d}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })}`
 const hour = (t: string | null) => (t ? t.slice(0, 5).replace(':', 'h').replace(/h00$/, 'h') : '')
 
 /** Calendrier : tous mes événements (perso, de mes convs, proposés par des amis), d'où que je l'ouvre */
@@ -177,12 +176,16 @@ export default function CalendarPage() {
               const mine = e.event_replies.find((r) => r.user_id === me)
               const yes = e.event_replies.filter((r) => r.going).length
               const d = new Date(`${on}T12:00:00`)
+              // plusieurs jours : le dernier jour prend la place du jour de la semaine (avec son mois au-delà de 4 semaines, sinon « 30 → 2 » suffit)
+              const end = spanOf(e) ? new Date(`${occurrenceEnd(e, on)}T12:00:00`) : null
               return (
                 <button key={e.id + on} className={`settings-row event-row${mine && !mine.going ? ' refused' : ''}`} onClick={() => open(e)}>
-                  <span className="event-date"><b>{d.getDate()}</b><small>{d.toLocaleDateString('fr-FR', { weekday: 'short' })}</small></span>
+                  <span className="event-date"><b>{d.getDate()}</b>{end
+                    ? <small className="event-end">→ {end.toLocaleDateString('fr-FR', { day: 'numeric', ...(spanOf(e) >= 28 && { month: 'short' }) })}</small>
+                    : <small>{d.toLocaleDateString('fr-FR', { weekday: 'short' })}</small>}</span>
                   <span className="event-main">
                     <span className="note-name">{e.title}</span>
-                    <small className="muted"><Scope e={e} />{e.event_files?.length ? <span className="event-clip" aria-label="Fichier joint"><IconClip /></span> : null}{[e.repeat ? '🔁' : '', spanOf(e) ? untilLabel(occurrenceEnd(e, on)) : '', hour(e.at_time), e.place].filter(Boolean).join(' · ')}{yes ? ` · ${yes} ✓` : ''}</small>
+                    <small className="muted"><Scope e={e} />{e.event_files?.length ? <span className="event-clip" aria-label="Fichier joint"><IconClip /></span> : null}{[e.repeat ? '🔁' : '', hour(e.at_time), e.place].filter(Boolean).join(' · ')}{yes ? ` · ${yes} ✓` : ''}</small>
                   </span>
                   {e.participants.length > 1 || e.conversation_id
                     ? <span className={`event-me ${mine ? (mine.going ? 'yes' : 'no') : 'wait'}`}>{mine ? (mine.going ? '✓' : '✗') : '?'}</span>

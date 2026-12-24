@@ -874,6 +874,7 @@ h1, .chat-title-text > span, .conv-name, .me-name, .sheet-title, .sgroup-title, 
 .event-date { display: flex; flex-direction: column; align-items: center; min-width: 40px; line-height: 1.1; }
 .event-date b { font-size: 20px; font-family: var(--font-title); }
 .event-date small { color: var(--muted); font-size: 12px; text-transform: capitalize; }
+.event-date small.event-end { color: var(--text); font-size: 13px; font-weight: 700; text-transform: none; white-space: nowrap; }
 .event-main { flex: 1; display: flex; flex-direction: column; min-width: 0; text-align: left; }
 .event-main small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .event-me { width: 26px; height: 26px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; flex: none; }
