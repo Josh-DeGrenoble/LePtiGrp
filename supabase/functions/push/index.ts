@@ -1,4 +1,4 @@
-// Supabase Edge Function "push" : envoie les notifications d'un nouveau message ou d'un épinglage.
+// Supabase Edge Function "push" : envoie les notifications d'un nouveau message (épingler ne notifie pas).
 // Appelée par le déclencheur SQL public.notify_push() (voir supabase/push.sql).
 // Secrets requis : VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, PUSH_SECRET (+ VAPID_SUBJECT facultatif).
 import webpush from 'npm:web-push@3.6.7'
@@ -326,6 +326,7 @@ Deno.serve(async (req) => {
   if (req.headers.get('x-push-secret') !== Deno.env.get('PUSH_SECRET')) return new Response('forbidden', { status: 403 })
   const body = await req.json() as { event: 'message' | 'pin' | 'reminders' | 'usage' | 'purge' | 'purge_file' | 'purge_event_file' | 'purge_paths' | 'invite' | 'santa' | 'santa_mails' | 'shared' | 'deleted' | 'cancelled' | 'new_user'; message_id: number; at?: string; user_id?: string; title?: string; body?: string; event_id?: string; santa_id?: string; actor?: string; kind?: string; tool_id?: string; to?: string[]; pct?: number; conv?: string; file?: string; bucket?: string; paths?: unknown }
   const { event, message_id } = body
+  if (event === 'pin') return new Response('ignored')  // plus de notif d'épinglage (base dont push.sql n'a pas été relancé)
   if (event === 'reminders') return sendReminders()
   if (event === 'usage') return sendUsage(body.kind as 'db' | 'storage', body.pct!)
   if (event === 'purge') return purgeMedia(body.conv ?? '')
@@ -358,17 +359,17 @@ async function sendMessage(event: string, message_id: number) {
     msg = (await db.from('messages').select('*').eq('id', message_id).maybeSingle()).data
     if (!msg) return new Response('activity cancelled')
   }
-  const actorId = event === 'pin' ? msg.pinned_by : msg.author_id
+  const actorId = msg.author_id
 
   const [{ data: conv }, membersRes, { data: actor }] = await Promise.all([
     db.from('conversations').select('id, name, is_group').eq('id', msg.conversation_id).single(),
-    db.from('members').select('user_id, notify_all, notify_mentions, notify_pins, notify_tools, profiles(notify_tools_default)').eq('conversation_id', msg.conversation_id),
+    db.from('members').select('user_id, notify_all, notify_mentions, notify_tools, profiles(notify_tools_default)').eq('conversation_id', msg.conversation_id),
     db.from('profiles').select('display_name').eq('id', actorId).single(),
   ])
   // activity.sql pas encore lancé (colonnes absentes) : on relit sans les réglages d'activité plutôt que de ne rien envoyer
-  const members: { user_id: string; notify_all: boolean; notify_mentions: boolean; notify_pins: boolean; notify_tools?: string[] | null; profiles?: unknown }[] =
+  const members: { user_id: string; notify_all: boolean; notify_mentions: boolean; notify_tools?: string[] | null; profiles?: unknown }[] =
     membersRes.error
-      ? (await db.from('members').select('user_id, notify_all, notify_mentions, notify_pins').eq('conversation_id', msg.conversation_id)).data ?? []
+      ? (await db.from('members').select('user_id, notify_all, notify_mentions').eq('conversation_id', msg.conversation_id)).data ?? []
       : membersRes.data ?? []
   const who = actor?.display_name ?? "Quelqu'un"
 
@@ -378,7 +379,6 @@ async function sendMessage(event: string, message_id: number) {
   const recipients = members.filter((m) => {
     if (m.user_id === actorId) return false
     const no = (note: string) => { skipped.push({ ...base, user_id: m.user_id, note }); return false }
-    if (event === 'pin') return m.notify_pins || no('pas envoyée : « Épinglés » décoché dans cette conv')
     // activité des outils : « Notif » cochée pour cet outil (réglage de la conv, sinon celui par défaut du profil)
     // arrivée / départ : comme un message normal, sans les mentions
     if (msg.kind === 'member') return m.notify_all || no('pas envoyée : « Tous les messages » décoché dans cette conv')
@@ -396,8 +396,8 @@ async function sendMessage(event: string, message_id: number) {
   // Chiffrement de bout en bout : le serveur ne connaît pas le texte. Il envoie un texte neutre,
   // plus le message chiffré s'il est assez court : le téléphone le déchiffre lui-même (service worker).
   const title = conv?.is_group ? conv.name : who
-  const prefix = event === 'pin' ? `📌 ${who} a épinglé : ` : conv?.is_group ? `${who} : ` : ''
-  const fallback = event === 'pin' ? `📌 ${who} a épinglé un message` : conv?.is_group ? `${who} : nouveau message` : 'Nouveau message'
+  const prefix = conv?.is_group ? `${who} : ` : ''
+  const fallback = conv?.is_group ? `${who} : nouveau message` : 'Nouveau message'
   const text = msg.ciphertext ? fallback : prefix + short(msg.content ?? '')
   const e2ee = msg.ciphertext && msg.ciphertext.length <= 2800
     ? { c: msg.conversation_id, e: msg.epoch, id: msg.client_id, ct: msg.ciphertext, a: msg.author_id, prefix }

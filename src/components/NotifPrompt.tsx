@@ -32,7 +32,7 @@ export function NotifPrompt() {
     <div className="sheet-backdrop center-modal">
       <div className="dialog notif-prompt" role="dialog">
         <div className="notif-bell">🔔</div>
-        <p><b>Activer les notifications ?</b><br />Pour être prévenu des nouveaux messages, des mentions et des messages épinglés. Tu pourras régler ça pour chaque conversation.</p>
+        <p><b>Activer les notifications ?</b><br />Pour être prévenu des nouveaux messages et des mentions. Tu pourras régler ça pour chaque conversation.</p>
         <div className="dialog-actions">
           <button className="btn" onClick={close}>Plus tard</button>
           <button className="btn primary" onClick={activate} autoFocus>Activer</button>
