@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom'
 import { LimitedInput } from './LimitedInput'
 import { IconClose, IconDown, IconPlus, IconTrash } from './Icons'
 import { between, sections } from '../lib/notes'
+import { autoEmoji } from '../lib/itemEmoji'
 import type { List, ListItem } from '../lib/supabase'
 
 type Row = { key: string; cat: string | null; item?: ListItem }
@@ -101,6 +102,7 @@ export function NoteEditor({ list, items, act }: { list: List | null; items: Lis
     }
   }, [dragging])
 
+  const hasEmoji = items.some((i) => autoEmoji(i.content))
   let cat: string | null = null  // catégorie de la ligne affichée = dernier en-tête au-dessus (l'élément glissé en change en route)
   return (
     <div ref={root} className={`note-editor${drag ? ' sorting' : ''}`}>
@@ -124,6 +126,7 @@ export function NoteEditor({ list, items, act }: { list: List | null; items: Lis
         return [
           <div key={r.key} ref={ref} className={`edit-item${drag?.id === i.id ? ' dragging' : ''}`}>
             <span className="drag-handle" onPointerDown={(e) => start(e, i)} aria-label="Déplacer">⠿</span>
+            {hasEmoji && <span className="item-emoji" aria-hidden>{autoEmoji(i.content)}</span>}
             <NameInput key={i.content} value={i.content} label="Élément" onSave={(v) => { act.update(i, { content: v }) }} />
             <input className="qty-input" maxLength={8} placeholder="Qté" defaultValue={i.qty_kind === 'left' ? '' : i.quantity ?? ''} key={`q${i.quantity}`} aria-label="Quantité"
               onBlur={(e) => { const v = e.target.value.trim() || null; if (v !== i.quantity || i.qty_kind === 'left') act.update(i, { quantity: v, qty_kind: 'take', level: null }) }}
@@ -178,10 +181,11 @@ function AddItem({ cat, onAdd }: { cat: string | null; onAdd: (c: string, cat: s
     onAdd(v.trim(), cat, q.trim() || null); setV(''); setQ('')
     input.current?.focus()
   }
+  const emoji = autoEmoji(v)
   const submit = (e: React.FormEvent) => { e.preventDefault(); commit() }
   return <div>
     <form className="edit-add" onSubmit={submit}>
-      <IconPlus size={18} />
+      {emoji ? <span className="item-emoji" aria-hidden>{emoji}</span> : <IconPlus size={18} />}
       <LimitedInput ref={input} max={30} enterKeyHint="next" placeholder={cat ? `Ajouter dans ${cat}…` : 'Ajouter un élément…'} value={v} onChange={(e) => setV(e.target.value)} />
       <input className="qty-input" maxLength={8} enterKeyHint="next" placeholder="Qté" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Quantité"
         onKeyDown={(e) => { if (e.key === 'Enter') submit(e) }} />
