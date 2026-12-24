@@ -1,6 +1,7 @@
 :root {
   --bg: #ffffff; --surface: #f2f3f5; --surface2: #e4e6ea; --text: #16181d; --muted: #6b7280;
   --primary: #1a8cc2; --primary-text: #fff; --mine: #1a8cc2; --mine-text: #fff;
+  --cat-1: var(--primary); --cat-2: #2f9e5b; --cat-3: #d4901a; /* catégories : voir palette() dans accent.ts */
   --pinned: #ffd76a; --pinned-text: #3b2f00; --pinned-bar: #d18a00; --danger: #e11d48; --border: #e5e7eb;
   --mention: color-mix(in srgb, var(--primary) 12%, transparent); --shadow: 0 4px 24px #0002;
   --chat-bg: color-mix(in srgb, var(--primary) 7%, #f1f3f7); --bubble: #ffffff;
@@ -868,12 +869,12 @@ h1, .chat-title-text > span, .conv-name, .me-name, .sheet-title, .sgroup-title, 
 .cal-dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--primary); }
 .cal-day.on .cal-dots i { background: var(--primary-text); }
 /* événement de plusieurs jours : trait continu sous les chiffres, sans agrandir les cases (liseré = visible sur le jour choisi) */
-.cal-bar { align-self: end; height: 4px; margin: 0 -2px 7px; pointer-events: none; position: relative; background: var(--muted); box-shadow: 0 0 0 1px var(--surface); }
+.cal-bar { align-self: end; height: 4px; margin: 0 -2px 7px; pointer-events: none; position: relative; background: var(--cat-3); box-shadow: 0 0 0 1px var(--surface); }
 .cal-bar.low { margin-bottom: 1px; }
 .cal-bar.first { margin-left: 6px; border-top-left-radius: 9px; border-bottom-left-radius: 9px; }
 .cal-bar.last { margin-right: 6px; border-top-right-radius: 9px; border-bottom-right-radius: 9px; }
-.cal-bar.conv { background: var(--cal-conv, var(--primary)); }
-.cal-bar.friends { background: var(--cal-friends, #16a34a); }
+.cal-bar.conv { background: var(--cat-1); }
+.cal-bar.friends { background: var(--cat-2); }
 .cal-bar.no { background: var(--danger); }
 .cal-dots.below { bottom: 1px; }
 .cal-dots.above { bottom: auto; top: 4px; }
@@ -970,12 +971,12 @@ h1, .chat-title-text > span, .conv-name, .me-name, .sheet-title, .sgroup-title, 
 .cal-filters .segmented { flex: 1; margin: 0; }
 .cal-month-only { text-transform: capitalize; flex: none; }
 .event-scope { display: inline-flex; align-items: center; gap: 3px; margin-right: 6px; padding: 1px 7px; border-radius: 99px; font-size: 12px; font-weight: 600; vertical-align: 1px; }
-.event-scope.conv { background: color-mix(in srgb, var(--cal-conv, var(--primary)) 14%, transparent); color: var(--cal-conv, var(--primary)); }
-.event-scope.friends { background: color-mix(in srgb, var(--cal-friends, #16a34a) 12%, transparent); color: var(--cal-friends, #16a34a); }
-.event-scope.solo { background: var(--surface2); color: var(--muted); }
-.cal-dots i.conv { background: var(--cal-conv, var(--primary)); }
-.cal-dots i.friends { background: var(--cal-friends, #16a34a); }
-.cal-dots i.solo { background: var(--muted); }
+.event-scope.conv { background: color-mix(in srgb, var(--cat-1) 14%, transparent); color: color-mix(in srgb, var(--cat-1) 60%, var(--text)); }
+.event-scope.friends { background: color-mix(in srgb, var(--cat-2) 14%, transparent); color: color-mix(in srgb, var(--cat-2) 60%, var(--text)); }
+.event-scope.solo { background: color-mix(in srgb, var(--cat-3) 14%, transparent); color: color-mix(in srgb, var(--cat-3) 60%, var(--text)); }
+.cal-dots i.conv { background: var(--cat-1); }
+.cal-dots i.friends { background: var(--cat-2); }
+.cal-dots i.solo { background: var(--cat-3); }
 
 /* Accueil : barre des jours qui arrivent (WeekStrip) — défile dans la barre seulement, jamais la page */
 .day-strip { position: relative; width: 100%; min-width: 0; max-width: 100%; overflow: hidden; contain: inline-size; margin-bottom: 7px; }
@@ -992,18 +993,18 @@ h1, .chat-title-text > span, .conv-name, .me-name, .sheet-title, .sgroup-title, 
 .day-pts.low { top: 6px; }
 .day-pts.low i { width: 4px; height: 4px; box-shadow: 0 0 0 1px var(--bg); }
 /* événement de plusieurs jours : même trait que .cal-bar, dessiné jour par jour (déborde sur l'espace entre deux jours) */
-.day-line { position: absolute; top: 0; left: -3.5px; right: -3.5px; height: 4px; background: var(--muted); }
+.day-line { position: absolute; top: 0; left: -3.5px; right: -3.5px; height: 4px; background: var(--cat-3); }
 .day-line.low { top: 6px; }
 .day-line.first { left: 5px; border-top-left-radius: 9px; border-bottom-left-radius: 9px; }
 .day-line.last { right: 5px; border-top-right-radius: 9px; border-bottom-right-radius: 9px; }
-.day-line.conv { background: var(--cal-conv, var(--primary)); }
-.day-line.friends { background: var(--cal-friends, #16a34a); }
+.day-line.conv { background: var(--cat-1); }
+.day-line.friends { background: var(--cat-2); }
 .day-line.no { background: var(--danger); }
 .day-marks i { width: 5px; height: 5px; border-radius: 50%; background: var(--primary); }
-.day-marks i.conv { background: var(--cal-conv, var(--primary)); }
-.day-marks i.friends { background: var(--cal-friends, #16a34a); }
+.day-marks i.conv { background: var(--cat-1); }
+.day-marks i.friends { background: var(--cat-2); }
 .day-marks i.no { background: var(--danger); }
-.day-marks i.solo { background: var(--muted); }
+.day-marks i.solo { background: var(--cat-3); }
 .day-dot.wx small { white-space: nowrap; }
 .day-wx { display: grid; place-items: center; width: 100%; max-width: 44px; height: 36px; border-radius: 12px; }
 .day-dot.today.wx small { color: var(--primary); }
@@ -1206,9 +1207,9 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
 .sheet-btn.with-icon > svg { flex: none; color: var(--primary); }
 .sheet-btn.danger.with-icon > svg { color: var(--danger); }
 
-/* Appli en jaune : les épinglés passent en violet doux pour rester distincts */
-:root[data-accent="amber"] { --pinned: #ddd6fe; --pinned-text: #2e1065; --pinned-bar: #7c3aed; }
-:root[data-theme="dark"][data-accent="amber"] { --pinned: #6d5bd0; --pinned-text: #f5f3ff; --pinned-bar: #ddd6fe; }
+/* Appli en jaune : les épinglés passent en bleu doux pour rester distincts */
+:root[data-accent="amber"] { --pinned: #c3e4f5; --pinned-text: #06293b; --pinned-bar: #1a8cc2; }
+:root[data-theme="dark"][data-accent="amber"] { --pinned: #236a8e; --pinned-text: #f0f9ff; --pinned-bar: #a5d8f0; }
 
 /* Appui court sur un message : smileys + épingler sous la bulle */
 .quick-bar { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 6px 0 4px; animation: lineIn .18s ease-out; }
@@ -1588,10 +1589,10 @@ input, textarea, select { transition: border-color .2s; }
 .sched-actions button { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 99px; background: var(--bg); font-size: 14px; font-weight: 600; color: var(--primary); }
 .sched-actions button.danger { margin-left: auto; color: var(--danger); }
 
-/* Pages d'outils : un bloc par famille (perso, chaque groupe, amis…), couleur des tags dans l'ordre ;
+/* Pages d'outils : un bloc par famille (perso, chaque groupe, amis…), couleurs de palette() (accent.ts) dans l'ordre ;
    fine bande à gauche, bien colorée en haut et qui s'efface vers le bas */
 .tool-fam { --fam: var(--muted); --bar: var(--fam); margin-top: 14px; padding: 12px 6px 2px 10px; background-color: var(--surface); border-radius: 16px; }
-.tool-fam-title { display: flex; align-items: center; gap: 8px; margin: 0 6px 4px; font-size: 18px; color: var(--fam); font-family: var(--font-title); }
+.tool-fam-title { display: flex; align-items: center; gap: 8px; margin: 0 6px 4px; font-size: 18px; color: color-mix(in srgb, var(--fam) 60%, var(--text)); font-family: var(--font-title); }
 .tool-fam-title small { font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 10px; background: color-mix(in srgb, var(--fam) 15%, transparent); }
 .tool-fam .list-card { padding: 0 6px; }
 .tool-fam-link { display: inline-flex; align-items: center; gap: 4px; color: inherit; font: inherit; text-align: left; }

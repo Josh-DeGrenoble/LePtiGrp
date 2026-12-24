@@ -166,7 +166,7 @@ export default function LedgerPage() {
         {withOthers && <p className="muted small ledger-note">🔒 IBAN chiffrés de bout en bout : seuls les participants les voient.</p>}
       </section>
 
-      <section className="ledger-block fade-bar" style={{ '--bar': '#10b981' } as React.CSSProperties}>
+      <section className="ledger-block fade-bar" style={{ '--bar': 'var(--cat-2)' } as React.CSSProperties}>
         <h2 className="ledger-block-title">Qui doit combien à qui</h2>
         {transfers.length === 0
           ? <p className="muted small ledger-note">{expenses.length ? 'Tout le monde est quitte 🎉' : 'Ajoute une première dépense.'}</p>
@@ -186,7 +186,7 @@ export default function LedgerPage() {
         </div>}
       </section>
 
-      <section className="ledger-block fade-bar" style={{ '--bar': '#8b5cf6' } as React.CSSProperties}>
+      <section className="ledger-block fade-bar" style={{ '--bar': 'var(--cat-3)' } as React.CSSProperties}>
         <h2 className="ledger-block-title expenses-head">
           <span>Dépenses{expenses.length > 0 && <small>{filtered ? expenses.length : `${shown.length} · ${euro(shownTotal)}`}</small>}</span>
           {expenses.length > 0 && <button className={`link-btn${filtered ? '' : ' on'}`} onClick={() => setFiltering(true)}>{filtered ? 'Filtrer' : 'Filtre actif'}</button>}
