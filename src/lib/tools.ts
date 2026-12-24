@@ -24,11 +24,19 @@ export function itemStatus(quantity: string | null, claims: Claim[] = [], kind =
   return { want, got, done, left: want !== null ? Math.max(0, want - got) : null }
 }
 
-/** « Sam. 5 déc. à 20h », ou « Sam. 5 déc. à 20h → lun. 7 déc. » sur plusieurs jours */
+const short = (at: string) => at.slice(0, 5).replace(':', 'h').replace(/h00$/, 'h')
+/** « 5 – 8 déc. », « 30 déc. – 2 janv. » : début et fin sans jour de la semaine, mois et année répétés seulement s'ils changent */
+export function dateRange(day: string, end: string, { weekday: _, ...opts }: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' }) {
+  const [a, b] = [new Date(`${day}T12:00:00`), new Date(`${end}T12:00:00`)]
+  const sameYear = day.slice(0, 4) === end.slice(0, 4)
+  const from: Intl.DateTimeFormatOptions = day.slice(0, 7) === end.slice(0, 7) ? { day: 'numeric' } : { ...opts, ...(sameYear && { year: undefined }) }
+  return `${a.toLocaleDateString('fr-FR', from)} – ${b.toLocaleDateString('fr-FR', opts)}`
+}
+/** « Sam. 5 déc. à 20h », ou « 5 – 7 déc., dès 20h » sur plusieurs jours */
 export function eventWhen(day: string, at: string | null, opts: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short' }, end?: string | null) {
+  if (end && end > day) return dateRange(day, end, opts) + (at ? `, dès ${short(at)}` : '')
   const s = new Date(`${day}T12:00:00`).toLocaleDateString('fr-FR', opts)
-  return s.charAt(0).toUpperCase() + s.slice(1) + (at ? ` à ${at.slice(0, 5).replace(':', 'h').replace(/h00$/, 'h')}` : '')
-    + (end && end > day ? ` → ${new Date(`${end}T12:00:00`).toLocaleDateString('fr-FR', opts)}` : '')
+  return s.charAt(0).toUpperCase() + s.slice(1) + (at ? ` à ${short(at)}` : '')
 }
 
 export const REPEATS: [Repeat, string][] = [['day', 'Chaque jour'], ['week', 'Chaque semaine'], ['month', 'Chaque mois'], ['year', 'Chaque année']]
@@ -77,6 +85,34 @@ export function nextOccurrence(e: Occ, from: string) {
 }
 /** Dernier jour d'une occurrence qui commence le `start` */
 export const occurrenceEnd = (e: Pick<CalEvent, 'day' | 'end_day'>, start: string) => addDays(start, spanOf(e))
+
+export type Bar<E> = { e: E; week: number; col: number; len: number; first: boolean; last: boolean; lane: number }
+/**
+ * Traits des événements de plusieurs jours dans la grille d'un mois (`cells` : jours AAAA-MM-JJ depuis un lundi, null = case vide).
+ * Un trait par semaine et par occurrence, sur `lanes` lignes au plus ; ceux qui ne tiennent pas ne sont pas renvoyés.
+ */
+export function monthBars<E extends Occ>(cells: (string | null)[], events: E[], lanes = 2): Bar<E>[] {
+  const long = events.filter((e) => spanOf(e) > 0)
+  const out: Bar<E>[] = []
+  for (let week = 0; week * 7 < cells.length; week++) {
+    const bars: (Bar<E> & { start: string })[] = []
+    for (const e of long) cells.slice(week * 7, week * 7 + 7).forEach((d, col) => {
+      const start = d && occurrenceStart(e, d)
+      if (!start) return
+      const prev = bars[bars.length - 1], last = occurrenceEnd(e, start) === d
+      if (prev?.e === e && prev.start === start) { prev.len++; prev.last = last }
+      else bars.push({ e, week, col, len: 1, first: start === d, last, lane: 0, start })
+    })
+    const free = Array<number>(lanes).fill(0) // 1re colonne libre de chaque ligne
+    for (const { start: _, ...b } of bars.sort((a, b) => a.col - b.col || b.len - a.len)) {
+      const lane = free.findIndex((c) => c <= b.col)
+      if (lane < 0) continue
+      free[lane] = b.col + b.len
+      out.push({ ...b, lane })
+    }
+  }
+  return out
+}
 
 export const euro = (n: number) => n.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' })
 

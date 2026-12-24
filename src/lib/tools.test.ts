@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { nextOccurrence, occurrenceEnd, occursOn, spanOf } from './tools'
+import { eventWhen, monthBars, nextOccurrence, occurrenceEnd, occursOn, spanOf } from './tools'
 
 const ev = (o: Record<string, unknown>) => ({ day: '2026-03-02', end_day: null, repeat: null, repeat_until: null, ...o }) as Parameters<typeof occursOn>[0]
 
@@ -42,5 +42,45 @@ describe('calendrier : plusieurs jours', () => {
   it('événement passé : plus de prochaine occurrence', () => {
     expect(nextOccurrence(ev({}), '2026-03-03')).toBeNull()
     expect(nextOccurrence(ev({ repeat: 'week', repeat_until: '2026-03-10' }), '2026-03-11')).toBeNull()
+  })
+})
+
+describe('eventWhen', () => {
+  it('un seul jour : jour de la semaine gardé', () => {
+    expect(eventWhen('2026-12-05', '20:00:00')).toBe('Sam. 5 déc. à 20h')
+  })
+  it('plusieurs jours : début et fin, sans jour de la semaine', () => {
+    expect(eventWhen('2026-12-05', null, undefined, '2026-12-08')).toBe('5 – 8 déc.')
+    expect(eventWhen('2026-12-05', '20:30:00', undefined, '2026-12-08')).toBe('5 – 8 déc., dès 20h30')
+    expect(eventWhen('2026-12-30', null, undefined, '2027-01-02')).toBe('30 déc. – 2 janv.')
+  })
+  it('format long : année une seule fois si elle ne change pas', () => {
+    const long = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' } as const
+    expect(eventWhen('2026-11-29', null, long, '2026-12-02')).toBe('29 novembre – 2 décembre 2026')
+    expect(eventWhen('2026-12-30', null, long, '2027-01-02')).toBe('30 décembre 2026 – 2 janvier 2027')
+  })
+})
+
+describe('monthBars', () => {
+  // décembre 2026 commence un mardi
+  const cells = [null, ...Array.from({ length: 31 }, (_, i) => `2026-12-${String(i + 1).padStart(2, '0')}`)]
+  const bars = (...l: Parameters<typeof ev>[0][]) => monthBars(cells, l.map(ev)).map(({ week, col, len, first, last, lane }) => ({ week, col, len, first, last, lane }))
+  it('ignore les événements d\'un seul jour', () => expect(bars({ day: '2026-12-05' })).toEqual([]))
+  it('coupe le trait à la fin de la semaine', () => {
+    expect(bars({ day: '2026-12-05', end_day: '2026-12-07' })).toEqual([
+      { week: 0, col: 5, len: 2, first: true, last: false, lane: 0 },
+      { week: 1, col: 0, len: 1, first: false, last: true, lane: 0 },
+    ])
+  })
+  it('reste ouvert quand l\'événement déborde du mois', () => {
+    expect(bars({ day: '2026-11-29', end_day: '2026-12-02' })).toEqual([{ week: 0, col: 1, len: 2, first: false, last: true, lane: 0 }])
+    expect(bars({ day: '2026-12-30', end_day: '2027-01-02' })).toEqual([{ week: 4, col: 2, len: 2, first: true, last: false, lane: 0 }])
+  })
+  it('deux en même temps = deux lignes, le 3e est laissé de côté', () => {
+    const d = { day: '2026-12-08', end_day: '2026-12-10' }
+    expect(bars(d, d, d).map((b) => b.lane)).toEqual([0, 1])
+  })
+  it('suit la récurrence', () => {
+    expect(bars({ day: '2026-12-04', end_day: '2026-12-05', repeat: 'week' }).map((b) => [b.week, b.col, b.len])).toEqual([[0, 4, 2], [1, 4, 2], [2, 4, 2], [3, 4, 2]])
   })
 })

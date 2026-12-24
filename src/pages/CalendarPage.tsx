@@ -15,7 +15,7 @@ import { readCache, useOnResume, writeCache } from '../lib/network'
 import { flushWrites } from '../lib/offlineDb'
 import { useMe } from '../lib/auth'
 import { cachedConversations, fetchConversations } from '../lib/myConversations'
-import { createTool, nextOccurrence, occurrenceEnd, occurrenceStart, occursOn, spanOf, type Share } from '../lib/tools'
+import { createTool, monthBars, nextOccurrence, occurrenceEnd, occurrenceStart, occursOn, spanOf, type Share } from '../lib/tools'
 import { EmptyState } from '../components/EmptyState'
 import { WeatherIcon } from '../components/WeatherIcon'
 import { useWeather } from '../lib/weather'
@@ -23,7 +23,6 @@ import { useWeather } from '../lib/weather'
 type Row = CalEvent & { event_replies: { user_id: string; going: boolean }[]; event_files?: { id: string }[] }
 const DOW = ['L', 'M', 'M', 'J', 'V', 'S', 'D']
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-const untilLabel = (d: string) => `→ ${new Date(`${d}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })}`
 const hour = (t: string | null) => (t ? t.slice(0, 5).replace(':', 'h').replace(/h00$/, 'h') : '')
 
 /** Calendrier : tous mes événements (perso, de mes convs, proposés par des amis), d'où que je l'ouvre */
@@ -108,6 +107,11 @@ export default function CalendarPage() {
   const byDay = new Map<string, Row[]>()
   for (const d of cells) if (d) { const l = events.filter((e) => occursOn(e, d)); if (l.length) byDay.set(d, l) }
 
+  // événements de plusieurs jours : traits (2 lignes au plus) ; les autres, et ceux qui ne tiennent pas, restent en points
+  const bars = monthBars(cells, events)
+  const barsAt = (i: number) => bars.filter((b) => b.week * 7 + b.col <= i && i < b.week * 7 + b.col + b.len)
+  const area = (i: number, len = 1) => ({ gridArea: `${Math.floor(i / 7) + 2} / ${(i % 7) + 1} / auto / span ${len}` })
+
   // chaque ligne = un événement à une date (la prochaine fois pour un événement récurrent)
   type Occ = { e: Row; on: string }
   // un événement sur plusieurs jours n'apparaît qu'une fois (à son 1er jour)
@@ -140,13 +144,20 @@ export default function CalendarPage() {
         </div>
         <div className="dp-grid">
           {DOW.map((d, i) => <span key={i} className="dp-dow">{d}</span>)}
-          {cells.map((d, i) => d
-            ? <button key={i} className={`dp-day cal-day${d === picked ? ' on' : ''}${d === today ? ' today' : ''}${d < today ? ' past' : ''}`}
-                onClick={() => setPicked(d === picked ? null : d)}>
-                {Number(d.slice(8))}
-                {byDay.has(d) && <span className="cal-dots">{byDay.get(d)!.slice(0, 3).map((e) => <i key={e.id} className={refused(e) ? 'no' : scope(e)} />)}</span>}
-              </button>
-            : <span key={i} />)}
+          {cells.map((d, i) => {
+            if (!d) return null
+            const under = barsAt(i)
+            const dots = (byDay.get(d) ?? []).filter((e) => !under.some((b) => b.e === e))
+            // points sous le trait ; au-dessus du chiffre si les deux lignes de traits sont prises
+            const at = !under.length ? '' : under.some((b) => b.lane === 1) ? ' above' : ' below'
+            return <button key={d} style={area(i)} className={`dp-day cal-day${d === picked ? ' on' : ''}${d === today ? ' today' : ''}${d < today ? ' past' : ''}`}
+              onClick={() => setPicked(d === picked ? null : d)}>
+              {Number(d.slice(8))}
+              {dots.length > 0 && <span className={`cal-dots${at}`}>{dots.slice(0, 3).map((e) => <i key={e.id} className={refused(e) ? 'no' : scope(e)} />)}</span>}
+            </button>
+          })}
+          {bars.map((b) => <span key={`${b.e.id}-${b.week}-${b.col}`} style={area(b.week * 7 + b.col, b.len)} aria-hidden
+            className={`cal-bar ${refused(b.e) ? 'no' : scope(b.e)}${b.lane ? ' low' : ''}${b.first ? ' first' : ''}${b.last ? ' last' : ''}`} />)}
         </div>
       </div>
 
@@ -177,12 +188,16 @@ export default function CalendarPage() {
               const mine = e.event_replies.find((r) => r.user_id === me)
               const yes = e.event_replies.filter((r) => r.going).length
               const d = new Date(`${on}T12:00:00`)
+              // plusieurs jours : le dernier jour prend la place du jour de la semaine (avec son mois au-delà de 4 semaines, sinon « 30 → 2 » suffit)
+              const end = spanOf(e) ? new Date(`${occurrenceEnd(e, on)}T12:00:00`) : null
               return (
                 <button key={e.id + on} className={`settings-row event-row${mine && !mine.going ? ' refused' : ''}`} onClick={() => open(e)}>
-                  <span className="event-date"><b>{d.getDate()}</b><small>{d.toLocaleDateString('fr-FR', { weekday: 'short' })}</small></span>
+                  <span className="event-date"><b>{d.getDate()}</b>{end
+                    ? <small className="event-end">→ {end.toLocaleDateString('fr-FR', { day: 'numeric', ...(spanOf(e) >= 28 && { month: 'short' }) })}</small>
+                    : <small>{d.toLocaleDateString('fr-FR', { weekday: 'short' })}</small>}</span>
                   <span className="event-main">
                     <span className="note-name">{e.title}</span>
-                    <small className="muted"><Scope e={e} />{e.event_files?.length ? <span className="event-clip" aria-label="Fichier joint"><IconClip /></span> : null}{[e.repeat ? '🔁' : '', spanOf(e) ? untilLabel(occurrenceEnd(e, on)) : '', hour(e.at_time), e.place].filter(Boolean).join(' · ')}{yes ? ` · ${yes} ✓` : ''}</small>
+                    <small className="muted"><Scope e={e} />{e.event_files?.length ? <span className="event-clip" aria-label="Fichier joint"><IconClip /></span> : null}{[e.repeat ? '🔁' : '', hour(e.at_time), e.place].filter(Boolean).join(' · ')}{yes ? ` · ${yes} ✓` : ''}</small>
                   </span>
                   {e.participants.length > 1 || e.conversation_id
                     ? <span className={`event-me ${mine ? (mine.going ? 'yes' : 'no') : 'wait'}`}>{mine ? (mine.going ? '✓' : '✗') : '?'}</span>
