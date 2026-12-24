@@ -1,7 +1,7 @@
 :root {
   --bg: #ffffff; --surface: #f2f3f5; --surface2: #e4e6ea; --text: #16181d; --muted: #6b7280;
   --primary: #1a8cc2; --primary-text: #fff; --mine: #1a8cc2; --mine-text: #fff;
-  --cat-1: var(--primary); --cat-2: #2f9e5b; --cat-3: #d4901a; /* catégories : voir palette() dans accent.ts */
+  --cat-1: var(--primary); --cat-2: #2f7d5b; --cat-3: #d4901a; /* catégories : voir palette() dans accent.ts */
   --pinned: #ffd76a; --pinned-text: #3b2f00; --pinned-bar: #d18a00; --danger: #e11d48; --border: #e5e7eb;
   --mention: color-mix(in srgb, var(--primary) 12%, transparent); --shadow: 0 4px 24px #0002;
   --chat-bg: color-mix(in srgb, var(--primary) 7%, #f1f3f7); --bubble: #ffffff;
@@ -869,12 +869,12 @@ h1, .chat-title-text > span, .conv-name, .me-name, .sheet-title, .sgroup-title, 
 .cal-dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--primary); }
 .cal-day.on .cal-dots i { background: var(--primary-text); }
 /* événement de plusieurs jours : trait continu sous les chiffres, sans agrandir les cases (liseré = visible sur le jour choisi) */
-.cal-bar { align-self: end; height: 4px; margin: 0 -2px 7px; pointer-events: none; position: relative; background: var(--cat-3); box-shadow: 0 0 0 1px var(--surface); }
+.cal-bar { align-self: end; height: 4px; margin: 0 -2px 7px; pointer-events: none; position: relative; background: var(--cat-1); box-shadow: 0 0 0 1px var(--surface); }
 .cal-bar.low { margin-bottom: 1px; }
 .cal-bar.first { margin-left: 6px; border-top-left-radius: 9px; border-bottom-left-radius: 9px; }
 .cal-bar.last { margin-right: 6px; border-top-right-radius: 9px; border-bottom-right-radius: 9px; }
-.cal-bar.conv { background: var(--cat-1); }
-.cal-bar.friends { background: var(--cat-2); }
+.cal-bar.conv { background: var(--cat-2); }
+.cal-bar.friends { background: var(--cat-3); }
 .cal-bar.no { background: var(--danger); }
 .cal-dots.below { bottom: 1px; }
 .cal-dots.above { bottom: auto; top: 4px; }
@@ -971,12 +971,12 @@ h1, .chat-title-text > span, .conv-name, .me-name, .sheet-title, .sgroup-title, 
 .cal-filters .segmented { flex: 1; margin: 0; }
 .cal-month-only { text-transform: capitalize; flex: none; }
 .event-scope { display: inline-flex; align-items: center; gap: 3px; margin-right: 6px; padding: 1px 7px; border-radius: 99px; font-size: 12px; font-weight: 600; vertical-align: 1px; }
-.event-scope.conv { background: color-mix(in srgb, var(--cat-1) 14%, transparent); color: color-mix(in srgb, var(--cat-1) 60%, var(--text)); }
-.event-scope.friends { background: color-mix(in srgb, var(--cat-2) 14%, transparent); color: color-mix(in srgb, var(--cat-2) 60%, var(--text)); }
-.event-scope.solo { background: color-mix(in srgb, var(--cat-3) 14%, transparent); color: color-mix(in srgb, var(--cat-3) 60%, var(--text)); }
-.cal-dots i.conv { background: var(--cat-1); }
-.cal-dots i.friends { background: var(--cat-2); }
-.cal-dots i.solo { background: var(--cat-3); }
+.event-scope.conv { background: color-mix(in srgb, var(--cat-2) 14%, transparent); color: color-mix(in srgb, var(--cat-2) 60%, var(--text)); }
+.event-scope.friends { background: color-mix(in srgb, var(--cat-3) 14%, transparent); color: color-mix(in srgb, var(--cat-3) 60%, var(--text)); }
+.event-scope.solo { background: color-mix(in srgb, var(--cat-1) 14%, transparent); color: color-mix(in srgb, var(--cat-1) 60%, var(--text)); }
+.cal-dots i.conv { background: var(--cat-2); }
+.cal-dots i.friends { background: var(--cat-3); }
+.cal-dots i.solo { background: var(--cat-1); }
 
 /* Accueil : barre des jours qui arrivent (WeekStrip) — défile dans la barre seulement, jamais la page */
 .day-strip { position: relative; width: 100%; min-width: 0; max-width: 100%; overflow: hidden; contain: inline-size; margin-bottom: 7px; }
@@ -993,18 +993,18 @@ h1, .chat-title-text > span, .conv-name, .me-name, .sheet-title, .sgroup-title, 
 .day-pts.low { top: 6px; }
 .day-pts.low i { width: 4px; height: 4px; box-shadow: 0 0 0 1px var(--bg); }
 /* événement de plusieurs jours : même trait que .cal-bar, dessiné jour par jour (déborde sur l'espace entre deux jours) */
-.day-line { position: absolute; top: 0; left: -3.5px; right: -3.5px; height: 4px; background: var(--cat-3); }
+.day-line { position: absolute; top: 0; left: -3.5px; right: -3.5px; height: 4px; background: var(--cat-1); }
 .day-line.low { top: 6px; }
 .day-line.first { left: 5px; border-top-left-radius: 9px; border-bottom-left-radius: 9px; }
 .day-line.last { right: 5px; border-top-right-radius: 9px; border-bottom-right-radius: 9px; }
-.day-line.conv { background: var(--cat-1); }
-.day-line.friends { background: var(--cat-2); }
+.day-line.conv { background: var(--cat-2); }
+.day-line.friends { background: var(--cat-3); }
 .day-line.no { background: var(--danger); }
 .day-marks i { width: 5px; height: 5px; border-radius: 50%; background: var(--primary); }
-.day-marks i.conv { background: var(--cat-1); }
-.day-marks i.friends { background: var(--cat-2); }
+.day-marks i.conv { background: var(--cat-2); }
+.day-marks i.friends { background: var(--cat-3); }
 .day-marks i.no { background: var(--danger); }
-.day-marks i.solo { background: var(--cat-3); }
+.day-marks i.solo { background: var(--cat-1); }
 .day-dot.wx small { white-space: nowrap; }
 .day-wx { display: grid; place-items: center; width: 100%; max-width: 44px; height: 36px; border-radius: 12px; }
 .day-dot.today.wx small { color: var(--primary); }

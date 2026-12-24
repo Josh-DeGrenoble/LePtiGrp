@@ -63,9 +63,10 @@ export function applyAccent(v = getAccent()) {
 
 /**
  * Couleurs des catégories, les mêmes partout et toujours dans cet ordre (choix de Jo, 24/12) :
- * couleur de l'appli, vert, jaune, bleu, marron. Le rouge (--danger) reste réservé à « Je ne viens pas ».
+ * couleur de l'appli (= perso), vert, jaune, bleu, marron. Le rouge (--danger) reste réservé à « Je ne viens pas ».
  */
-const CATEGORY = { vert: '#2f9e5b', jaune: '#d4901a', bleu: '#1a8cc2', marron: '#8a5a36' }
+// teintes prises dans les couleurs de l'appli (ACCENTS) : sapin, jaune, bleu océan, marron
+const CATEGORY = { vert: appColor('#2f7d5b'), jaune: appColor('#f59e0b'), bleu: appColor('#0ea5e9'), marron: appColor('#92400e') }
 // couleurs de la liste trop proches de celle de l'appli : sautées, la suivante prend la place
 const TOO_CLOSE: Record<string, (keyof typeof CATEGORY)[]> = {
   '#0ea5e9': ['bleu'], // bleu océan
@@ -81,7 +82,7 @@ const TOO_CLOSE: Record<string, (keyof typeof CATEGORY)[]> = {
   '#1f7a80': ['vert', 'bleu'], // pétrole
   '#92400e': ['marron'], // marron
 }
-/** Liste des couleurs à donner aux blocs d'un écran, dans l'ordre d'affichage (3 au moins, on reboucle au-delà) */
+/** Liste des couleurs à donner aux blocs d'un écran, dans l'ordre d'affichage (3 au moins) */
 export function palette(accent = getAccent()): string[] {
   const skip = TOO_CLOSE[accent] ?? []
   return [appColor(accent), ...(Object.keys(CATEGORY) as (keyof typeof CATEGORY)[]).filter((k) => !skip.includes(k)).map((k) => CATEGORY[k])]

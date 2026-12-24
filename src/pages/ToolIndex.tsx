@@ -45,14 +45,14 @@ export default function ToolIndex({ kind }: { kind: ToolKind }) {
   const friends = items.filter((i) => !i.conversation_id && (i.participants?.length ?? 0) > 1)
   const groups = groupBy(items.filter((i) => i.conversation_id && !isDm(i)))
   const dms = groupBy(items.filter(isDm))
-  // couleurs dans l'ordre d'affichage : couleur de l'appli, puis la liste commune (palette), en boucle
-  const colors = palette()
+  // Perso = toujours la couleur de l'appli ; les autres blocs suivent la liste commune (palette), en boucle
+  const [cPerso, ...colors] = palette()
   const families = [
     { key: 'perso', label: 'Perso', count: perso.length, subs: [['', perso]] as [string, ToolItem[]][] },
     ...groups.map(([name, l], n) => ({ key: `g${n}`, label: name, conv: l[0].conversation_id, count: l.length, subs: [['', l]] as [string, ToolItem[]][] })),
     { key: 'friends', label: 'Avec des amis', count: friends.length, subs: [['', friends]] as [string, ToolItem[]][] },
     { key: 'dm', label: 'Amis', count: dms.reduce((t, [, l]) => t + l.length, 0), subs: dms },
-  ].filter((f) => f.count > 0).map((f, n) => ({ ...f, color: colors[n % colors.length] }))
+  ].filter((f) => f.count > 0).map((f, n) => ({ ...f, color: f.key === 'perso' ? cPerso : colors[(perso.length ? n - 1 : n) % colors.length] }))
 
   return (
     <Screen header={<><BackButton to={backTo} /><h1>{TOOLS[kind].label}</h1><HeaderMenu /></>}>
