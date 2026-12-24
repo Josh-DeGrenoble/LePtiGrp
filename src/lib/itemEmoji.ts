@@ -262,18 +262,78 @@ const DICT = `
 📺 télé, tv, film, série
 `
 
+/** Abréviations et mots familiers. Une abréviation d'au moins 6 lettres (« restau ») marche déjà toute seule : voir byStart */
+const SLANG = `
+🍄 champi
+🥓 charcut, sauciflard, sauc, sauciss sec
+🥨 apéritif, apéro dînatoire
+🍳 p'tit dej, p'tit déjeuner, ptit dej, ptit déjeuner
+🧀 frometon, fromton, from, mozza, parm, calendos
+🥑 guac, avoc
+🥔 pdt, patoche
+🍫 choco
+🍰 gato
+🎂 anniv, annif
+🍖 barbeuc, bbq
+🍗 blanc poulet
+🥩 steack, rosbif
+🍔 steack haché, burg
+🥪 casse croûte, casse dalle, sandwiche
+🍝 spag, carbo, bolo, pastoche
+🍅 tomat
+🧅 ognon
+🍊 clem
+🥜 cahuète, cacahouète, cacah
+🥕 carot
+🥒 corni
+🍽️ bouffe, dej, gueuleton
+🍺 binouze, binche, mousse, kro, heineken, 1664, leffe
+🍷 pinard, picrate, jaja, vinasse, pif
+🍾 champ'
+🥃 sky, gnôle, tise
+☕ kawa, caoua, nespresso, déca
+💧 flotte
+🧃 capri sun
+🥤 coca zéro
+🧴 shamp, shampoo
+🪥 dentif
+🧹 aspi
+🧻 essuietout, p q
+💊 médoc, doli
+🩺 toubib
+🍼 bib
+👕 fringue, sape
+🩲 calbut, calbute, calecif
+👖 futal
+👟 godasse, grolle
+🚗 bagnole
+💶 thune, sou, fric
+🐶 clebs, toutou
+🐱 minou
+📱 tel
+📺 téloche
+🔊 zik
+`
+
 const SMALL = new Set(['de', 'du', 'des', 'd', 'la', 'le', 'l', 'les', 'a', 'au', 'aux', 'en', 'et', 'un', 'une', 'pour'])
 /** Mots comparables : sans accents ni petits mots, au singulier (« Pommes de terre » → pomme, terre) */
 const words = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/œ/g, 'oe')
   .replace(/(\d)([a-z])/g, '$1 $2').split(/[^a-z0-9]+/).filter((w) => w && !SMALL.has(w)).map((w) => (w.length > 3 ? w.replace(/[sx]$/, '') : w))
 
 /** Toutes les lignes « emoji mot, mot » du dictionnaire (exporté pour les tests) */
-export const entries = DICT.trim().split('\n').map((l) => {
+export const entries = (DICT.trim() + SLANG.trimEnd()).split('\n').map((l) => {
   const cut = l.indexOf(' ')
   return { emoji: l.slice(0, cut), keys: l.slice(cut + 1).split(',').map((k) => words(k).join(' ')) }
 })
 const byKey = new Map(entries.flatMap(({ emoji, keys }) => keys.map((k) => [k, emoji] as const)))
 const LONGEST = Math.max(...[...byKey.keys()].map((k) => k.split(' ').length))
+
+/** Mot coupé (« mayonn' », « restau ») : début d'un mot connu, seulement si tous les mots possibles ont le même emoji */
+function byStart(w: string): string | null {
+  if (w.length < 6) return null  // plus court, trop de vrais mots : barbe(cue), pince(au)
+  const found = new Set([...byKey].filter(([k]) => k.startsWith(w) && !k.includes(' ')).map(([, e]) => e))
+  return found.size === 1 ? [...found][0] : null
+}
 
 const OWN = /^(?:\p{RI}{2}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?)*)/u
 
@@ -287,6 +347,7 @@ export function autoEmoji(content: string): string | null {
       if (e) return e
     }
   }
+  for (const x of w) { const e = byStart(x); if (e) return e }
   return null
 }
 
