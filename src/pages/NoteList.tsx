@@ -6,7 +6,8 @@ import { HeaderMenu } from '../components/HeaderMenu'
 import { LimitedInput } from '../components/LimitedInput'
 import { NoteEditor, type EditorActions } from '../components/NoteEditor'
 import { ask, notify } from '../components/Dialog'
-import { IconBack, IconMoney, IconNext, IconPencil, IconSend, IconTrash, IconCheck } from '../components/Icons'
+import { IconBack, IconMoney, IconNext, IconPencil, IconSend, IconTrash, IconCheck, IconUsers } from '../components/Icons'
+import { PeopleSheet } from '../components/PeopleSheet'
 import { ShareTool } from '../components/ShareTool'
 import { SendTodo } from '../components/SendTodo'
 import { Sheet, SheetButton } from '../components/Sheet'
@@ -55,6 +56,7 @@ export default function NoteList() {
   const [linking, setLinking] = useState(false)
   const [paying, setPaying] = useState(false)
   const [reminding, setReminding] = useState(false)
+  const [editingPeople, setEditingPeople] = useState(false)
   const people = usePeople(list)
   const ghosts = useGhosts(people, items.flatMap((i) => i.list_claims.map((c) => c.user_id)))
   const nameOf = new Map([...people, ...ghosts].map((p) => [p.id, p.id === me ? 'Moi' : p.display_name]))
@@ -302,8 +304,28 @@ export default function NoteList() {
         onClose={() => setPaying(false)} onSaved={(e) => notify(`${e.label} ajouté au compte « ${ledger.name} »`)} />}
       {ro && <OfflineBanner />}
       {editing && !ro ? <>
+        {/* seul : « Partager » (conv ou amis) ; avec des amis : modifier les participants ; dans une conv : ce sont ses membres */}
+        <div className="note-people">
+          <ShareTool kind="notes" item={list} me={me} onShared={(patch) => setList((l) => l && { ...l, ...patch })} />
+          {list && !list.conversation_id && list.participants.some((p) => p !== me) && <button className="settings-row share-tool"
+            onClick={() => online ? setEditingPeople(true) : notify('Pas de réseau : il faut être connecté pour modifier les participants.')}>
+            <IconUsers size={20} />
+            <span><b>Modifier les participants</b><small className="muted">{list.participants.map((p) => nameOf.get(p)).filter(Boolean).join(', ')}</small></span>
+          </button>}
+        </div>
         <NoteEditor list={list} items={items} act={act} />
-        <ShareTool kind="notes" item={list} me={me} onShared={(patch) => setList((l) => l && { ...l, ...patch })} />
+        {editingPeople && list && <PeopleSheet participants={list.participants} people={people} me={me}
+          hint="Ce qu'une personne retirée avait coché redevient à prendre."
+          leaveAsk={`Quitter le pense-bête « ${list.name} » ? Tu n'y auras plus accès, et ce que tu as coché redevient à prendre.`}
+          leftText="Tu as quitté le pense-bête"
+          save={(add, remove) => supabase.rpc('edit_list_participants', { list: list.id, add, remove })}
+          onClose={() => setEditingPeople(false)}
+          onLeft={() => { forgetTool('notes', id); goBack(nav, backTo) }}
+          onSaved={(participants) => {
+            setList((l) => { const n = l && { ...l, participants }; if (n) writeCache(`list:${id}`, n); return n })
+            writeCache('tools:notes', cachedTools('notes').map((t) => t.id === id ? { ...t, participants } : t))
+            load()
+          }} />}
         {list && <button className="settings-row danger note-delete" onClick={destroy}><IconTrash /><span>Supprimer le pense-bête</span></button>}
       </> : <>
         {todo && <button className={`ledger-link add${ro ? ' ro-dim' : ''}`} onClick={() => ro ? offlineRefused() : setReminding(true)}>
