@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { supabase, type CalEvent } from '../lib/supabase'
 import { useMe } from '../lib/auth'
 import { readCache, useOnResume, writeCache } from '../lib/network'
-import { occursOn, ymdOf } from '../lib/tools'
+import { monthBars, occursOn, ymdOf } from '../lib/tools'
 import { useWeather } from '../lib/weather'
 import { WeatherIcon } from './WeatherIcon'
 import { IconBack } from './Icons'
@@ -14,7 +14,7 @@ const DAYS = 60
 const scope = (e: Row) => e.conversation_id ? 'conv' : e.participants.length > 1 ? 'friends' : 'solo'
 
 /**
- * Accueil : barre des jours qui arrivent (petits ronds, point de couleur s'il y a un événement), défilable,
+ * Accueil : barre des jours qui arrivent (petits ronds, point de couleur s'il y a un événement, trait continu s'il dure plusieurs jours), défilable,
  * bouton « Aujourd'hui » pour revenir au début. Toucher un jour = le calendrier sur ce jour (voir, créer).
  */
 export function WeekStrip() {
@@ -37,6 +37,9 @@ export function WeekStrip() {
   useOnResume(load)
 
   const days = Array.from({ length: DAYS }, (_, i) => { const d = new Date(); d.setDate(d.getDate() + i); return ymdOf(d) })
+  // événements de plusieurs jours : mêmes traits que le calendrier, sur une seule ligne de jours
+  const bars = monthBars(days, events, DAYS)
+  const kind = (e: Row) => e.event_replies?.some((r) => r.user_id === me && !r.going) ? 'no' : scope(e)
   const hasWx = days.slice(0, 7).some((d) => weather[d])
   const toToday = () => bar.current?.scrollTo({ left: 0, behavior: 'smooth' })
 
@@ -46,6 +49,8 @@ export function WeekStrip() {
         {days.map((d, i) => {
           const dt = new Date(`${d}T12:00:00`)
           const evs = events.filter((e) => occursOn(e, d))
+          const under = bars.filter((b) => b.col <= i && i < b.col + b.len)
+          const dots = evs.filter((e) => !under.some((b) => b.e === e))
           const first = dt.getDate() === 1
           const wx = i < 7 ? weather[d] : undefined  // accueil : météo sur les 7 premiers jours seulement
           const label = first ? dt.toLocaleDateString('fr-FR', { month: 'short' }).replace('.', '') : dt.toLocaleDateString('fr-FR', { weekday: 'narrow' })
@@ -63,7 +68,10 @@ export function WeekStrip() {
               <b>{dt.getDate()}</b>
               {hasWx && <span className="day-temp" />}
             </>}
-            <span className="day-marks">{evs.slice(0, 3).map((e) => <i key={e.id} className={e.event_replies?.some((r) => r.user_id === me && !r.going) ? 'no' : scope(e)} />)}</span>
+            <span className="day-marks">
+              {under.map((b) => <span key={b.e.id} className={`day-line ${kind(b.e)}${b.lane ? ' low' : ''}${b.first && b.col === i ? ' first' : ''}${b.last && b.col + b.len - 1 === i ? ' last' : ''}`} />)}
+              {dots.length > 0 && <span className={`day-pts${under.some((b) => !b.lane) ? ' low' : ''}`}>{dots.slice(0, 3).map((e) => <i key={e.id} className={kind(e)} />)}</span>}
+            </span>
           </DayDot>
         })}
       </div>

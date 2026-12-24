@@ -89,14 +89,15 @@ export const occurrenceEnd = (e: Pick<CalEvent, 'day' | 'end_day'>, start: strin
 export type Bar<E> = { e: E; week: number; col: number; len: number; first: boolean; last: boolean; lane: number }
 /**
  * Traits des événements de plusieurs jours dans la grille d'un mois (`cells` : jours AAAA-MM-JJ depuis un lundi, null = case vide).
+ * `cols` : nombre de jours par ligne (7 ; toute la longueur pour la barre des jours de l'accueil).
  * Un trait par semaine et par occurrence, sur `lanes` lignes au plus ; ceux qui ne tiennent pas ne sont pas renvoyés.
  */
-export function monthBars<E extends Occ>(cells: (string | null)[], events: E[], lanes = 2): Bar<E>[] {
+export function monthBars<E extends Occ>(cells: (string | null)[], events: E[], cols = 7, lanes = 2): Bar<E>[] {
   const long = events.filter((e) => spanOf(e) > 0)
   const out: Bar<E>[] = []
-  for (let week = 0; week * 7 < cells.length; week++) {
+  for (let week = 0; week * cols < cells.length; week++) {
     const bars: (Bar<E> & { start: string })[] = []
-    for (const e of long) cells.slice(week * 7, week * 7 + 7).forEach((d, col) => {
+    for (const e of long) cells.slice(week * cols, week * cols + cols).forEach((d, col) => {
       const start = d && occurrenceStart(e, d)
       if (!start) return
       const prev = bars[bars.length - 1], last = occurrenceEnd(e, start) === d

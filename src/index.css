@@ -978,7 +978,7 @@ h1, .chat-title-text > span, .conv-name, .me-name, .sheet-title, .sgroup-title, 
 .cal-dots i.solo { background: var(--muted); }
 
 /* Accueil : barre des jours qui arrivent (WeekStrip) — défile dans la barre seulement, jamais la page */
-.day-strip { position: relative; width: 100%; min-width: 0; max-width: 100%; overflow: hidden; contain: inline-size; margin-bottom: 12px; }
+.day-strip { position: relative; width: 100%; min-width: 0; max-width: 100%; overflow: hidden; contain: inline-size; margin-bottom: 7px; }
 .day-bar { display: flex; gap: 6px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; padding: 2px 0 4px; touch-action: pan-x pan-y; }
 .day-bar::-webkit-scrollbar { display: none; }
 .day-dot { flex: none; scroll-snap-align: start; display: flex; flex-direction: column; align-items: center; gap: 2px; width: calc((100% - 36px) / 7); color: var(--text); }
@@ -987,7 +987,18 @@ h1, .chat-title-text > span, .conv-name, .me-name, .sheet-title, .sgroup-title, 
 .day-dot:active > b { transform: scale(.9); }
 .day-dot.today > b { background: var(--primary); color: var(--primary-text); }
 .day-dot.today small { color: var(--primary); font-weight: 700; }
-.day-marks { display: flex; gap: 2px; height: 5px; }
+.day-marks { position: relative; width: 100%; height: 10px; }
+.day-pts { position: absolute; z-index: 1; top: 0; left: 0; right: 0; display: flex; justify-content: center; gap: 2px; }
+.day-pts.low { top: 6px; }
+.day-pts.low i { width: 4px; height: 4px; box-shadow: 0 0 0 1px var(--bg); }
+/* événement de plusieurs jours : même trait que .cal-bar, dessiné jour par jour (déborde sur l'espace entre deux jours) */
+.day-line { position: absolute; top: 0; left: -3.5px; right: -3.5px; height: 4px; background: var(--muted); }
+.day-line.low { top: 6px; }
+.day-line.first { left: 5px; border-top-left-radius: 9px; border-bottom-left-radius: 9px; }
+.day-line.last { right: 5px; border-top-right-radius: 9px; border-bottom-right-radius: 9px; }
+.day-line.conv { background: var(--cal-conv, var(--primary)); }
+.day-line.friends { background: var(--cal-friends, #16a34a); }
+.day-line.no { background: var(--danger); }
 .day-marks i { width: 5px; height: 5px; border-radius: 50%; background: var(--primary); }
 .day-marks i.conv { background: var(--cal-conv, var(--primary)); }
 .day-marks i.friends { background: var(--cal-friends, #16a34a); }

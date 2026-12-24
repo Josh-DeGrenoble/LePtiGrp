@@ -80,6 +80,10 @@ describe('monthBars', () => {
     const d = { day: '2026-12-08', end_day: '2026-12-10' }
     expect(bars(d, d, d).map((b) => b.lane)).toEqual([0, 1])
   })
+  it('une seule ligne de jours (accueil) : pas de coupure en fin de semaine', () => {
+    const days = cells.filter((d): d is string => !!d)
+    expect(monthBars(days, [ev({ day: '2026-12-05', end_day: '2026-12-09' })], days.length)).toMatchObject([{ week: 0, col: 4, len: 5, first: true, last: true }])
+  })
   it('suit la récurrence', () => {
     expect(bars({ day: '2026-12-04', end_day: '2026-12-05', repeat: 'week' }).map((b) => [b.week, b.col, b.len])).toEqual([[0, 4, 2], [1, 4, 2], [2, 4, 2], [3, 4, 2]])
   })
