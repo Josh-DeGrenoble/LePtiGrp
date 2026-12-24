@@ -10,8 +10,12 @@ describe('emoji automatique', () => {
     ['Brosse à dents', '🪥'], ['Sac de couchage', '🛏️'], ['Sac à dos', '🎒'], ['Sacs poubelle', '🗑️'], ['Choux', '🥬'], ['gâteaux', '🍰'],
     ['Gâteaux apéro', '🥨'], ['Noix de coco', '🥥'], ['T-shirt', '👕'], ['Maillot de bain', '👙'], ['Riz', '🍚'], ['Pâte à tartiner', '🍫'],
   ])('%s → %s', (text, emoji) => expect(autoEmoji(text)).toBe(emoji))
+  it.each([
+    ['Charcut\'', '🥓'], ['Charcut’', '🥓'], ['champis', '🍄'], ['Champi', '🍄'], ['P\'tit déj', '🍳'], ['apéro', '🥨'], ['Mozza', '🧀'],
+    ['Restau', '🍽️'], ['aubergi', '🍆'], ['Barbeuc', '🍖'], ['Médocs', '💊'], ['Champ\'', '🍾'], ['Mousse à raser', '🪒'], ['Binouzes', '🍺'],
+  ])('abrégé ou familier : %s → %s', (text, emoji) => expect(autoEmoji(text)).toBe(emoji))
   it('mot inconnu ou morceau de mot : rien', () => {
-    for (const t of ['', 'Truc de Léa', 'Laitier', '12', 'constructor']) expect(autoEmoji(t)).toBeNull()
+    for (const t of ['', 'Truc de Léa', 'Laitier', 'barbe', 'pince', '12', 'constructor']) expect(autoEmoji(t)).toBeNull()
   })
   it('un emoji écrit au début remplace l’automatique, sans doublon', () => {
     expect(withEmoji('🐄 Lait')).toEqual({ emoji: '🐄', text: 'Lait' })
