@@ -86,6 +86,34 @@ export function nextOccurrence(e: Occ, from: string) {
 /** Dernier jour d'une occurrence qui commence le `start` */
 export const occurrenceEnd = (e: Pick<CalEvent, 'day' | 'end_day'>, start: string) => addDays(start, spanOf(e))
 
+export type Bar<E> = { e: E; week: number; col: number; len: number; first: boolean; last: boolean; lane: number }
+/**
+ * Traits des événements de plusieurs jours dans la grille d'un mois (`cells` : jours AAAA-MM-JJ depuis un lundi, null = case vide).
+ * Un trait par semaine et par occurrence, sur `lanes` lignes au plus ; ceux qui ne tiennent pas ne sont pas renvoyés.
+ */
+export function monthBars<E extends Occ>(cells: (string | null)[], events: E[], lanes = 2): Bar<E>[] {
+  const long = events.filter((e) => spanOf(e) > 0)
+  const out: Bar<E>[] = []
+  for (let week = 0; week * 7 < cells.length; week++) {
+    const bars: (Bar<E> & { start: string })[] = []
+    for (const e of long) cells.slice(week * 7, week * 7 + 7).forEach((d, col) => {
+      const start = d && occurrenceStart(e, d)
+      if (!start) return
+      const prev = bars[bars.length - 1], last = occurrenceEnd(e, start) === d
+      if (prev?.e === e && prev.start === start) { prev.len++; prev.last = last }
+      else bars.push({ e, week, col, len: 1, first: start === d, last, lane: 0, start })
+    })
+    const free = Array<number>(lanes).fill(0) // 1re colonne libre de chaque ligne
+    for (const { start: _, ...b } of bars.sort((a, b) => a.col - b.col || b.len - a.len)) {
+      const lane = free.findIndex((c) => c <= b.col)
+      if (lane < 0) continue
+      free[lane] = b.col + b.len
+      out.push({ ...b, lane })
+    }
+  }
+  return out
+}
+
 export const euro = (n: number) => n.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' })
 
 export const TOOLS: Record<ToolKind, {

@@ -15,7 +15,7 @@ import { readCache, useOnResume, writeCache } from '../lib/network'
 import { flushWrites } from '../lib/offlineDb'
 import { useMe } from '../lib/auth'
 import { cachedConversations, fetchConversations } from '../lib/myConversations'
-import { createTool, nextOccurrence, occurrenceEnd, occurrenceStart, occursOn, spanOf, type Share } from '../lib/tools'
+import { createTool, monthBars, nextOccurrence, occurrenceEnd, occurrenceStart, occursOn, spanOf, type Share } from '../lib/tools'
 import { EmptyState } from '../components/EmptyState'
 import { WeatherIcon } from '../components/WeatherIcon'
 import { useWeather } from '../lib/weather'
@@ -107,6 +107,11 @@ export default function CalendarPage() {
   const byDay = new Map<string, Row[]>()
   for (const d of cells) if (d) { const l = events.filter((e) => occursOn(e, d)); if (l.length) byDay.set(d, l) }
 
+  // événements de plusieurs jours : traits (2 lignes au plus) ; les autres, et ceux qui ne tiennent pas, restent en points
+  const bars = monthBars(cells, events)
+  const barsAt = (i: number) => bars.filter((b) => b.week * 7 + b.col <= i && i < b.week * 7 + b.col + b.len)
+  const area = (i: number, len = 1) => ({ gridArea: `${Math.floor(i / 7) + 2} / ${(i % 7) + 1} / auto / span ${len}` })
+
   // chaque ligne = un événement à une date (la prochaine fois pour un événement récurrent)
   type Occ = { e: Row; on: string }
   // un événement sur plusieurs jours n'apparaît qu'une fois (à son 1er jour)
@@ -139,13 +144,20 @@ export default function CalendarPage() {
         </div>
         <div className="dp-grid">
           {DOW.map((d, i) => <span key={i} className="dp-dow">{d}</span>)}
-          {cells.map((d, i) => d
-            ? <button key={i} className={`dp-day cal-day${d === picked ? ' on' : ''}${d === today ? ' today' : ''}${d < today ? ' past' : ''}`}
-                onClick={() => setPicked(d === picked ? null : d)}>
-                {Number(d.slice(8))}
-                {byDay.has(d) && <span className="cal-dots">{byDay.get(d)!.slice(0, 3).map((e) => <i key={e.id} className={refused(e) ? 'no' : scope(e)} />)}</span>}
-              </button>
-            : <span key={i} />)}
+          {cells.map((d, i) => {
+            if (!d) return null
+            const under = barsAt(i)
+            const dots = (byDay.get(d) ?? []).filter((e) => !under.some((b) => b.e === e))
+            // points sous le trait ; au-dessus du chiffre si les deux lignes de traits sont prises
+            const at = !under.length ? '' : under.some((b) => b.lane === 1) ? ' above' : ' below'
+            return <button key={d} style={area(i)} className={`dp-day cal-day${d === picked ? ' on' : ''}${d === today ? ' today' : ''}${d < today ? ' past' : ''}`}
+              onClick={() => setPicked(d === picked ? null : d)}>
+              {Number(d.slice(8))}
+              {dots.length > 0 && <span className={`cal-dots${at}`}>{dots.slice(0, 3).map((e) => <i key={e.id} className={refused(e) ? 'no' : scope(e)} />)}</span>}
+            </button>
+          })}
+          {bars.map((b) => <span key={`${b.e.id}-${b.week}-${b.col}`} style={area(b.week * 7 + b.col, b.len)} aria-hidden
+            className={`cal-bar ${refused(b.e) ? 'no' : scope(b.e)}${b.lane ? ' low' : ''}${b.first ? ' first' : ''}${b.last ? ' last' : ''}`} />)}
         </div>
       </div>
 

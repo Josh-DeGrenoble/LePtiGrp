@@ -867,6 +867,17 @@ h1, .chat-title-text > span, .conv-name, .me-name, .sheet-title, .sgroup-title, 
 .cal-dots { position: absolute; bottom: 3px; left: 0; right: 0; display: flex; justify-content: center; gap: 2px; }
 .cal-dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--primary); }
 .cal-day.on .cal-dots i { background: var(--primary-text); }
+/* événement de plusieurs jours : trait continu sous les chiffres, sans agrandir les cases (liseré = visible sur le jour choisi) */
+.cal-bar { align-self: end; height: 4px; margin: 0 -2px 7px; pointer-events: none; position: relative; background: var(--muted); box-shadow: 0 0 0 1px var(--surface); }
+.cal-bar.low { margin-bottom: 1px; }
+.cal-bar.first { margin-left: 6px; border-top-left-radius: 9px; border-bottom-left-radius: 9px; }
+.cal-bar.last { margin-right: 6px; border-top-right-radius: 9px; border-bottom-right-radius: 9px; }
+.cal-bar.conv { background: var(--cal-conv, var(--primary)); }
+.cal-bar.friends { background: var(--cal-friends, #16a34a); }
+.cal-bar.no { background: var(--danger); }
+.cal-dots.below { bottom: 1px; }
+.cal-dots.above { bottom: auto; top: 4px; }
+.cal-dots.below i, .cal-dots.above i { width: 4px; height: 4px; }
 .cal-picked { display: flex; justify-content: space-between; align-items: center; text-transform: capitalize; }
 .link-btn { color: var(--primary); font-weight: 600; font-size: 14px; text-transform: none; }
 .section-title.cap { text-transform: capitalize; }
