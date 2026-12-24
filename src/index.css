@@ -1408,9 +1408,11 @@ input, textarea, select { transition: border-color .2s; }
 .snap-media .spinner { position: absolute; width: 28px; height: 28px; border-width: 3px; }
 .snap-caption { position: absolute; left: 0; right: 0; bottom: max(56px, calc(env(safe-area-inset-bottom) + 48px)); padding: 10px 16px; background: #0008; text-align: center; font-size: 16px; white-space: pre-wrap; }
 .snap-hint { position: absolute; bottom: max(16px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); font-size: 13px; font-weight: 600; opacity: .8; }
-/* Grille de photos d'affilée (3 et plus) */
+/* Album : photos d'affilée (2 et plus) */
 .photo-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; width: min(230px, 60vw); border-radius: 12px; overflow: hidden; margin: 2px 0; }
-.photo-grid .grid-tile { min-width: 0; }
+.photo-grid .grid-tile { min-width: 0; position: relative; }
+.grid-anchor { position: absolute; inset: 0; pointer-events: none; }
+.grid-tile.flash::after, .grid-anchor.flash { content: ''; position: absolute; inset: 0; pointer-events: none; animation: flash 1.2s ease; }
 .photo-grid .photo.square { border-radius: 0; }
 .photo-grid.n3 .grid-tile:first-child { grid-column: span 2; }
 .photo-grid.n3 .grid-tile:first-child .photo.square { aspect-ratio: 2 / 1; }
