@@ -14,7 +14,7 @@ export const ORDER = [
   'security2.sql', 'snap.sql', 'scheduled.sql', 'poll_types.sql', 'iban.sql', 'deleted-preview.sql',
   'ledger_members.sql', 'conv-defaults.sql', 'media-ttl.sql', 'crashes.sql', 'ratelimit.sql', 'tool-created.sql',
   'new-users.sql', 'event-notes.sql', 'expense_shares.sql', 'housekeeping.sql', 'cancel.sql', 'tool-quiet.sql',
-  'poll_vote_modes.sql',
+  'poll_vote_modes.sql', 'list_members.sql',
   // Toujours à la fin : referment ce que les fichiers précédents ont pu rouvrir
   'security.sql', 'security2.sql', 'deleted-preview.sql',
 ]
