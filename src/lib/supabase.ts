@@ -82,6 +82,8 @@ const FR: [RegExp, string][] = [
   [/already registered|already been registered|user_already_exists/i, 'Un compte existe déjà avec cet email : connecte-toi.'],
   [/invalid format|email address .* is invalid|validate email|email_address_invalid/i, "Cette adresse email n'est pas valide."],
   [/email not confirmed/i, "Valide d'abord le lien reçu par mail (pense aux spams)."],
+  // quota de mails de Supabase, commun à toute l'appli : la personne n'y est pour rien
+  [/email rate limit|over_email_send_rate_limit/i, "Trop de mails envoyés par l'appli en ce moment, tu n'y es pour rien : réessaie dans une heure ou utilise « Continuer avec Google »."],
   [/rate limit|too many|security purposes|only request this after/i, 'Trop de tentatives : réessaie dans quelques minutes.'],
   [/password should be|weak password|weak_password/i, 'Mot de passe trop faible : 8 caractères minimum.'],
   [/failed to fetch|networkerror|load failed/i, 'Pas de connexion au serveur : vérifie ton réseau.'],
