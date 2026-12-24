@@ -1,7 +1,6 @@
 // Morceau du chat (src/pages/Chat.tsx), sorti pour garder des fichiers lisibles
 import { useRef, useState, type ReactNode } from 'react'
 import { type Message } from '../../lib/supabase'
-import { type Pending } from '../../lib/network'
 import { IconPin, IconReply } from '../../components/Icons'
 import { swallowNextClick } from '../../components/useLongPress'
 import { Photo } from '../../components/Photo'
@@ -103,8 +102,3 @@ export function dayLabel(iso: string) {
   if (days === 1) return 'Hier'
   return d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', ...(d.getFullYear() !== t.getFullYear() ? { year: 'numeric' } : {}) })
 }
-
-export type Item = { key: string; m?: Message; p?: Pending; author: string | null; created_at: string }
-/** Même auteur, à moins de 5 minutes d'écart : même bulle */
-export const follows = (prev: Item, it: Item) =>
-  !!it.author && prev.author === it.author && Date.parse(it.created_at) - Date.parse(prev.created_at) < 5 * 60_000

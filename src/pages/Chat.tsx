@@ -30,8 +30,9 @@ import { TOOL_PATH, type Reaction, Line, Activity, SeenRow, QuickBar, PendingLin
 import { Composer } from './chat/Composer'
 import { isEventCreation, useChatEvents, dispoOf, DispoLines, DispoBar, HoursSheet, saveReply } from '../components/EventDispo'
 import { spanLabel, toMin } from '../lib/dispo'
-import { isPhotoMsg, PhotoGrid, type Seg } from './chat/Media'
-import { keepBig, MenuPreview, Fold, SwipeRow, ChatSkeleton, dayLabel, follows, type Item } from './chat/parts'
+import { isPhotoMsg, PhotoGrid } from './chat/Media'
+import { follows, isBarePhoto, sameAlbum, seenAfterAlbums, segsOf, type Item } from './chat/album'
+import { keepBig, MenuPreview, Fold, SwipeRow, ChatSkeleton, dayLabel } from './chat/parts'
 /** Critères combinables : des types (épinglés, sondages, photos, fichiers) OU entre eux, ET des auteurs (OU entre eux) */
 type Kind = 'pinned' | 'polls' | 'photos' | 'voices' | 'files'
 type Filter = { kinds: Kind[]; authors: string[] }
@@ -49,7 +50,7 @@ export default function Chat() {
   const nav = useNavigate()
   const c = useConversation(id, me)
   const [seenSheet, setSeenSheet] = useState<Member[] | null>(null)
-  const [reactsFor, setReactsFor] = useState<number | null>(null)
+  const [reactsFor, setReactsFor] = useState<number[] | null>(null)  // un message, ou toutes les photos d'un album
   const [reactTab, setReactTab] = useState<string | null>(null)
   const [messages, setMessages] = useState<Message[]>(() => readCache<Message[]>(`msgs:${id}`, []))
   const chatEvents = useChatEvents(id, messages)
@@ -398,18 +399,14 @@ export default function Chat() {
   myReadRef.current = c.mine?.last_read_at
   // Vus (comme Insta) : chaque membre est placé sous le dernier message qu'il a lu. Rien sous ses propres messages
   // (il les a forcément vus) ; masqué quand un filtre est actif.
-  const seenBy = new Map<number, Member[]>()
+  const seenRaw = new Map<number, Member[]>()
   if (!active) for (const r of c.members) {
     if (r.user_id === me || !r.profiles || !r.last_read_at) continue
     const t = Date.parse(r.last_read_at)
     let target: Message | undefined
     for (let i = shown.length - 1; i >= 0; i--) if (shown[i].author_id === r.user_id || Date.parse(shown[i].created_at) <= t) { target = shown[i]; break }
     if (!target || target.author_id === r.user_id) continue
-    seenBy.set(target.id, [...(seenBy.get(target.id) ?? []), r])
-  }
-  const seenRow = (m: Message | undefined) => {
-    const who = m && seenBy.get(m.id)
-    return who && <SeenRow key={`seen-${m.id}`} who={who} onOpen={() => setSeenSheet(who)} />
+    seenRaw.set(target.id, [...(seenRaw.get(target.id) ?? []), r])
   }
   // Messages + envois en cours, puis regroupés : même auteur à moins de 5 min = une seule bulle.
   // Clé = client_id quand il existe : l'envoi en cours devient le message reçu sans rien redessiner.
@@ -417,13 +414,21 @@ export default function Chat() {
     ...shown.filter((m) => !isHiddenSnap(m, me)).map((m) => ({ key: m.client_id ?? `m${m.id}`, m, author: m.author_id, created_at: m.created_at })),
     ...waiting.map((p) => ({ key: p.client_id, p, author: p.author_id, created_at: p.created_at })),
   ]
+  const bare = (it: Item) => isBarePhoto(it, it.m && plainOf(it.m))
+  const seenBy = seenAfterAlbums(items, seenRaw, bare)
+  const seenRow = (m: Message | undefined) => {
+    const who = m && seenBy.get(m.id)
+    return who && <SeenRow key={`seen-${m.id}`} who={who} onOpen={() => setSeenSheet(who)} />
+  }
   const groups: Item[][] = []
   items.forEach((it, i) => {
     const prev = items[i - 1]
     // un sondage ou un message épinglé a sa propre bulle (jaune pour l'épinglé)
     const alone = (x: Item) => !!x.m && (!!x.m.poll_id || isPinned(x.m) || x.m.kind === 'activity' || x.m.kind === 'member')
     // un « vu » sous un message coupe la bulle à cet endroit
-    if (prev && follows(prev, it) && !alone(prev) && !alone(it) && !(prev.m && seenBy.has(prev.m.id))) groups[groups.length - 1].push(it)
+    // (sauf au milieu d'un album : seules les photos en cours d'envoi peuvent encore suivre un « vu »)
+    const album = !!prev && sameAlbum(prev, it, bare)
+    if (prev && (album || follows(prev, it)) && !alone(prev) && !alone(it) && (album || !(prev.m && seenBy.has(prev.m.id)))) groups[groups.length - 1].push(it)
     else groups.push([it])
   })
   const selPlain = selected && plainOf(selected)
@@ -497,21 +502,6 @@ export default function Chat() {
   }
   const reactsOf = (mid: number) => reactions.filter((r) => r.message_id === mid)
   const snapOf = (m: Message): Snap[] => { const p = plainSnap(m) ?? plainOf(m); return p?.photo ? [{ id: m.id, photo: p.photo, at: m.created_at, text: p.text || undefined, who: whoName(m.author_id) }] : [] }
-  // Dans une bulle : 3 photos ou plus envoyées à la suite (sans texte) forment une grille des 4 premières
-  const segsOf = (g: Item[]): Seg[] => {
-    const bare = (it: Item) => {
-      if (!it.m || it.m.deleted_at || isPinned(it.m)) return false
-      const p = plainOf(it.m)
-      return !!p?.photo && !p.text && !p.reply
-    }
-    const out: Seg[] = []
-    for (let j = 0; j < g.length;) {
-      let k = j
-      if (bare(g[j])) { while (k < g.length && bare(g[k])) k++; if (k - j >= 3) { out.push({ kind: 'grid', its: g.slice(j, k), j }); j = k; continue } }
-      out.push({ kind: 'one', its: [g[j]], j }); j++
-    }
-    return out
-  }
 
   return (
     <Screen className="chat-screen" header={<>
@@ -606,17 +596,19 @@ export default function Chat() {
                   }}
                   className={`bubble${mine ? ' mine' : ''}${g.some((it) => it.m?.poll_id) ? ' has-poll' : ''}${g.every(pinnedLine) ? ' pinned' : ''}${!mine && g.some((it) => { const pl = it.m && plainOf(it.m); return !!pl && (pl.mention_all || pl.mentions.includes(me)) }) ? ' mentioned' : ''}`}>
                   {showWho && <div className="bubble-name" style={{ color: colorOf(name) }}>{name}</div>}
-                  {segsOf(g).map(({ kind, its, j }) => {
-                    const it = its[0], lastIt = its[its.length - 1]
+                  {segsOf(g, bare).map(({ kind, its, j }) => {
+                    const it = its[0]
                     if (kind === 'grid') return <Fold key={it.key} line hidden={!its.some(keep)} dataKey={it.key} mid={it.m?.id} arrive={j > 0 && !mine && recent(it.created_at)}>
-                      <PhotoGrid ms={its.map((x) => x.m!)} plainOf={plainOf} mine={mine} last={j + its.length === g.length}
-                        onPhoto={setViewPhoto} onMenu={(m) => { setSelected(m); setSelGroup(its.map((x) => x.m!)) }} at={lastIt.created_at} />
+                      <PhotoGrid its={its} photoOf={(x) => (x.p ? x.p.photo : plainOf(x.m!)?.photo)!} mine={mine} last={j + its.length === g.length}
+                        reactions={its.flatMap((x) => x.m ? reactsOf(x.m.id) : [])} me={me}
+                        onReactions={(e) => { setReactsFor(its.flatMap((x) => x.m ? [x.m.id] : [])); setReactTab(e) }}
+                        onPhoto={setViewPhoto} onMenu={(m) => { setSelected(m); setSelGroup(its.flatMap((x) => x.m ? [x.m] : [])) }} />
                     </Fold>
                     return <Fold key={it.key} line hidden={!keep(it)} dataKey={it.key} mid={it.m?.id} arrive={j > 0 && !mine && recent(it.created_at)}>
                     {it.m ? <Line m={it.m} plain={plainOf(it.m)} mine={mine} names={names} last={j === g.length - 1} onPhoto={setViewPhoto}
                         replyName={whoName} onJump={jumpStable} gone={(k) => goneKeys.has(k)} minute={minute}
                         onMenu={() => setSelected(it.m!)} onTap={() => setQuick((q) => q?.id === it.m!.id ? null : it.m!)}
-                        reactions={reactsOf(it.m.id)} me={me} onReactions={(e) => { setReactsFor(it.m!.id); setReactTab(e) }} />
+                        reactions={reactsOf(it.m.id)} me={me} onReactions={(e) => { setReactsFor([it.m!.id]); setReactTab(e) }} />
                       : <PendingLine p={it.p!} replyName={whoName} />}
                   </Fold>
                   })}
@@ -628,7 +620,7 @@ export default function Chat() {
                 pinned={isPinned(quick)} canPin={c.can('pin')}
                 onReact={(e) => react(quick, e)} onPin={() => quickPin(quick)} onMore={() => { const m = quick; setQuick(null); setSelected(m) }}
                 onAll={() => { const m = quick; setQuick(null); setEmojiFor(m) }} />}
-              {seenRow(g[g.length - 1].m)}
+              {seenRow([...g].reverse().find((it) => it.m)?.m)}
             </Fold>
           </div>
         })}
@@ -686,11 +678,10 @@ export default function Chat() {
         </div>}
       </Sheet>
       {(() => {
-        const rs = reactsFor == null ? [] : reactsOf(reactsFor)
+        const rs = (reactsFor ?? []).flatMap(reactsOf)
         const emojis = [...new Set(rs.map((r) => r.emoji))]
         const list = rs.filter((r) => !reactTab || r.emoji === reactTab)
           .sort((a, b) => (a.user_id === me ? -1 : b.user_id === me ? 1 : whoName(a.user_id).localeCompare(whoName(b.user_id))))
-        const msg = messages.find((m) => m.id === reactsFor)
         return <Sheet open={reactsFor != null && rs.length > 0} onClose={() => setReactsFor(null)} title="Réactions">
           {emojis.length > 1 && <div className="react-tabs">
             <button className={!reactTab ? 'on' : ''} onClick={() => setReactTab(null)}>Tous <small>{rs.length}</small></button>
@@ -700,7 +691,8 @@ export default function Chat() {
             {list.map((r) => {
               const p = c.members.find((m) => m.user_id === r.user_id)?.profiles
               const mineR = r.user_id === me
-              return <button key={r.user_id} className="srow" disabled={!mineR}
+              const msg = messages.find((m) => m.id === r.message_id)
+              return <button key={`${r.message_id}-${r.user_id}`} className="srow" disabled={!mineR}
                 onClick={() => { if (mineR && msg) { setReactsFor(null); react(msg, r.emoji) } }}>
                 <Avatar name={p?.display_name ?? whoName(r.user_id)} url={p?.avatar_url} size={32} />
                 <span className="srow-text">{mineR ? 'Toi' : whoName(r.user_id)}{mineR && <small>Touche pour retirer</small>}</span>

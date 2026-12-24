@@ -69,6 +69,16 @@ export function SeenRow({ who, onOpen }: { who: Member[]; onOpen: () => void }) 
   )
 }
 
+/** Pastilles de réactions sous un message ou un album (toucher = qui a réagi) */
+export function ReactChips({ reactions, me, onReactions }: { reactions: Reaction[]; me: string; onReactions: (emoji: string | null) => void }) {
+  const counts = new Map<string, { n: number; mine: boolean }>()
+  for (const r of reactions) { const x = counts.get(r.emoji) ?? { n: 0, mine: false }; counts.set(r.emoji, { n: x.n + 1, mine: x.mine || r.user_id === me }) }
+  if (!counts.size) return null
+  return <div className="react-chips">
+    {[...counts].map(([e, x]) => <button key={e} className={`react-chip${x.mine ? ' mine' : ''}`} onClick={() => onReactions(counts.size > 1 ? e : null)} aria-label={`Voir qui a réagi ${e}`}>{e}{x.n > 1 && <small>{x.n}</small>}</button>)}
+  </div>
+}
+
 export type LineProps = {
   m: Message; plain: Plain | undefined; mine: boolean; names: Map<string, string>; onMenu: () => void; onPhoto: (p: PhotoRef) => void; last: boolean
   onTap: () => void; reactions: Reaction[]; me: string; onReactions: (emoji: string | null) => void
@@ -88,8 +98,6 @@ export function LineView({ m, plain, mine, names, onMenu, onPhoto, last, onTap, 
   // appui court = réagir / épingler (sauf sur une photo, un sondage, un lien ou un bouton) ; appui long = toutes les options
   const press = useLongPress(onMenu, (e) => { if (!(e.target as HTMLElement).closest('button, a, input, .poll, .photo, .file-card, .react-chips')) onTap() })
   const pollEmoji = usePollEmoji(m.poll_id)  // logo du type de sondage dans « 📊 Sondage : … »
-  const counts = new Map<string, { n: number; mine: boolean }>()
-  for (const r of reactions) { const x = counts.get(r.emoji) ?? { n: 0, mine: false }; counts.set(r.emoji, { n: x.n + 1, mine: x.mine || r.user_id === me }) }
   const pinned = isPinned(m)
   const photo = plain?.photo
   if (m.deleted_at) return (
@@ -115,9 +123,7 @@ export function LineView({ m, plain, mine, names, onMenu, onPhoto, last, onTap, 
         {mine && last && <span className="tick" aria-label="Envoyé">✓</span>}</span>}
       {m.poll_id && <PollCard pollId={m.poll_id} compact />}
       {pinned && <div className="pin-until"><IconPin size={12} filled /> {pinUntil(m.pinned_until)}</div>}
-      {counts.size > 0 && <div className="react-chips">
-        {[...counts].map(([e, x]) => <button key={e} className={`react-chip${x.mine ? ' mine' : ''}`} onClick={() => onReactions(counts.size > 1 ? e : null)} aria-label={`Voir qui a réagi ${e}`}>{e}{x.n > 1 && <small>{x.n}</small>}</button>)}
-      </div>}
+      <ReactChips reactions={reactions} me={me} onReactions={onReactions} />
     </div>
   )
 }
@@ -170,15 +176,21 @@ export function renderMentions(text: string, names: Map<string, string>) {
 }
 export const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
+/** Envoi qui traîne : hors ligne, ou parti depuis plus de 2 secondes */
+export function useSlow(since: string) {
+  const [slow, setSlow] = useState(() => !navigator.onLine || Date.now() - Date.parse(since) > 2000)
+  useEffect(() => {
+    if (slow) return
+    const t = setTimeout(() => setSlow(true), Math.max(0, 2000 - (Date.now() - Date.parse(since))))
+    return () => clearTimeout(t)
+  }, [slow, since])
+  return slow
+}
+
 /** Message en cours d'envoi : affiché tout de suite comme les autres (fondu doux). L'état « en attente de réseau »
  *  n'apparaît que hors ligne ou si l'envoi traîne plus de 2 secondes ; en cas d'échec, Réessayer / Supprimer. */
 export function PendingLine({ p, replyName }: { p: Pending; replyName: (uid: string | null) => string }) {
-  const [slow, setSlow] = useState(() => !navigator.onLine || Date.now() - Date.parse(p.created_at) > 2000)
-  useEffect(() => {
-    if (slow) return
-    const t = setTimeout(() => setSlow(true), Math.max(0, 2000 - (Date.now() - Date.parse(p.created_at))))
-    return () => clearTimeout(t)
-  }, [slow, p.created_at])
+  const slow = useSlow(p.created_at)
   return (
     <div className={`line new${p.failed ? ' failed' : slow ? ' slow' : ''}`}>
       {p.reply && <Quote r={p.reply} name={replyName(p.reply.a)} />}
