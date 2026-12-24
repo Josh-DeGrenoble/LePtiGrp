@@ -1,5 +1,3 @@
-import { TAG_COLORS } from './friends'
-
 /**
  * Couleur principale de l'appli, au choix parmi 14 teintes, gardée sur l'appareil.
  * Jaune, bleu océan et marron gardent leur ancienne clé (choix déjà enregistrés conservés).
@@ -59,47 +57,37 @@ export function applyAccent(v = getAccent()) {
   root.style.setProperty('--mine-text', textOn(appColor(v)))
   // jaune : les messages épinglés (jaunes aussi) prennent une autre couleur
   if (v === '#f59e0b') root.dataset.accent = 'amber'; else delete root.dataset.accent
-  const cal = calendarColors(appColor(v))
-  root.style.setProperty('--cal-conv', cal.conv)
-  root.style.setProperty('--cal-friends', cal.friends)
+  // couleurs des catégories (calendrier, comptes, pages d'outils) : --cat-1 = couleur de l'appli, puis la suite de la liste
+  palette(v).slice(0, 3).forEach((c, i) => root.style.setProperty(`--cat-${i + 1}`, c))
 }
-
-/** Teinte (0-360) et saturation (0-1) d'une couleur #rrggbb */
-function hsl(hex: string) {
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
-  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min
-  const l = (max + min) / 2
-  const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1))
-  let h = 0
-  if (d) h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4
-  return { h: (h * 60 + 360) % 360, s }
-}
-const hueGap = (a: string, b: string) => { const d = Math.abs(hsl(a).h - hsl(b).h); return Math.min(d, 360 - d) }
-
-// le rouge est réservé aux événements refusés (« Je ne viens pas »)
-const RED = '#e11d48'
-// couleurs de secours du calendrier, dans l'ordre de préférence
-const CAL_POOL = ['#16a34a', '#7a5ad8', '#4f46e5', '#d4901a', '#1a8cc2']
 
 /**
- * Couleurs du calendrier, bien distinctes entre elles et du rouge des refus :
- * conv = couleur de l'appli (sauf si elle est trop proche du rouge ou trop grise), amis = une autre teinte éloignée.
+ * Couleurs des catégories, les mêmes partout et toujours dans cet ordre (choix de Jo, 24/12) :
+ * couleur de l'appli (= perso), vert, jaune, bleu, marron. Le rouge (--danger) reste réservé à « Je ne viens pas ».
  */
-export function calendarColors(primary: string) {
-  const conv = hsl(primary).s >= 0.3 && hueGap(primary, RED) >= 40 ? primary
-    : CAL_POOL.find((c) => hueGap(c, RED) >= 40 && c !== '#16a34a') ?? CAL_POOL[1]
-  const friends = CAL_POOL.find((c) => c !== conv && hueGap(c, conv) >= 60 && hueGap(c, RED) >= 50) ?? CAL_POOL[0]
-  return { conv, friends }
+// teintes prises dans les couleurs de l'appli (ACCENTS) : sapin, jaune, bleu océan, marron
+const CATEGORY = { vert: appColor('#2f7d5b'), jaune: appColor('#f59e0b'), bleu: appColor('#0ea5e9'), marron: appColor('#92400e') }
+// couleurs de la liste trop proches de celle de l'appli : sautées, la suivante prend la place
+const TOO_CLOSE: Record<string, (keyof typeof CATEGORY)[]> = {
+  '#0ea5e9': ['bleu'], // bleu océan
+  '#2b4c7e': ['bleu'], // bleu nuit
+  '#7b6fc4': ['bleu'], // lavande
+  '#8e4a77': ['marron'], // prune
+  '#e07a5f': ['jaune'], // corail
+  '#c2603e': ['marron'], // terracotta
+  '#f59e0b': ['jaune'], // jaune
+  '#7d8a3a': ['vert'], // olive
+  '#5f8d6e': ['vert'], // sauge
+  '#2f7d5b': ['vert'], // sapin
+  '#1f7a80': ['vert', 'bleu'], // pétrole
+  '#92400e': ['marron'], // marron
+}
+/** Liste des couleurs à donner aux blocs d'un écran, dans l'ordre d'affichage (3 au moins) */
+export function palette(accent = getAccent()): string[] {
+  const skip = TOO_CLOSE[accent] ?? []
+  return [appColor(accent), ...(Object.keys(CATEGORY) as (keyof typeof CATEGORY)[]).filter((k) => !skip.includes(k)).map((k) => CATEGORY[k])]
 }
 export function setAccent(v: string) {
   try { localStorage.setItem(KEY, v) } catch { /* rien */ }
   applyAccent(v)
-}
-
-/** Couleurs des tags sans celles trop proches de la couleur de l'appli (pour colorer à côté de --primary) */
-export function tagColorsBesideAccent(): string[] {
-  const acc = getAccent(), a = appColor(acc)
-  const grey = (c: string) => hsl(c).s < 0.2 // gris : pas de teinte à comparer
-  const far = TAG_COLORS.filter((c) => c !== acc && (grey(c) || grey(a) || hueGap(c, a) >= 30))
-  return far.length >= 3 ? far : TAG_COLORS.filter((c) => c !== acc)
 }

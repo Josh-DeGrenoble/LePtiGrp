@@ -9,7 +9,7 @@ import { IconBack, IconLock, IconPlus } from '../components/Icons'
 import type { ConvSummary } from '../lib/supabase'
 import { useOnResume, useOnline } from '../lib/network'
 import { cachedConversations, fetchConversations } from '../lib/myConversations'
-import { tagColorsBesideAccent } from '../lib/accent'
+import { palette } from '../lib/accent'
 import { TOOLS, cachedTools, isShared, loadTools, type ToolItem, type ToolKind } from '../lib/tools'
 
 /** Page d'un outil (pense-bêtes, comptes, sondages) : tous mes éléments, rangés par partage */
@@ -45,15 +45,14 @@ export default function ToolIndex({ kind }: { kind: ToolKind }) {
   const friends = items.filter((i) => !i.conversation_id && (i.participants?.length ?? 0) > 1)
   const groups = groupBy(items.filter((i) => i.conversation_id && !isDm(i)))
   const dms = groupBy(items.filter(isDm))
-  // Perso = couleur de l'appli ; puis couleurs des tags loin de celle-ci : Avec des amis, Amis (fixes), les suivantes tournent sur les groupes
-  const cPerso = 'var(--primary)'
-  const [cFriends, cDm, ...cGroups] = tagColorsBesideAccent()
+  // Perso = toujours la couleur de l'appli ; les autres blocs suivent la liste commune (palette), en boucle
+  const [cPerso, ...colors] = palette()
   const families = [
-    { key: 'perso', label: 'Perso', color: cPerso, count: perso.length, subs: [['', perso]] as [string, ToolItem[]][] },
-    ...groups.map(([name, l], n) => ({ key: `g${n}`, label: name, conv: l[0].conversation_id, color: cGroups[n % cGroups.length], count: l.length, subs: [['', l]] as [string, ToolItem[]][] })),
-    { key: 'friends', label: 'Avec des amis', color: cFriends, count: friends.length, subs: [['', friends]] as [string, ToolItem[]][] },
-    { key: 'dm', label: 'Amis', color: cDm, count: dms.reduce((t, [, l]) => t + l.length, 0), subs: dms },
-  ].filter((f) => f.count > 0)
+    { key: 'perso', label: 'Perso', count: perso.length, subs: [['', perso]] as [string, ToolItem[]][] },
+    ...groups.map(([name, l], n) => ({ key: `g${n}`, label: name, conv: l[0].conversation_id, count: l.length, subs: [['', l]] as [string, ToolItem[]][] })),
+    { key: 'friends', label: 'Avec des amis', count: friends.length, subs: [['', friends]] as [string, ToolItem[]][] },
+    { key: 'dm', label: 'Amis', count: dms.reduce((t, [, l]) => t + l.length, 0), subs: dms },
+  ].filter((f) => f.count > 0).map((f, n) => ({ ...f, color: f.key === 'perso' ? cPerso : colors[(perso.length ? n - 1 : n) % colors.length] }))
 
   return (
     <Screen header={<><BackButton to={backTo} /><h1>{TOOLS[kind].label}</h1><HeaderMenu /></>}>

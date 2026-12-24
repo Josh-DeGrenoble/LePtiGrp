@@ -25,6 +25,7 @@ export function AdminComponents() {
             <li>Pop-up = <code>&lt;Sheet&gt;</code> ; avec des champs : <code>&lt;Sheet form autoFocus&gt;</code> (accrochée en haut, le clavier ne fait rien bouger). Sinon, <code>useBackClose</code> pour le bouton retour.</li>
             <li>Couleur principale : toujours <code>var(--primary)</code> et <code>var(--primary-text)</code>, jamais de couleur en dur.</li>
             <li>Carte d'un bloc : bande gauche de 3 px en dégradé, classe <code>.fade-bar</code> (+ <code>--bar</code> pour la couleur).</li>
+            <li>Plusieurs blocs ou catégories : couleurs de <code>palette()</code> dans l'ordre (<code>--cat-1</code> à <code>--cat-3</code> en CSS). Rouge = « Je ne viens pas ».</li>
             <li>Écran vide : <code>&lt;EmptyState&gt;</code>. Chargement : squelettes <code>.sk</code>.</li>
             <li>Confirmation : <code>ask()</code> / message : <code>notify()</code>, jamais alert() ni confirm().</li>
             <li>Élément cliquable : un <code>&lt;button&gt;</code> (lisible au clavier et par TalkBack), avec <code>aria-label</code> s'il n'a qu'une icône.</li>
