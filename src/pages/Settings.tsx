@@ -85,7 +85,7 @@ export default function Settings() {
 
         {/* 3 blocs : Moi (notifications, compte, chiffrement), Appli (réglages de cet appareil), Avancé */}
         <h2 className="settings-block">Moi</h2>
-        <SGroup title="Notifications" note={push === 'on' || push === 'off' ? 'Le détail (tous les messages, mentions, épinglés) se règle dans chaque conversation.' : undefined}>
+        <SGroup title="Notifications" note={push === 'on' || push === 'off' ? 'Le détail (tous les messages ou seulement les mentions) se règle dans chaque conversation.' : undefined}>
           {push === 'needs-install' ? <p className="muted small help">Sur iPhone, installe d'abord l'appli sur l'écran d'accueil (Safari, Partager, « Sur l'écran d'accueil »), puis ouvre-la depuis l'icône.</p>
             : push === 'unsupported' ? <p className="muted small help">{isIos() ? 'Les notifications demandent iOS 16.4 ou plus récent : mets ton iPhone à jour (Réglages, Général, Mise à jour logicielle).' : 'Ce navigateur ne gère pas les notifications.'}</p>
             : push === 'denied' ? <DeniedGuide onCheck={recheck} />

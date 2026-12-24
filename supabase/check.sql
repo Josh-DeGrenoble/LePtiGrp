@@ -202,7 +202,7 @@ with c(ordre, fichier, type, a, b) as (values
   (43, 'new-users.sql',     'trg',    'on_profile_new_user_alert', null), (43, 'new-users.sql', 'trg', 'on_circle_new_user_alert', null),
   (43, 'new-users.sql',     'cron',   'new-user-alerts', null),
   (44, 'event-notes.sql',   'col',    'events', 'notes'), (44, 'event-notes.sql', 'upd', 'events', 'notes'),
-  (44, 'event-notes.sql',   'trg',    'zzz_on_event_autopin', null), (44, 'event-notes.sql', 'src', 'notify_push', 'autopin'),
+  (44, 'event-notes.sql',   'trg',    'zzz_on_event_autopin', null),
   (44, 'event-notes.sql',   'col',    'events', 'flex'), (44, 'event-notes.sql', 'col', 'event_replies', 'to_time'),
   (44, 'event-notes.sql',   'upd',    'events', 'flex'), (44, 'event-notes.sql', 'src', 'activity_event_reply', 'fmt_span'),
   (44, 'event-notes.sql',   'src',    'fmt_span', 'jusqu'),
