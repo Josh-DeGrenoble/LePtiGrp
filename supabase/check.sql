@@ -222,7 +222,8 @@ with c(ordre, fichier, type, a, b) as (values
   (49, 'poll_vote_modes.sql', 'fn',   'move_choice_votes', null),
 
   -- contrôles généraux (pas un fichier) : toutes les tables protégées par RLS, aucun compte de test (outils/seed.sql)
-  (99, 'contrôles généraux', 'rls', 'public', null), (99, 'contrôles généraux', 'notest', null, null)
+  (99, 'contrôles généraux', 'rls', 'public', null), (99, 'contrôles généraux', 'notest', null, null),
+  (99, 'contrôles généraux', 'conexec', 'public', null)
 ),
 r as (
   select ordre, fichier, type, a, b, case type
@@ -262,6 +263,11 @@ r as (
     when 'rls' then not exists (select 1 from pg_class t join pg_namespace n on n.oid = t.relnamespace
                        where n.nspname = a and t.relkind = 'r' and not t.relrowsecurity)
     when 'notest' then not exists (select 1 from auth.users where email like '%@test.leptigrp')
+    -- fonction utilisée par une contrainte : sans droit d'appel, tout ajout dans la table échoue
+    when 'conexec' then not exists (select 1 from pg_constraint k
+                       join pg_depend d on d.classid = 'pg_constraint'::regclass and d.objid = k.oid and d.refclassid = 'pg_proc'::regclass
+                       join pg_proc p on p.oid = d.refobjid join pg_namespace n on n.oid = p.pronamespace
+                       where n.nspname = a and k.contype = 'c' and not has_function_privilege('authenticated', p.oid, 'EXECUTE'))
     when 'noanon' then not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
                        where n.nspname = a and p.prokind in ('f', 'p') and has_function_privilege('anon', p.oid, 'EXECUTE')
                          and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e'))
@@ -286,6 +292,7 @@ select ordre,
            when 'noanon' then 'fonctions appelables sans compte'
            when 'rls' then 'tables sans RLS : ' || (select string_agg(t.relname, ' ') from pg_class t join pg_namespace n on n.oid = t.relnamespace
                        where n.nspname = a and t.relkind = 'r' and not t.relrowsecurity)
+           when 'conexec' then 'contrainte avec une fonction interdite aux comptes (ajout impossible)'
            when 'notest' then 'comptes de test @test.leptigrp présents (outils/seed.sql) : les supprimer'
            when 'upd' then a || '.' || b || ' non modifiable'
            when 'svc' then 'service_role sans accès à ' || a
