@@ -520,7 +520,7 @@ export default function Chat() {
       {snapRows.length > 0 && <button className="snap-float pop-in" onClick={() => setSnaps(snapRows.flatMap(snapOf))}
         aria-label={`Voir ${snapRows.length} photo${snapRows.length > 1 ? 's' : ''} cachée${snapRows.length > 1 ? 's' : ''}`}>
         <IconImage size={18} />{snapRows.length > 99 ? '99+' : snapRows.length} à voir</button>}
-      {pinAbove && <button className={`pin-up pop-in${snapRows.length > 0 ? ' raised' : ''}`} onClick={goPin} onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()}
+      {pinAbove && <button className={`pin-up pop-in${!atBottom ? ' raised' : ''}`} onClick={goPin} onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()}
         aria-label="Remonter au message épinglé précédent"><IconArrowUp size={18} /><IconPin size={14} filled /></button>}
       {!atBottom && <button className="scroll-down pop-in" onClick={toBottom} onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()} aria-label={unseen ? `${unseen} nouveaux messages` : 'Aller en bas'}>
         <IconArrowDown />{unseen > 0 && <span className="scroll-badge">{unseen > 99 ? '99+' : unseen}</span>}</button>}
