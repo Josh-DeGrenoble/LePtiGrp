@@ -16,6 +16,7 @@ import { readCache, writeCache, useOnResume, useOnline } from '../lib/network'
 import { cachedTools, itemStatus, useGhosts, usePeople, forgetTool } from '../lib/tools'
 import { between, sections } from '../lib/notes'
 import { todoOf } from '../lib/todo'
+import { withEmoji } from '../lib/itemEmoji'
 import { dbWrite, flushWrites, tempId } from '../lib/offlineDb'
 import { OfflineBanner, OfflineLocked, offlineRefused } from '../components/OfflineLocked'
 import { isShared } from '../lib/tools'
@@ -228,15 +229,19 @@ export default function NoteList() {
 
   // pense-bête rien qu'à moi : pas d'étiquette « qui a coché » (c'est forcément moi) ; elles réapparaissent dès qu'il est partagé
   const solo = !list || !isShared(list)
+  // un emoji au moins : la place est gardée sur toutes les lignes, les textes restent alignés
+  const hasEmoji = items.some((i) => withEmoji(i.content).emoji)
   const row = (i: ListItem) => {
     const st = itemStatus(i.quantity, i.list_claims, i.qty_kind)
     const mine = i.list_claims.find((c) => c.user_id === me)
     const take = i.qty_kind !== 'left'
+    const { emoji, text } = withEmoji(i.content)
     return (
       <div key={i.id} className={`note-item${st.done ? ' checked' : ''}`}>
         <label className="note-check">
           <input type="checkbox" checked={!!mine} onChange={() => toggleClaim(i)} />
-          <span className="note-text">{i.content}</span>
+          {hasEmoji && <span className="item-emoji" aria-hidden>{emoji}</span>}
+          <span className="note-text">{text}</span>
           {take && i.quantity && <span className="qty-tag">{i.quantity}</span>}
           {!take && i.level !== null && <span className="level-tag" title="Restant"><span style={{ width: `${i.level}%` }} />{i.level} %</span>}
         </label>
