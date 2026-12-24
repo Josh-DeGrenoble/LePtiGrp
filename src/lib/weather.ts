@@ -178,3 +178,19 @@ export function describe(w: DayWeather) {
   return w.drops === 0 ? base : `${base}, ${(w.snow ? ['', 'quelques flocons', 'neige', 'forte neige'] : w.mix ? ['', 'gouttes et flocons', 'pluie et neige', 'forte pluie et neige']
     : ['', 'quelques gouttes', 'pluie', 'forte pluie'])[w.drops]}`
 }
+
+/** « Est-ce qu'il va pleuvoir ? » en une phrase, à partir de l'heure `from` (heures à 50 % de risque ou plus) */
+export function rainLine(d: Pick<DayDetail, 'w' | 'hours'>, from = 0) {
+  const left = d.hours.map((x) => ({ h: Number(x.time.slice(0, 2)), p: x.rainPct })).filter((x) => x.h >= from)
+  const wet = left.filter((x) => x.p >= 50).map((x) => x.h)
+  if (!wet.length) {
+    const p = Math.max(0, ...left.map((x) => x.p))
+    return p >= 20 ? `Risque de pluie faible (${p}\u00a0%)` : 'Pas de pluie prévue'
+  }
+  const word = d.w.snow ? 'Neige' : d.w.mix ? 'Pluie et neige' : 'Pluie'
+  const a = wet[0], b = wet[wet.length - 1] + 1, end = b === 24 ? 'minuit' : `${b}\u00a0h`
+  // plus d'une heure de pause au milieu : ce ne sont pas des précipitations continues
+  if (wet.some((h, i) => i > 0 && h - wet[i - 1] > 2)) return `${word} par moments entre ${a}\u00a0h et ${end}`
+  if (a === 0 && b === 24) return `${word} toute la journée`
+  return a === from && from > 0 ? `${word} jusqu’à ${end}` : `${word} de ${a}\u00a0h à ${end}`
+}
