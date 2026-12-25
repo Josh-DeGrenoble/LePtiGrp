@@ -1042,9 +1042,14 @@ h1, .chat-title-text > span, .conv-name, .me-name, .sheet-title, .sgroup-title, 
 .wx-chart { display: block; width: 100%; height: auto; touch-action: pan-y; user-select: none; }
 .wx-val, .wx-lbl { text-anchor: middle; font-size: 13.5px; font-weight: 700; fill: var(--text); }
 .wx-lbl { font-size: 12.5px; font-weight: 400; fill: var(--muted); }
+.wx-val.start { text-anchor: start; }
+.wx-val.end { text-anchor: end; }
+.wx-amount { padding: 0 8px 4px; font-size: 15px; font-weight: 600; }
+.wx-key { display: flex; justify-content: center; gap: 16px; padding: 4px 0 8px; font-size: 13px; color: var(--muted); }
+.wx-key span { display: flex; align-items: center; gap: 6px; }
+.wx-key i { width: 14px; height: 6px; border-radius: 3px; }
 .wx-cursor { stroke: var(--muted); stroke-width: 1.5; opacity: .5; }
 .wx-dot { stroke: var(--surface); stroke-width: 3; }
-.wx-arc { fill: none; stroke: var(--surface2); stroke-width: 3; }
 .wx-horizon { stroke: var(--muted); opacity: .4; }
 .wx-info { margin: 0; padding: 6px 8px; }
 .wx-info > div { display: flex; justify-content: space-between; gap: 12px; padding: 13px 0; }
