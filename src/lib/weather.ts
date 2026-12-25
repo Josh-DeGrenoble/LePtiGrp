@@ -13,7 +13,8 @@ export type WxKind = 'sun' | 'part' | 'cloud' | 'storm'
 export type DayWeather = { kind: WxKind; drops: 0 | 1 | 2 | 3; max: number; min: number; snow?: boolean; mix?: boolean }
 
 const KEY = 'weather'
-const CACHE = 'cache:weather-v3'  // v3 : + neige ; v2 : 16 jours (avant 7)
+const SNOW_WATER = 10 / 7  // mm d'eau par cm de neige
+const CACHE = 'cache:weather-v4'  // v4 : neige / pluie et neige mieux distinguées ; v3 : + neige ; v2 : 16 jours (avant 7)
 const TTL = 3 * 3600e3
 const EVENT = 'weather-change'
 
@@ -45,9 +46,9 @@ export function toWeather(code: number, mm: number, max: number, min: number, sn
   if (wet && !drops) drops = 1
   if (kind === 'sun' && drops) kind = 'part'  // soleil + pluie = mi-nuageux qui pleut
   if (kind === 'part' && drops >= 2) kind = 'cloud'  // grosse pluie : nuage gris moyen / foncé
-  // part de l'eau tombée en neige (1 cm de neige ≈ 0,7 mm d'eau) : ≥ 75 % = neige, 20 à 75 % = pluie et neige
+  // part de l'eau tombée en neige (Open-Meteo : 7 cm de neige = 10 mm d'eau) : ≥ 75 % = neige, 20 à 75 % = pluie et neige
   const snowCode = (code >= 71 && code <= 77) || code === 85 || code === 86
-  const ratio = mm > 0 ? Math.min(1, (snowCm * 0.7) / mm) : snowCm > 0 ? 1 : 0
+  const ratio = mm > 0 ? Math.min(1, snowCm * SNOW_WATER / mm) : snowCm > 0 ? 1 : 0
   const type = !drops ? 'rain' : ratio >= 0.75 ? 'snow' : ratio >= 0.2 || (snowCode && ratio > 0) ? 'mix' : snowCode ? 'snow' : 'rain'
   return { kind, drops, max: Math.round(max), min: Math.round(min), ...(type === 'snow' ? { snow: true } : type === 'mix' ? { mix: true } : {}) }
 }
@@ -107,7 +108,7 @@ export type DayDetail = {
   snowCm: number; snowLine: number | null; mountainCm: number; elevation: number | null
 }
 type DetailCache = { key: string; at: number; days: Record<string, DayDetail> }
-const DETAIL = 'cache:weather-detail-v3'  // v3 : + neige
+const DETAIL = 'cache:weather-detail-v4'  // v4 : neige / pluie et neige mieux distinguées ; v3 : + neige
 const DETAIL_TTL = 3600e3
 
 async function fetchDetail(city: City): Promise<Record<string, DayDetail>> {
@@ -177,4 +178,32 @@ export function describe(w: DayWeather) {
   const base = { sun: 'Ensoleillé', part: 'Éclaircies', cloud: 'Nuageux', storm: 'Orageux' }[w.kind]
   return w.drops === 0 ? base : `${base}, ${(w.snow ? ['', 'quelques flocons', 'neige', 'forte neige'] : w.mix ? ['', 'gouttes et flocons', 'pluie et neige', 'forte pluie et neige']
     : ['', 'quelques gouttes', 'pluie', 'forte pluie'])[w.drops]}`
+}
+
+export type Precip = 'rain' | 'snow' | 'mix'
+/** Ce qui tombe (ou tomberait, si rien n'est encore compté) à cette heure : pluie, neige ou les deux */
+export function precipOf(x: Pick<HourWeather, 'w' | 'mm' | 'snow' | 'snowLine' | 'temp'>, elevation: number | null): Precip {
+  if (x.mm >= 0.1 || x.snow >= 0.1) return x.w.snow ? 'snow' : x.w.mix ? 'mix' : 'rain'
+  return (x.snowLine != null && elevation != null ? x.snowLine <= elevation : x.temp <= 0) ? 'snow' : 'rain'
+}
+/** Ensemble de plusieurs heures : une seule sorte, sinon les deux */
+export const mixOf = (all: Precip[]): Precip => all.every((x) => x === 'snow') && all.length ? 'snow' : all.every((x) => x === 'rain') ? 'rain' : 'mix'
+export const PRECIP_NAME: Record<Precip, string> = { rain: 'pluie', snow: 'neige', mix: 'pluie et neige' }
+/** Pluie seule (mm) : total des précipitations moins l'eau tombée en neige */
+export const rainMm = (mm: number, snowCm: number) => Math.max(0, mm - snowCm * SNOW_WATER)
+
+/** « Est-ce qu'il va pleuvoir ? » en une phrase, à partir de l'heure `from` (heures à 50 % de risque ou plus) */
+export function rainLine(d: Pick<DayDetail, 'hours' | 'elevation'>, from = 0) {
+  const left = d.hours.map((x) => ({ h: Number(x.time.slice(0, 2)), p: x.rainPct, kind: precipOf(x, d.elevation) })).filter((x) => x.h >= from)
+  const wet = left.filter((x) => x.p >= 50)
+  if (!wet.length) {
+    const p = Math.max(0, ...left.map((x) => x.p))
+    return p >= 20 ? `Risque de ${PRECIP_NAME[mixOf(left.filter((x) => x.p >= 20).map((x) => x.kind))]} faible (${p}\u00a0%)` : 'Pas de pluie prévue'
+  }
+  const word = { rain: 'Pluie', snow: 'Neige', mix: 'Pluie et neige' }[mixOf(wet.map((x) => x.kind))]
+  const a = wet[0].h, b = wet[wet.length - 1].h + 1, end = b === 24 ? 'minuit' : `${b}\u00a0h`
+  // plus d'une heure de pause au milieu : ce ne sont pas des précipitations continues
+  if (wet.some((x, i) => i > 0 && x.h - wet[i - 1].h > 2)) return `${word} par moments entre ${a}\u00a0h et ${end}`
+  if (a === 0 && b === 24) return `${word} toute la journée`
+  return a === from && from > 0 ? `${word} jusqu’à ${end}` : `${word} de ${a}\u00a0h à ${end}`
 }
