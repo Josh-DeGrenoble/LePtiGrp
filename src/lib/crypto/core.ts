@@ -238,6 +238,27 @@ export function sigOk(sig: string, signed: string, signPk: string) {
   try { return sodium.crypto_sign_verify_detached(unb64(sig), utf8(signed), unb64(signPk)) } catch { return false }
 }
 
+// ---------- Notifications (service worker) ----------
+
+/** Message chiffré joint à une notif. k : clé de l'epoch scellée pour moi (absente du téléphone tant que l'appli n'a pas
+ *  été ouverte depuis un changement de membres ou de clés) · s : clés de signature publiées par l'auteur */
+export type PushCipher = { c: string; e: number; id: string; ct: string; a: string; prefix: string; k?: string; s?: string[] }
+
+/** Déchiffre le message d'une notif, ou dit pourquoi c'est impossible. Même confiance que l'appli (fetchKeys / checkPins) :
+ *  une clé de signature publiée par le serveur est acceptée. Rien n'est enregistré ici : l'appli, à son ouverture,
+ *  fait ses propres vérifications et signale toujours un changement de clé. */
+export function openPush(x: PushCipher, stored: Uint8Array | undefined, me: Identity | null, signs: string[]): { body: Body } | { why: string } {
+  const read = (key: Uint8Array | null | undefined) => (key ? openMessage(key, x.c, x.e, x.id, x.ct) : null)
+  let m = read(stored)
+  if (!m && x.k && me) {
+    try { m = read(sodium.crypto_box_seal_open(unb64(x.k), me.boxPk, me.boxSk)) } catch { /* scellée pour une autre clé que la mienne */ }
+  }
+  if (!m) return { why: stored || (x.k && me) ? 'message indéchiffrable' : me ? 'clé de la conv absente' : 'chiffrement pas activé sur ce téléphone' }
+  const { body, sig, signed } = m
+  if (body.u !== x.a || ![...signs, ...(x.s ?? [])].some((k) => sigOk(sig, signed, k))) return { why: 'signature non reconnue' }
+  return { body }
+}
+
 // ---------- Stockage local (IndexedDB, partagé avec le service worker) ----------
 
 /** Clés publiques déjà vues pour chaque compte (confiance au premier contact) */

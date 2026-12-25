@@ -35,8 +35,9 @@ const sendOne = async (s: Sub, payload: string) => {
 // une adresse quelconque (y compris interne) et faire envoyer des requêtes par le serveur (SSRF). Même liste que security2.sql.
 const PUSH_HOST = /^https:\/\/(fcm\.googleapis\.com|android\.googleapis\.com|updates\.push\.services\.mozilla\.com|[a-z0-9.-]+\.push\.apple\.com|[a-z0-9.-]+\.notify\.windows\.com)\//
 const pushable = (s: Sub) => PUSH_HOST.test(s.endpoint)
-const sendAll = (subs: Sub[], payload: string) =>
-  Promise.allSettled(subs.map((s) => (pushable(s) ? sendOne(s, payload) : Promise.reject({ statusCode: 400, body: 'adresse hors des services push connus' }))))
+// payload : le même pour tous, ou calculé pour chaque appareil (clé de la conv scellée pour son compte)
+const sendAll = (subs: Sub[], payload: string | ((s: Sub) => string)) =>
+  Promise.allSettled(subs.map((s) => (pushable(s) ? sendOne(s, typeof payload === 'string' ? payload : payload(s)) : Promise.reject({ statusCode: 400, body: 'adresse hors des services push connus' }))))
 
 // ---------- Journal (push-log.sql) : une ligne par destinataire et par appareil, gardée 7 jours ----------
 type Log = { event: string; message_id?: number | null; conv?: string | null; user_id: string | null; device?: string | null; status?: number | null; note?: string | null }
@@ -349,6 +350,9 @@ Deno.serve(async (req) => {
   }
 })
 
+/** Taille maximale du contenu d'un push, avec de la marge (4096 octets moins l'en-tête de chiffrement) */
+const PUSH_MAX = 3900
+
 async function sendMessage(event: string, message_id: number) {
   let { data: msg } = await db.from('messages').select('*').eq('id', message_id).single()
   if (!msg) return new Response('no message')
@@ -397,11 +401,23 @@ async function sendMessage(event: string, message_id: number) {
   // plus le message chiffré s'il est assez court : le téléphone le déchiffre lui-même (service worker).
   const title = conv?.is_group ? conv.name : who
   const prefix = conv?.is_group ? `${who} : ` : ''
-  const fallback = conv?.is_group ? `${who} : nouveau message` : 'Nouveau message'
-  const text = msg.ciphertext ? fallback : prefix + short(msg.content ?? '')
-  const e2ee = msg.ciphertext && msg.ciphertext.length <= 2800
-    ? { c: msg.conversation_id, e: msg.epoch, id: msg.client_id, ct: msg.ciphertext, a: msg.author_id, prefix }
-    : undefined
+  const what = msg.media_kind === 'photo' ? '📷 Photo' : msg.media_kind === 'video' ? '🎬 Vidéo' : msg.media_kind === 'file' ? '📎 Fichier' : null
+  const fallback = what ? prefix + what : conv?.is_group ? `${who} : nouveau message` : 'Nouveau message'
+  const text = msg.ciphertext ? fallback : prefix + (short(msg.content ?? '') || what || 'nouveau message')
+  // Avec le message : la clé de la conv scellée pour chaque destinataire (k) et les clés de signature publiées par
+  // l'auteur (s). Sans elles, après un changement de membres ou de clés, le téléphone ne pouvait rien déchiffrer tant
+  // que l'appli n'avait pas été ouverte. Le serveur ne peut toujours rien lire : k ne s'ouvre qu'avec la clé privée du téléphone.
+  let sealed: Record<string, { k: string }> = {}
+  let signs: string[] = []
+  if (msg.ciphertext) {
+    const [ep, sk] = await Promise.all([
+      db.from('conv_epochs').select('keys').eq('conversation_id', msg.conversation_id).eq('epoch', msg.epoch).maybeSingle(),
+      db.from('user_keys').select('sign_pk').eq('user_id', actorId).order('created_at', { ascending: false }).limit(2),
+    ])
+    if (ep.error || sk.error) console.error('clés e2ee', ep.error?.message, sk.error?.message)  // la notif part quand même
+    sealed = ep.data?.keys ?? {}
+    signs = (sk.data ?? []).map((r) => r.sign_pk as string)
+  }
   // conv + date du message : le téléphone n'affiche pas une notif arrivée après que le message a été lu
   const seen = { conv: msg.conversation_id, at: msg.created_at }
   const mid = { mid: message_id }  // numéro du message : le téléphone note les notifs reçues (historique dans Paramètres)
@@ -412,7 +428,14 @@ async function sendMessage(event: string, message_id: number) {
     ? JSON.stringify({ title, body: short(msg.content ?? ''), url: `/c/${msg.conversation_id}`, tag: `${msg.conversation_id}-member`, ...seen, ...mid })
     : msg.kind === 'activity'
     ? JSON.stringify({ title, body: `${who} · ${short(msg.tool_name ?? '', 40)} : ${short(msg.content ?? '', 100)}`, url: toolPage, tag: `${msg.conversation_id}-activity`, ...mid })
-    : JSON.stringify({ title, body: text, url: `/c/${msg.conversation_id}`, tag: `${msg.conversation_id}-${event}`, e2ee, ...(event === 'message' ? seen : {}), ...mid })
+    : (sub: Sub) => {
+      const plain = { title, body: text, url: `/c/${msg.conversation_id}`, tag: `${msg.conversation_id}-${event}`, ...(event === 'message' ? seen : {}), ...mid }
+      if (!msg.ciphertext) return JSON.stringify(plain)
+      const e2ee = { c: msg.conversation_id, e: msg.epoch, id: msg.client_id, ct: msg.ciphertext, a: msg.author_id, prefix }
+      // Un push est limité à 4096 octets une fois chiffré : on joint ce qui tient (tout, sinon sans les clés, sinon texte neutre)
+      return [{ ...plain, e2ee: { ...e2ee, k: sealed[sub.user_id ?? '']?.k, s: signs } }, { ...plain, e2ee }]
+        .map((p) => JSON.stringify(p)).find((p) => new TextEncoder().encode(p).length <= PUSH_MAX) ?? JSON.stringify(plain)
+    }
 
   const results = await sendAll(subs ?? [], payload)
   await writeLog([...skipped, ...logRows(base, recipients, subs ?? [], results)])
