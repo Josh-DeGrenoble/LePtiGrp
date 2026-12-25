@@ -208,6 +208,7 @@ with c(ordre, fichier, type, a, b) as (values
   (44, 'event-notes.sql',   'src',    'fmt_span', 'jusqu'),
   (45, 'expense_shares.sql', 'col', 'expenses', 'split_mode'), (45, 'expense_shares.sql', 'col', 'expenses', 'shares'),
   (45, 'expense_shares.sql', 'fn', 'expense_part', null), (45, 'expense_shares.sql', 'src', 'ledger_balance', 'expense_part'),
+  (45, 'expense_shares.sql', 'con', 'expenses_amount_nonzero', '<>'),
   (46, 'housekeeping.sql',  'table',  'housekeeping_log', null), (46, 'housekeeping.sql', 'fn', 'orphan_files', null),
   (46, 'housekeeping.sql',  'fn',     'run_housekeeping', null), (46, 'housekeeping.sql', 'cron', 'housekeeping', null),
   (46, 'housekeeping.sql',  'noexec', 'public.run_housekeeping()', null),

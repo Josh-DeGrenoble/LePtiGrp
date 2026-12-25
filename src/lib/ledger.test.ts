@@ -74,3 +74,20 @@ describe('répartition par montant ou pourcentage', () => {
     expect(fillShares('amount', 5000, [20, 20])).toBeNull()
   })
 })
+
+describe('remboursement (montant négatif)', () => {
+  it('le gaz remboursé 100 € à a est partagé entre a, b et c', () => {
+    const b = balances([
+      exp({ amount: 300, paid_by: 'a', split: ['a', 'b', 'c'] }),
+      exp({ amount: -100, paid_by: 'a', split: ['a', 'b', 'c'] }),
+    ], at('2026-06-01'))
+    // a a payé 300 et reçu 100 : net 200 pour 3, on lui doit 133,33
+    expect(b.get('a')).toBe(13333)
+    expect([...b.values()].reduce((s, v) => s + v, 0)).toBe(0)
+  })
+  it('parts négatives : arrondi inférieur, total exact', () => {
+    expect(parts({ amount: -10, split: ['a', 'b', 'c'] })).toEqual([-333, -333, -334])
+    expect(parts({ amount: -99.99, split: ['a', 'b'], split_mode: 'percent', shares: [70, 30] })).toEqual([-6999, -3000])
+    expect(parts({ amount: -50, split: ['a', 'b'], split_mode: 'amount', shares: [-30, -20] })).toEqual([-3000, -2000])
+  })
+})
