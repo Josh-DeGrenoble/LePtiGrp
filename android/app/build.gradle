@@ -1,0 +1,48 @@
+plugins { id 'com.android.application' }
+
+// Clés publiques Supabase : celles de l'appli web (.env à la racine)
+def env = new Properties()
+rootProject.file('../.env').withInputStream { env.load(it) }
+
+android {
+    namespace 'fr.leptigrp.app'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'fr.leptigrp.app'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+        buildConfigField 'String', 'SUPABASE_URL', "\"${env.VITE_SUPABASE_URL}\""
+        buildConfigField 'String', 'SUPABASE_KEY', "\"${env.VITE_SUPABASE_ANON_KEY}\""
+    }
+    buildFeatures { buildConfig true }
+    // Clé de signature jamais dans le dépôt (voir README.md) : sans elle, une mise à jour ne peut plus s'installer par-dessus
+    signingConfigs {
+        release {
+            if (System.getenv('LEPTIGRP_KEYSTORE')) {
+                storeFile file(System.getenv('LEPTIGRP_KEYSTORE'))
+                storePassword System.getenv('LEPTIGRP_KEYSTORE_PASSWORD')
+                keyAlias 'leptigrp'
+                keyPassword System.getenv('LEPTIGRP_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            if (System.getenv('LEPTIGRP_KEYSTORE')) signingConfig signingConfigs.release
+        }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    testOptions { unitTests { includeAndroidResources true; all { systemProperties System.properties.findAll { it.key.toString().startsWith('robolectric.') } } } }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.8.0'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.16'
+    testImplementation 'androidx.test:core:1.7.0'
+}
