@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Image dessinée par Draw.java (claire et sombre), avec des zones transparentes à toucher par-dessus -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent">
+    <ImageView android:id="@+id/img_light" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:importantForAccessibility="no" android:visibility="gone" />
+    <ImageView android:id="@+id/img_dark" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:importantForAccessibility="no" android:visibility="visible" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:paddingLeft="8dp" android:paddingRight="8dp">
+            <View android:id="@+id/d0" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
+            <View android:id="@+id/d1" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
+            <View android:id="@+id/d2" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
+            <View android:id="@+id/d3" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
+            <View android:id="@+id/d4" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
+            <View android:id="@+id/d5" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
+            <View android:id="@+id/d6" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
+    </LinearLayout>
+</FrameLayout>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">LePtiGrp</string>
+    <string name="site" translatable="false">https://le-pti-grp.vercel.app/</string>
+    <string name="asset_statements" translatable="false">[{\"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://le-pti-grp.vercel.app\"}}]</string>
+    <string name="widget_day">Ma journée</string>
+    <string name="widget_day_desc">Météo du jour, 7 prochains jours et événements. Touche un jour pour le voir.</string>
+    <string name="widget_week">Ma semaine</string>
+    <string name="widget_week_desc">Météo et événements des 7 prochains jours.</string>
+</resources>

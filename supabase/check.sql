@@ -221,6 +221,8 @@ with c(ordre, fichier, type, a, b) as (values
   (49, 'poll_vote_modes.sql', 'trg',  'on_poll_options_changed', null), (49, 'poll_vote_modes.sql', 'src', 'check_answer_vote', 'Pas de note sur ce sondage'),
   (49, 'poll_vote_modes.sql', 'fn',   'move_choice_votes', null),
   (50, 'list_members.sql',  'fn',     'edit_list_participants', null),
+  (51, 'widget.sql',        'table',  'widget_tokens', null), (51, 'widget.sql', 'fn', 'widget_link', null),
+  (51, 'widget.sql',        'fn',     'widget_unlink', null), (51, 'widget.sql', 'anonexec', 'public.widget_events(text, date)', null),
 
   -- contrôles généraux (pas un fichier) : toutes les tables protégées par RLS, aucun compte de test (outils/seed.sql)
   (99, 'contrôles généraux', 'rls', 'public', null), (99, 'contrôles généraux', 'notest', null, null),
@@ -259,6 +261,7 @@ r as (
                       else not has_table_privilege('authenticated', 'public.' || a, 'UPDATE') end
     when 'noexec' then case when to_regprocedure(a) is null then null
                        else not has_function_privilege('authenticated', a, 'EXECUTE') end
+    when 'anonexec' then case when to_regprocedure(a) is null then false else has_function_privilege('anon', a, 'EXECUTE') end
     when 'mime' then exists (select 1 from storage.buckets where id = a and b = any(allowed_mime_types))
     -- aucune fonction de l'appli appelable sans compte (rôle anon)
     when 'rls' then not exists (select 1 from pg_class t join pg_namespace n on n.oid = t.relnamespace
@@ -271,6 +274,7 @@ r as (
                        where n.nspname = a and k.contype = 'c' and not has_function_privilege('authenticated', p.oid, 'EXECUTE'))
     when 'noanon' then not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
                        where n.nspname = a and p.prokind in ('f', 'p') and has_function_privilege('anon', p.oid, 'EXECUTE')
+                         and p.proname <> 'widget_events'  -- widget.sql : protégée par son jeton
                          and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e'))
   end as ok
   from c
@@ -289,6 +293,7 @@ select ordre,
            when 'def' then 'défaut de ' || a || '.' || split_part(b, '|', 1)
            when 'noupd' then a || ' modifiable en entier'
            when 'noexec' then a || ' appelable'
+           when 'anonexec' then a || ' non appelable par le widget'
            when 'mime' then 'bucket ' || a || ' accepte tous les types'
            when 'noanon' then 'fonctions appelables sans compte'
            when 'rls' then 'tables sans RLS : ' || (select string_agg(t.relname, ' ') from pg_class t join pg_namespace n on n.oid = t.relnamespace
