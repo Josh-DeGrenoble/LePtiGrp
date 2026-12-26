@@ -1,0 +1,88 @@
+package fr.leptigrp.app;
+
+import android.app.job.JobInfo;
+import android.app.job.JobScheduler;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+
+/** Télécharge les événements (Supabase, avec le jeton du widget) et la météo (Open-Meteo, directement) */
+final class Sync {
+    private static final long WEATHER_TTL = 3600_000L;
+    private static final int JOB = 1;
+
+    /** Demande une mise à jour dès qu'il y a du réseau ; une demande plus récente remplace la précédente */
+    static void ask(Context c, long delayMs) {
+        c.getSystemService(JobScheduler.class).schedule(new JobInfo.Builder(JOB + (delayMs > 0 ? 1 : 0), new ComponentName(c, SyncJob.class))
+            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setMinimumLatency(delayMs).build());
+    }
+    /** Seulement si les données ont plus de `age` ms */
+    static void askIfOlder(Context c, long age) {
+        if (Math.abs(System.currentTimeMillis() - new Store(c).p.getLong("synced", 0)) > age) ask(c, 0);
+    }
+
+    /** false = à retenter plus tard */
+    static boolean run(Context c) {
+        Store s = new Store(c);
+        boolean ok = true;
+        String token = s.token();
+        if (token != null) {
+            try {
+                JSONObject body = new JSONObject().put("p_token", token).put("p_from", LocalDate.now().toString());
+                JSONObject r = new JSONObject(http(BuildConfig.SUPABASE_URL + "/rest/v1/rpc/widget_events", body.toString()));
+                // un nouveau jeton a pu arriver pendant la requête : ne pas l'effacer avec la réponse de l'ancien
+                if (token.equals(s.token())) {
+                    SharedPreferences.Editor e = s.p.edit();
+                    if (r.optBoolean("linked")) e.putString("events", r.getJSONArray("events").toString()).putLong("synced", System.currentTimeMillis());
+                    else e.remove("token").remove("events");
+                    e.apply();
+                }
+            } catch (IOException | JSONException e) { ok = false; }
+        }
+        if (s.hasCity() && Math.abs(System.currentTimeMillis() - s.p.getLong("weather_at", 0)) > WEATHER_TTL) {
+            String lat = s.p.getString("lat", ""), lon = s.p.getString("lon", "");
+            try {
+                String w = http("https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lon + "&timezone=auto&forecast_days=8"
+                    + "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum&hourly=weather_code,precipitation,snowfall", null);
+                new JSONObject(w).getJSONObject("hourly");
+                if (lat.equals(s.p.getString("lat", "")) && lon.equals(s.p.getString("lon", "")))
+                    s.p.edit().putString("weather", w).putLong("weather_at", System.currentTimeMillis()).apply();
+            } catch (IOException | JSONException e) { ok = false; }
+        }
+        return ok;
+    }
+
+    private static String http(String url, String post) throws IOException {
+        HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
+        try {
+            h.setConnectTimeout(15_000); h.setReadTimeout(20_000);
+            if (post != null) {
+                h.setRequestProperty("apikey", BuildConfig.SUPABASE_KEY);
+                h.setRequestProperty("Content-Type", "application/json");
+                h.setDoOutput(true);
+                try (OutputStream o = h.getOutputStream()) { o.write(post.getBytes(StandardCharsets.UTF_8)); }
+            }
+            if (h.getResponseCode() != 200) throw new IOException("HTTP " + h.getResponseCode());
+            try (InputStream in = h.getInputStream()) {
+                ByteArrayOutputStream b = new ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                for (int n; (n = in.read(buf)) > 0; ) b.write(buf, 0, n);
+                return b.toString("UTF-8");
+            }
+        } finally { h.disconnect(); }
+    }
+
+    private Sync() {}
+}

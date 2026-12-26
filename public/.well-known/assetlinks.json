@@ -1,0 +1,6 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": { "namespace": "android_app", "package_name": "fr.leptigrp.app", "sha256_cert_fingerprints": ["07:B2:90:41:59:7A:00:66:41:69:38:78:B9:0D:03:05:40:D7:65:06:FD:71:74:D9:B8:0C:6A:AF:01:6B:2C:0F"] }
+  }
+]
