@@ -1,21 +1,25 @@
 # Appli Android de LePtiGrp
 
-Petite appli qui ouvre https://le-pti-grp.vercel.app en plein écran (Trusted Web Activity) et ajoute deux widgets :
+Petite appli qui ouvre https://le-pti-grp.vercel.app en plein écran (Trusted Web Activity) et ajoute quatre widgets :
 
-- **Ma journée** (4 × 2) : météo du jour en barre, 7 jours à toucher, événements du jour choisi ;
-- **Ma semaine** (4 × 1) : la barre des jours de l'accueil avec la météo.
+- **4x3 Heure + météo + calendrier** : heure, météo du jour en barre, 7 jours à toucher, événements du jour choisi (jour vide : créer un événement, un rappel, prendre une photo) ;
+- **4x3 Pense-bête** : une liste choisie dans l'appli, à cocher sur place ;
+- **4x2 Météo + calendrier** : pareil que le premier, sans l'heure ;
+- **4x1 Météo 7 jours** : la barre des jours de l'accueil avec la météo.
 
 Le contenu de LePtiGrp se met à jour tout seul. Il ne faut une nouvelle version de l'APK que pour changer les widgets.
 
 ## Liaison avec le compte
 La page `/widget` (src/lib/widget.ts) envoie à l'appli un jeton, la ville, le thème et les couleurs par un lien `intent:`.
-Le jeton ne permet que de lire les événements des 7 prochains jours (supabase/widget.sql).
+Le jeton ne permet que de lire les événements des 7 prochains jours, et de lire et cocher les pense-bêtes choisis (supabase/widget.sql).
 
 ## Construire
 SDK Android 36, JDK 17 ou plus, Gradle 8.14 :
 
     gradle testDebugUnitTest   # dessine aussi les widgets dans app/build/widgets/
     LEPTIGRP_KEYSTORE=… LEPTIGRP_KEYSTORE_PASSWORD=… gradle assembleRelease
+
+Les aperçus de Paramètres > Widgets (`public/widgets/*.webp`, 760 px de large) viennent des images `apercu-*.png` de ces tests.
 
 À chaque version livrée : augmenter `versionCode` dans app/build.gradle.
 La clé de signature n'est **pas** dans le dépôt (il est public). Son empreinte est dans `public/.well-known/assetlinks.json` :

@@ -34,6 +34,13 @@ describe('lien vers les widgets Android', () => {
     setGlass('white')
     expect(glass()).toBe('white')
   })
+  it('pense-bête : autorisé pour ce jeton, puis transmis avec le widget', async () => {
+    calls.length = 0
+    const q = parse(await linkWidget('list', false, { id: 'L1' }))
+    expect(calls).toEqual(['widget_link', 'widget_allow_list']); expect(q.get('add')).toBe('list'); expect(q.get('list')).toBe('L1'); expect(q.has('widget')).toBe(false)
+    const change = parse(await linkWidget(undefined, false, { id: 'L2', widget: '42' }))
+    expect(change.has('add')).toBe(false); expect(change.get('widget')).toBe('42')
+  })
   it('garde le jeton du téléphone, sauf s’il est révoqué ou à un autre compte', async () => {
     const token = async () => { calls.length = 0; return parse(await linkWidget('week')).get('token') }
     expect(await token()).toBe('neuf'); expect(calls).toEqual(['widget_link'])

@@ -28,7 +28,7 @@ export default function WidgetPage() {
     setBusy(false)
   }
   const unlink = async () => {
-    if (!await ask('Délier tous tes widgets ? Ils n\'afficheront plus tes événements.')) return
+    if (!await ask('Délier tous tes widgets ? Ils n\'afficheront plus tes événements ni tes pense-bêtes.')) return
     try { await unlinkWidgets(); setLinked(false); setUrl('') } catch (e) { notify(errMsg(e)) }
   }
   return (
@@ -44,8 +44,8 @@ export default function WidgetPage() {
         <button className="btn primary wide" disabled={busy} onClick={go}>{busy ? 'Un instant…' : linked ? 'Mettre à jour les widgets' : 'Relier les widgets'}</button>
         {/* si Chrome bloque l'ouverture automatique, un vrai lien marche toujours */}
         {url && <p className="center small"><a href={url}>Rien ne s'est passé ? Touche ici</a></p>}
-        <WidgetButtons fresh={fresh && !linked} />
-        <SGroup note="Le widget lit seulement tes événements des 7 prochains jours, jamais tes messages.">
+        <WidgetButtons fresh={fresh && !linked} pick={/^\d+$/.test(params.get('pick') ?? '') ? params.get('pick')! : undefined} />
+        <SGroup note="Les widgets lisent tes événements des 7 prochains jours, et lisent et cochent les pense-bêtes que tu as choisis. Jamais tes messages.">
           <SRow icon={null} label="Délier tous mes widgets" danger chevron={false} onClick={unlink} />
         </SGroup>
       </div>

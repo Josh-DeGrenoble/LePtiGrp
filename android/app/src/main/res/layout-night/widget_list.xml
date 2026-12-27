@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fond et en-tête dessinés par Draw.list() (en-tête : 50dp = Draw.HEAD), lignes : ListService -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent">
+    <ImageView android:id="@+id/img_light" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:importantForAccessibility="no" android:visibility="gone" />
+    <ImageView android:id="@+id/img_dark" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:importantForAccessibility="no" android:visibility="visible" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="50dp" android:orientation="horizontal">
+            <FrameLayout android:id="@+id/top" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
+            <FrameLayout android:id="@+id/refresh" android:layout_width="40dp" android:layout_height="match_parent" android:visibility="gone" />
+            <FrameLayout android:id="@+id/add" android:layout_width="48dp" android:layout_height="match_parent" android:visibility="gone" />
+        </LinearLayout>
+        <FrameLayout android:id="@+id/body" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+            <ListView android:id="@+id/items" android:layout_width="match_parent" android:layout_height="match_parent" android:divider="@null" android:dividerHeight="0dp" android:scrollbars="none" android:clipToPadding="false" android:paddingBottom="10dp" android:visibility="gone" />
+        </FrameLayout>
+    </LinearLayout>
+</FrameLayout>

@@ -13,10 +13,14 @@ final class Model {
     final List<Days.Event> events;
     final List<Days.Bar> bars;
     final Store.Weather weather;
+    /** Widget pense-bête seulement */
+    final Store.Todo list;
+    final boolean listChosen;
 
     Model(Store s, int widget) {
         sel = s.selected(widget); linked = s.token() != null; city = s.hasCity();
         events = s.events(); bars = Days.bars(events, today); weather = s.weather();
+        list = s.list(widget); listChosen = s.listId(widget) != null && (list != null || !s.listGone(widget));
     }
     LocalDate day(int i) { return today.plusDays(i); }
 

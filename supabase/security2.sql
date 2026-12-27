@@ -161,7 +161,7 @@ begin
   for f in
     select p.oid::regprocedure from pg_proc p join pg_namespace n on n.oid = p.pronamespace
      where n.nspname = 'public' and p.prokind in ('f', 'p')
-       and p.proname <> 'widget_events'  -- widget.sql : lue par le widget Android avec son propre jeton
+       and p.proname not in ('widget_events', 'widget_lists', 'widget_check')  -- widget.sql : appelées par les widgets Android avec leur propre jeton
        and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
   loop
     if has_function_privilege('authenticated', f, 'EXECUTE') then execute format('grant execute on function %s to authenticated', f); end if;

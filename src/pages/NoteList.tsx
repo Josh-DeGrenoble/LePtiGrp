@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Screen } from '../components/Layout'
 import { BackButton, goBack, toolBack } from '../components/BackButton'
 import { HeaderMenu } from '../components/HeaderMenu'
@@ -54,7 +54,8 @@ export default function NoteList() {
   const [photosOf, setPhotosOf] = useState<ListItem | 'list' | null>(null)
   const [missing, setMissing] = useState(false)
   const online = useOnline()
-  const [editing, setEditing] = useState(false)
+  const [params] = useSearchParams()
+  const [editing, setEditing] = useState(params.has('edit'))  // ?edit=1 : bouton + du widget Android
   const [collapsed, setCollapsed] = useState<string[]>(() => readCache<string[]>(`collapsed:${id}`, []))
   const [ledger, setLedger] = useState<Ledger | null>(null)
   const claimQueue = useRef(new Map<number, Promise<void>>())

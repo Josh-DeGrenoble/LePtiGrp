@@ -19,21 +19,22 @@ import java.time.ZoneId;
 public abstract class BaseWidget extends AppWidgetProvider {
     static final String SELECT = "fr.leptigrp.app.SELECT", MIDNIGHT = "fr.leptigrp.app.MIDNIGHT";
     static final int[] DAY_ZONES = {R.id.d0, R.id.d1, R.id.d2, R.id.d3, R.id.d4, R.id.d5, R.id.d6};
-    private static final Class<?>[] ALL = {DayWidget.class, WeekWidget.class, BigWidget.class};
+    private static final Class<?>[] ALL = {DayWidget.class, WeekWidget.class, BigWidget.class, ListWidget.class};
 
     abstract int layout();
     abstract void draw(Draw d, Model m);
     abstract void zones(Context c, RemoteViews v, Model m, int id);
     abstract int defaultHeight();
 
+    static int[] ids(Context c, Class<?> k) { return AppWidgetManager.getInstance(c).getAppWidgetIds(new ComponentName(c, k)); }
     static boolean any(Context c) {
-        for (Class<?> k : ALL) if (AppWidgetManager.getInstance(c).getAppWidgetIds(new ComponentName(c, k)).length > 0) return true;
+        for (Class<?> k : ALL) if (ids(c, k).length > 0) return true;
         return false;
     }
     static void redrawAll(Context c) {
         AppWidgetManager m = AppWidgetManager.getInstance(c);
-        for (BaseWidget w : new BaseWidget[]{new DayWidget(), new WeekWidget(), new BigWidget()})
-            for (int id : m.getAppWidgetIds(new ComponentName(c, w.getClass()))) w.redraw(c, m, id);
+        for (BaseWidget w : new BaseWidget[]{new DayWidget(), new WeekWidget(), new BigWidget(), new ListWidget()})
+            for (int id : ids(c, w.getClass())) w.redraw(c, m, id);
     }
 
     @Override public void onReceive(Context c, Intent i) {
@@ -73,7 +74,7 @@ public abstract class BaseWidget extends AppWidgetProvider {
         Store s = new Store(c);
         Model m = new Model(s, id);
         RemoteViews v = new RemoteViews(c.getPackageName(), layout());
-        String theme = s.glass().equals("theme") ? s.theme() : s.glass().equals("black") ? "dark" : "light";
+        String theme = s.look();
         // thème Auto : les deux images, le téléphone affiche la bonne ; sinon la même des deux côtés
         android.graphics.Bitmap light = image(c, s, m, w, h, theme.equals("dark"));
         v.setImageViewBitmap(R.id.img_light, light);

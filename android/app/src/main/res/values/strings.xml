@@ -3,10 +3,12 @@
     <string name="app_name" translatable="false">LePtiGrp</string>
     <string name="site" translatable="false">https://le-pti-grp.vercel.app/</string>
     <string name="asset_statements" translatable="false">[{\"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://le-pti-grp.vercel.app\"}}]</string>
-    <string name="widget_day">Ma journée</string>
+    <string name="widget_day">4x2 Météo + calendrier</string>
     <string name="widget_day_desc">Météo du jour, 7 prochains jours et événements. Touche un jour pour le voir.</string>
-    <string name="widget_big">Heure et journée</string>
+    <string name="widget_big">4x3 Heure + météo + calendrier</string>
     <string name="widget_big_desc">Heure, météo du jour, 7 prochains jours et événements.</string>
-    <string name="widget_week">Ma semaine</string>
+    <string name="widget_week">4x1 Météo 7 jours</string>
     <string name="widget_week_desc">Météo et événements des 7 prochains jours.</string>
+    <string name="widget_list">4x3 Pense-bête</string>
+    <string name="widget_list_desc">Un pense-bête à cocher sans ouvrir l\'appli.</string>
 </resources>

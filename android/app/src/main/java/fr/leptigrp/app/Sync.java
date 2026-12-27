@@ -17,8 +17,9 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.util.Iterator;
 
-/** Télécharge les événements (Supabase, avec le jeton du widget) et la météo (Open-Meteo, directement) */
+/** Télécharge les événements et les pense-bêtes choisis (Supabase, avec le jeton du widget) et la météo (Open-Meteo, directement) */
 final class Sync {
     private static final long WEATHER_TTL = 3600_000L;
     private static final int JOB = 1;
@@ -41,16 +42,17 @@ final class Sync {
         if (token != null) {
             try {
                 JSONObject body = new JSONObject().put("p_token", token).put("p_from", LocalDate.now().toString());
-                JSONObject r = new JSONObject(http(BuildConfig.SUPABASE_URL + "/rest/v1/rpc/widget_events", body.toString()));
+                JSONObject r = new JSONObject(rpc("widget_events", body));
                 // un nouveau jeton a pu arriver pendant la requête : ne pas l'effacer avec la réponse de l'ancien
                 if (token.equals(s.token())) {
                     SharedPreferences.Editor e = s.p.edit();
                     if (r.optBoolean("linked")) e.putString("events", r.getJSONArray("events").toString()).putLong("synced", System.currentTimeMillis());
-                    else e.remove("token").remove("events");
+                    else e.remove("token").remove("events").remove("lists").remove("checks");
                     e.apply();
                 }
             } catch (IOException | JSONException e) { ok = false; }
         }
+        if (BaseWidget.ids(c, ListWidget.class).length > 0 && !lists(c)) ok = false;
         if (s.hasCity() && Math.abs(System.currentTimeMillis() - s.p.getLong("weather_at", 0)) > WEATHER_TTL) {
             String lat = s.p.getString("lat", ""), lon = s.p.getString("lon", "");
             try {
@@ -63,6 +65,24 @@ final class Sync {
         }
         return ok;
     }
+
+    /** Envoie les coches faites sur le widget, puis relit les pense-bêtes. Un seul envoi à la fois : l'ordre des coches est gardé. */
+    static synchronized boolean lists(Context c) {
+        Store s = new Store(c);
+        String token = s.token();
+        if (token == null) return true;
+        try {
+            JSONObject sent = s.checks();
+            for (Iterator<String> i = sent.keys(); i.hasNext(); ) {
+                String item = i.next();
+                rpc("widget_check", new JSONObject().put("p_token", token).put("p_item", Long.parseLong(item)).put("p_on", sent.getBoolean(item)));
+            }
+            JSONObject r = new JSONObject(rpc("widget_lists", new JSONObject().put("p_token", token)));
+            if (token.equals(s.token()) && r.optBoolean("linked")) s.saveLists(r.getJSONArray("lists"), sent);
+            return true;
+        } catch (IOException | JSONException | NumberFormatException e) { return false; }
+    }
+    private static String rpc(String fn, JSONObject body) throws IOException { return http(BuildConfig.SUPABASE_URL + "/rest/v1/rpc/" + fn, body.toString()); }
 
     private static String http(String url, String post) throws IOException {
         HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();

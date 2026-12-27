@@ -11,6 +11,7 @@ import org.json.JSONObject;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
@@ -26,6 +27,8 @@ final class Store {
     /** Fond des widgets : theme (plein, clair ou sombre), ou black / white (à moitié transparent) */
     String glass() { return p.getString("glass", "theme"); }
     String theme() { return p.getString("theme", "auto"); }
+    /** auto | light | dark, selon le thème ou le fond choisi */
+    String look() { return glass().equals("theme") ? theme() : glass().equals("black") ? "dark" : "light"; }
 
     int color(String key, String def) {
         try { return Color.parseColor(p.getString(key, def)); } catch (IllegalArgumentException e) { return Color.parseColor(def); }
@@ -41,7 +44,70 @@ final class Store {
     void select(int widget, int day) {
         p.edit().putString("sel_" + widget, LocalDate.now().plusDays(day).toString()).putLong("sel_at_" + widget, System.currentTimeMillis()).apply();
     }
-    void forget(int widget) { p.edit().remove("sel_" + widget).remove("sel_at_" + widget).apply(); }
+    void forget(int widget) { p.edit().remove("sel_" + widget).remove("sel_at_" + widget).remove("list_" + widget).remove("list_at_" + widget).apply(); }
+
+    // ---------- Pense-bêtes ----------
+    static final class Item { long id; String text, qty, cat; boolean mine, done; }
+    static final class Todo { String id, name; final List<Item> items = new ArrayList<>(); int done; }
+    private static final long PENDING = 10 * 60_000L;
+
+    /** Pense-bête choisi dans LePtiGrp pour le widget qui va être posé */
+    void nextList(String list) { p.edit().putString("next_list", list).putLong("next_list_at", System.currentTimeMillis()).apply(); }
+    /** Widget tout juste posé : prend le pense-bête choisi juste avant */
+    void takeNextList(int widget) {
+        String l = p.getString("next_list", null);
+        if (l == null || listId(widget) != null) return;
+        if (System.currentTimeMillis() - p.getLong("next_list_at", 0) < PENDING) setList(widget, l);
+        p.edit().remove("next_list").remove("next_list_at").apply();
+    }
+    String listId(int widget) { return p.getString("list_" + widget, null); }
+    void setList(int widget, String list) { p.edit().putString("list_" + widget, list).putLong("list_at_" + widget, System.currentTimeMillis()).apply(); }
+    /** Les pense-bêtes ont été reçus depuis ce choix : s'il n'y est pas, c'est qu'il n'existe plus */
+    boolean listGone(int widget) { return p.getLong("lists_at", 0) > p.getLong("list_at_" + widget, 0); }
+
+    /** Pense-bête du widget, coches en attente d'envoi comprises ; null si pas (encore) reçu */
+    Todo list(int widget) {
+        String id = listId(widget);
+        if (id == null) return null;
+        try {
+            JSONArray a = new JSONArray(p.getString("lists", "[]"));
+            JSONObject checks = checks();
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.getJSONObject(i);
+                if (!id.equals(o.getString("id"))) continue;
+                Todo t = new Todo();
+                t.id = id; t.name = o.getString("name");
+                JSONArray its = o.getJSONArray("items");
+                for (int k = 0; k < its.length(); k++) {
+                    JSONObject x = its.getJSONObject(k);
+                    Item e = new Item();
+                    e.id = x.getLong("id"); e.text = x.getString("text"); e.qty = str(x, "qty"); e.cat = str(x, "cat");
+                    e.mine = x.optBoolean("mine"); e.done = x.optBoolean("done");
+                    String key = String.valueOf(e.id);
+                    if (checks.has(key) && checks.optBoolean(key) != e.mine) e.mine = e.done = checks.optBoolean(key);
+                    if (e.done) t.done++;
+                    t.items.add(e);
+                }
+                return t;
+            }
+        } catch (JSONException e) { /* comme si rien n'était reçu */ }
+        return null;
+    }
+    /** Coches faites sur le widget, pas encore confirmées par le serveur : { élément: cochée } */
+    JSONObject checks() { try { return new JSONObject(p.getString("checks", "{}")); } catch (JSONException e) { return new JSONObject(); } }
+    void check(long item, boolean on) {
+        synchronized (Store.class) {
+            try { p.edit().putString("checks", checks().put(String.valueOf(item), on).toString()).apply(); } catch (JSONException e) { /* impossible : clé jamais nulle */ }
+        }
+    }
+    /** Listes reçues après l'envoi de `sent` : ces coches sont confirmées, sauf si on a retouché la case entre-temps */
+    void saveLists(JSONArray lists, JSONObject sent) {
+        synchronized (Store.class) {
+            JSONObject left = checks();
+            for (Iterator<String> i = sent.keys(); i.hasNext(); ) { String k = i.next(); if (left.has(k) && left.optBoolean(k) == sent.optBoolean(k)) left.remove(k); }
+            p.edit().putString("lists", lists.toString()).putString("checks", left.toString()).putLong("lists_at", System.currentTimeMillis()).apply();
+        }
+    }
 
     private static String str(JSONObject o, String k) { return o.isNull(k) ? null : o.optString(k, null); }
     private static LocalDate date(JSONObject o, String k) { String s = str(o, k); return s == null ? null : LocalDate.parse(s); }

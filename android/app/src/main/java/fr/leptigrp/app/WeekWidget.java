@@ -3,7 +3,7 @@ package fr.leptigrp.app;
 import android.content.Context;
 import android.widget.RemoteViews;
 
-/** Widget 4 × 1 « Ma semaine » : la barre des jours de l'accueil, avec la météo des 7 jours */
+/** Widget 4 × 1 « Météo 7 jours » : la barre des jours de l'accueil, avec la météo des 7 jours */
 public class WeekWidget extends BaseWidget {
     @Override int layout() { return R.layout.widget_week; }
     @Override int defaultHeight() { return 90; }

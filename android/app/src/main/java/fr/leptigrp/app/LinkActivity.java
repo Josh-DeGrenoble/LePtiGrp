@@ -8,7 +8,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.widget.Toast;
 
-/** Lien leptigrp://link?token=…&lat=… envoyé par LePtiGrp : enregistre les réglages. Avec add=day|week|big, Android propose aussitôt de poser le widget,
+/** Lien leptigrp://link?token=…&lat=… envoyé par LePtiGrp : enregistre les réglages. Avec add=day|week|big|list, Android propose aussitôt de poser le widget,
  *  sans passer par la liste des widgets. Activité transparente : l'appli doit être au premier plan pour cette demande. */
 public class LinkActivity extends Activity {
     private Class<?> add;
@@ -19,7 +19,7 @@ public class LinkActivity extends Activity {
         Uri u = getIntent().getData();
         if (u != null && "leptigrp".equals(u.getScheme()) && "link".equals(u.getHost())) {
             String k = u.getQueryParameter("add");
-            add = "day".equals(k) ? DayWidget.class : "week".equals(k) ? WeekWidget.class : "big".equals(k) ? BigWidget.class : null;
+            add = "day".equals(k) ? DayWidget.class : "week".equals(k) ? WeekWidget.class : "big".equals(k) ? BigWidget.class : "list".equals(k) ? ListWidget.class : null;
             save(u);
         }
         if (add == null) finish();
@@ -46,6 +46,7 @@ public class LinkActivity extends Activity {
         String token = u.getQueryParameter("token");
         boolean linked = token != null && token.matches("[0-9a-f]{64}");
         if (linked) e.putString("token", token).remove("events").remove("synced");
+        if (linked && !token.equals(s.token())) e.remove("lists").remove("checks");
         for (String k : new String[]{"c1", "c2", "c3", "on1"}) {
             String v = u.getQueryParameter(k);
             if (v != null && v.matches("#[0-9a-fA-F]{6}")) e.putString(k, v);
@@ -61,6 +62,12 @@ public class LinkActivity extends Activity {
             e.putString("lat", lat).putString("lon", lon);
         } else e.remove("lat").remove("lon").remove("weather").remove("weather_at");
         e.apply();
+        // pense-bête choisi : pour le widget qui va être posé, ou pour un widget déjà là (widget=son numéro)
+        String list = u.getQueryParameter("list"), to = u.getQueryParameter("widget");
+        if (list != null && list.matches("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")) {
+            if (add == ListWidget.class) s.nextList(list);
+            else for (int id : BaseWidget.ids(this, ListWidget.class)) if (String.valueOf(id).equals(to)) s.setList(id, list);
+        }
         boolean ok = linked || s.token() != null;
         if (add == null || !ok) Toast.makeText(this, !ok ? "Liaison incomplète : ouvre Paramètres > Widgets et réessaie"
             : BaseWidget.any(this) ? "Widgets à jour" : "C'est relié : ajoute maintenant un widget LePtiGrp sur ton écran d'accueil", Toast.LENGTH_LONG).show();

@@ -1962,3 +1962,24 @@ button.chip { font: inherit; font-size: 12px; font-weight: 600; line-height: inh
 .np-dates { padding: 10px 12px 2px; }
 .np-dates .segmented { background: var(--surface2); }
 .np-ok { display: block; overflow: hidden; text-overflow: ellipsis; }
+
+/* Widgets Android : aperçus sur un « fond d'écran », pour voir aussi les fonds transparents */
+.widget-row { display: flex; align-items: center; gap: 14px; padding: 12px 14px; }
+.widget-row + .widget-row, .widget-row + .srow { border-top: 1px solid var(--border); }
+.widget-row + .srow::before { display: none; }
+.widget-thumb, .widget-viewer .avatar-viewer-photo { background: linear-gradient(160deg, #5b8fd6, #8fb7d8 45%, #d9a679 75%, #6d5a55); }
+.widget-thumb { flex: none; width: 138px; height: 100px; padding: 8px; border-radius: 14px; display: grid; place-items: center; }
+.widget-thumb img { width: 100%; display: block; }
+.widget-info { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.widget-info b { font-size: 15px; line-height: 1.25; }
+.widget-info small { font-size: 13px; line-height: 1.3; }
+.widget-info .btn { margin-top: 6px; }
+.widget-lists small { display: block; }
+.widget-viewer .file-viewer-body { padding: 14px; }
+.widget-viewer > .btn { width: auto; margin: 14px 16px calc(14px + env(safe-area-inset-bottom)); }
+
+/* Photo demandée depuis le widget Android */
+.cam-ask { position: fixed; inset: 0; z-index: 60; background: #000e; color: #fff; display: grid; animation: fade .15s; }
+.cam-ask-go { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; font-size: 17px; font-weight: 600; color: #fff; }
+.cam-ask-go span { width: 132px; height: 132px; border-radius: 50%; display: grid; place-items: center; background: var(--primary); color: var(--primary-text); }
+.cam-ask-close { position: absolute; top: max(6px, env(safe-area-inset-top)); left: 8px; color: #fff; }
