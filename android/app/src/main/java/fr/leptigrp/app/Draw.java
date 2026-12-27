@@ -26,14 +26,19 @@ final class Draw {
     final Bitmap bitmap;
     private final Canvas c;
     private final float W, H;
-    private final boolean dark;
-    private final int bg, surface, text, muted, c1, c2, c3, on1, danger;
+    private final boolean dark, clear;
+    private final int today;
+    private final int bg, surface, text, muted, solo, c1, c2, c3, on1, danger;
     private final Typeface bold;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final TextPaint t = new TextPaint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
     private float w, h;
 
-    Draw(Context x, Store s, int widthDp, int heightDp, boolean dark) {
+    /** back : fond du widget, plein | clear (aucun fond, texte blanc ombré) | smoke (voile sombre) | milk (voile clair) */
+    Draw(Context x, Store s, int widthDp, int heightDp, boolean night) {
+        String back = s.p.getString("back", "plein");
+        clear = back.equals("clear");
+        boolean smoke = back.equals("smoke"), milk = back.equals("milk"), glass = clear || smoke || milk, dark = glass ? !milk : night;
         this.dark = dark;
         W = widthDp; H = heightDp;
         float density = x.getResources().getDisplayMetrics().density;
@@ -42,17 +47,23 @@ final class Draw {
         bitmap = Bitmap.createBitmap(Math.max(1, Math.round(widthDp * k)), Math.max(1, Math.round(heightDp * k)), Bitmap.Config.ARGB_8888);
         c = new Canvas(bitmap);
         c.scale(k, k);
-        bg = Color.parseColor(dark ? "#111318" : "#ffffff"); surface = Color.parseColor(dark ? "#1c1f26" : "#f2f3f5");
-        text = Color.parseColor(dark ? "#eceef2" : "#16181d"); muted = Color.parseColor(dark ? "#9aa1ad" : "#6b7280");
+        bg = Color.parseColor(clear ? "#00000000" : smoke ? "#7a0b0e14" : milk ? "#b3ffffff" : dark ? "#111318" : "#ffffff");
+        surface = Color.parseColor(clear ? "#59000000" : smoke ? "#33ffffff" : milk ? "#8cffffff" : dark ? "#1c1f26" : "#f2f3f5");
+        text = Color.parseColor(glass && dark ? "#ffffff" : dark ? "#eceef2" : "#16181d"); muted = Color.parseColor(glass ? dark ? "#e6eaf0" : "#3a414d" : dark ? "#9aa1ad" : "#6b7280");
         danger = Color.parseColor(dark ? "#fb7185" : "#e11d48");
-        c1 = s.color("c1", "#1a8cc2"); c2 = s.color("c2", "#2f7d5b"); c3 = s.color("c3", "#d4901a"); on1 = s.color("on1", "#ffffff");
+        c1 = s.color("c1", "#1a8cc2");
+        int a = s.color("c2", "#2f7d5b"), b = s.color("c3", "#d4901a");
+        boolean lift = glass && dark;  // traits et points éclaircis : visibles sur une photo sombre
+        c2 = lift ? mix(a, Color.WHITE, .6f) : a; c3 = lift ? mix(b, Color.WHITE, .75f) : b;
+        solo = lift ? mix(c1, Color.WHITE, .6f) : c1; on1 = s.color("on1", "#ffffff");
+        today = glass ? text : c1;  // sur une photo, la couleur de l'appli ne se lit pas toujours
         bold = x.getResources().getFont(R.font.sora_bold);
         float r = 22;
         if (Build.VERSION.SDK_INT >= 31) {
             try { r = x.getResources().getDimension(android.R.dimen.system_app_widget_background_radius) / density; } catch (Resources.NotFoundException e) { /* valeur par défaut */ }
         }
         p.setColor(bg);
-        c.drawRoundRect(0, 0, W, H, r, r, p);
+        if (!clear) c.drawRoundRect(0, 0, W, H, r, r, p);
     }
 
     /** Réduit tout si la case est plus petite que le dessin d'origine */
@@ -82,7 +93,7 @@ final class Draw {
         for (int i = 0; i < 7; i++) {
             float cx = 10 + cw * (i + .5f);
             boolean on = i == m.sel, today = i == 0;
-            put(name(m.day(i)), cx, y + 10, 12, on || today ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT, on || today ? c1 : muted, Paint.Align.CENTER);
+            put(name(m.day(i)), cx, y + 10, 12, on || today ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT, on || today ? this.today : muted, Paint.Align.CENTER);
             p.setColor(on ? c1 : surface);
             c.drawCircle(cx, y + 31, 16, p);
             if (today && !on) {
@@ -145,7 +156,7 @@ final class Draw {
             Wx wx = m.weather.days.get(d);
             float cx = 8 + cw * (i + .5f);
             boolean today = i == 0;
-            put(wx == null ? name(d) : name(d) + " " + d.getDayOfMonth(), cx, y + 10, 12, today ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT, today ? c1 : muted, Paint.Align.CENTER);
+            put(wx == null ? name(d) : name(d) + " " + d.getDayOfMonth(), cx, y + 10, 12, today ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT, today ? this.today : muted, Paint.Align.CENTER);
             if (wx == null) {
                 p.setColor(today ? c1 : surface);
                 c.drawCircle(cx, y + 34, 17, p);
@@ -153,7 +164,7 @@ final class Draw {
                 continue;
             }
             if (today) {
-                p.setColor(mix(c1, bg, dark ? .2f : .14f));
+                p.setColor(this.today != c1 ? surface : mix(c1, bg, dark ? .2f : .14f));
                 c.drawRoundRect(cx - 21, y + 16, cx + 21, y + 50, 12, 12, p);
             }
             icon(wx, cx - 17, y + 16, 34);
@@ -178,10 +189,11 @@ final class Draw {
         }
         return d.getDayOfWeek().getDisplayName(TextStyle.NARROW, fr).toUpperCase(fr);
     }
-    private int color(Days.Event e) { return e.refused ? danger : e.scope.equals("conv") ? c2 : e.scope.equals("friends") ? c3 : c1; }
+    private int color(Days.Event e) { return e.refused ? danger : e.scope.equals("conv") ? c2 : e.scope.equals("friends") ? c3 : solo; }
 
     /** Points et traits sous les jours, comme sur l'accueil */
     private void marks(Model m, float left, float cw, float y) {
+        if (clear) p.setShadowLayer(2, 0, .5f, 0xcc000000);
         for (Days.Bar b : m.bars) {
             float a = left + cw * b.col + (b.first ? 5 : 0), z = left + cw * (b.col + b.len) - (b.last ? 5 : 0), top = y + b.lane * 6;
             p.setColor(color(b.e));
@@ -202,16 +214,22 @@ final class Draw {
             }
             float cx = left + cw * (i + .5f) - (n - 1) * 3.5f, cy = y + (under ? 8 : 2.5f);
             for (int k = 0; k < n; k++) {
-                if (under) { p.setColor(bg); c.drawCircle(cx + k * 7, cy, 3.2f, p); }
+                if (under && Color.alpha(bg) == 255) { p.setColor(bg); c.drawCircle(cx + k * 7, cy, 3.2f, p); }
                 p.setColor(col[k]);
                 c.drawCircle(cx + k * 7, cy, under ? 2.2f : 2.5f, p);
             }
         }
+        p.clearShadowLayer();
     }
 
     /** Écrit un texte et renvoie sa largeur */
     private float put(String s, float x, float y, float size, Typeface f, int color, Paint.Align align) {
+        if (clear && f == Typeface.DEFAULT) f = Typeface.DEFAULT_BOLD;
         t.setTypeface(f); t.setTextSize(size); t.setColor(color); t.setTextAlign(align);
+        if (clear) {  // halo large puis ombre nette : lisible sur un nuage comme sur un arbre
+            t.setShadowLayer(6, 0, 0, 0x99000000); c.drawText(s, x, y, t);
+            t.setShadowLayer(1.5f, 0, .7f, 0xe6000000);
+        }
         c.drawText(s, x, y, t);
         return t.measureText(s);
     }

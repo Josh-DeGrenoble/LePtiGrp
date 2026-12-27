@@ -103,6 +103,13 @@ public class WidgetTest {
         s.select(1, 6); show(new DayWidget(), 1, 300, 130, "jour-petit");
         show(new DayWidget(), 1, 390, 230, "jour-haut");
     }
+    @Test public void fonds() throws Exception {
+        link(""); data();
+        for (String b : new String[]{"plein", "clear", "smoke", "milk"}) {
+            s.p.edit().putString("back", b).commit();
+            show(new DayWidget(), 1, 380, 166, "fond-jour-" + b); show(new WeekWidget(), 2, 380, 92, "fond-semaine-" + b);
+        }
+    }
     @Test public void semaine() throws Exception {
         link(""); data();
         View v = show(new WeekWidget(), 2, 380, 92, "semaine-clair");
