@@ -5,7 +5,7 @@ import { supabase } from '../lib/supabase'
 import { useAuth, signOut } from '../lib/auth'
 import { Screen } from '../components/Layout'
 import { Avatar } from '../components/Avatar'
-import { IconBell, IconSend, IconLogout, IconLock, IconMail, IconNext, IconShield, IconCrown, IconCheck, IconCalendar } from '../components/Icons'
+import { IconBell, IconSend, IconLogout, IconLock, IconMail, IconNext, IconShield, IconCrown, IconCheck } from '../components/Icons'
 import { SGroup, SRow } from '../components/SettingsRow'
 import { ProfileEditor } from '../components/ProfileEditor'
 import { DevSection } from '../components/Feedback'
@@ -22,10 +22,11 @@ import { useIsAdmin } from '../lib/admin'
 import { TEXT_SCALES, getTextScale, setTextScale } from '../lib/textScale'
 import { ACCENTS, appColor, getAccent, setAccent } from '../lib/accent'
 import { THEMES, getTheme, setTheme } from '../lib/theme'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { WeatherSettings } from '../components/WeatherSettings'
 import { MySafetyRow } from '../components/SafetyCode'
 import { isAndroidApp } from '../lib/widget'
+import { WidgetButtons } from '../components/WidgetButtons'
 
 /** Notifs du téléphone pour les outils : réglage par défaut (enregistré sur le profil) */
 function ToolNotifDefaults() {
@@ -44,7 +45,6 @@ function ToolNotifDefaults() {
 }
 
 export default function Settings() {
-  const nav = useNavigate()
   const { session, profile } = useAuth()
   const [editProfile, setEditProfile] = useState(false)
   const isAdmin = useIsAdmin()
@@ -127,9 +127,7 @@ export default function Settings() {
 
         <WeatherSettings />
 
-        {isAndroidApp() && <SGroup title="Widgets" note="À rouvrir après un changement de ville, de thème ou de couleur, pour l'appliquer aux widgets.">
-          <SRow icon={<IconCalendar />} label="Widgets de l'écran d'accueil" onClick={() => nav('/widget', { state: { from: '/settings' } })} />
-        </SGroup>}
+        {isAndroidApp() && <WidgetButtons more />}
 
         <h2 className="settings-block">Avancé</h2>
         <DevSection />

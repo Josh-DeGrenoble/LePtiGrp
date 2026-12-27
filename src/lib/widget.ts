@@ -1,6 +1,7 @@
 import { getAccent, palette, textOn } from './accent'
 import { supabase } from './supabase'
 import { getTheme } from './theme'
+import { ymdOf } from './tools'
 import { getWeatherSettings } from './weather'
 
 /**
@@ -10,40 +11,49 @@ import { getWeatherSettings } from './weather'
  */
 export const ANDROID_PACKAGE = 'fr.leptigrp.app'
 const APP = 'android-app'
-const LINKED = 'widget-linked'
+const TOKEN = 'widget-token'  // « id du compte:jeton »
+export type WidgetKind = 'day' | 'week'
 
 /** Au démarrage : la page a-t-elle été ouverte par l'appli Android ? (Chrome l'indique dans le référent) */
 export function rememberAndroidApp() {
   try { if (document.referrer.startsWith(`android-app://${ANDROID_PACKAGE}`)) localStorage.setItem(APP, '1') } catch { /* rien */ }
 }
 export const isAndroidApp = () => { try { return localStorage.getItem(APP) === '1' } catch { return false } }
-export const isWidgetLinked = () => { try { return localStorage.getItem(LINKED) === '1' } catch { return false } }
+const saved = () => { try { return localStorage.getItem(TOKEN)?.split(':') ?? [] } catch { return [] } }
+export const isWidgetLinked = () => saved().length === 2
 
-/** Lien qui transmet les réglages (et le jeton, la 1re fois) à l'appli Android */
-export function widgetIntent(token: string | null, origin = location.origin) {
+/** Lien qui transmet le jeton et les réglages à l'appli Android ; `add` = elle propose aussitôt de poser ce widget */
+export function widgetIntent(token: string, add?: WidgetKind, origin = location.origin) {
   const accent = getAccent(), [c1, c2, c3] = palette(accent), { on, city } = getWeatherSettings()
-  const q = new URLSearchParams({ theme: getTheme(), c1, c2, c3, on1: textOn(c1) === '#fff' ? '#ffffff' : '#111111' })
-  if (token) q.set('token', token)
+  const q = new URLSearchParams({ theme: getTheme(), c1, c2, c3, on1: textOn(c1) === '#fff' ? '#ffffff' : '#111111', token })
+  if (add) q.set('add', add)
   if (on && city) { q.set('lat', String(city.lat)); q.set('lon', String(city.lon)); q.set('city', city.name) }
   const fallback = encodeURIComponent(`${origin}/widget?absent=1`)
   // URLSearchParams code l'espace en « + », qu'Android ne décode pas
   return `intent://link?${q.toString().replace(/\+/g, '%20')}#Intent;scheme=leptigrp;package=${ANDROID_PACKAGE};S.browser_fallback_url=${fallback};end`
 }
 
-/** Prépare le lien ; `fresh` = nouveau jeton (1re liaison, ou appli Android réinstallée) */
-export async function linkWidget(fresh: boolean) {
-  let token: string | null = null
-  if (fresh || !isWidgetLinked()) {
+/** Prépare le lien : reprend le jeton de ce téléphone s'il marche encore pour ce compte, sinon en crée un */
+export async function linkWidget(add?: WidgetKind, fresh = false) {
+  const uid = (await supabase.auth.getSession()).data.session?.user.id
+  if (!uid) throw new Error('Connexion nécessaire')
+  const [owner, old] = saved()
+  let token = !fresh && owner === uid ? old : undefined
+  if (token) {
+    const { data, error } = await supabase.rpc('widget_events', { p_token: token, p_from: ymdOf(new Date()) })
+    if (error) throw error
+    if (!(data as { linked: boolean }).linked) token = undefined
+  }
+  if (!token) {
     const { data, error } = await supabase.rpc('widget_link')
     if (error) throw error
     token = data as string
+    try { localStorage.setItem(TOKEN, `${uid}:${token}`) } catch { /* rien */ }
   }
-  const url = widgetIntent(token)
-  try { localStorage.setItem(LINKED, '1') } catch { /* rien */ }
-  return url
+  return widgetIntent(token, add)
 }
 export async function unlinkWidgets() {
   const { error } = await supabase.rpc('widget_unlink')
   if (error) throw error
-  try { localStorage.removeItem(LINKED) } catch { /* rien */ }
+  try { localStorage.removeItem(TOKEN) } catch { /* rien */ }
 }
