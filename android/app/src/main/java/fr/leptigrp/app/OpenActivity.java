@@ -7,10 +7,11 @@ import android.os.Bundle;
 
 import com.google.androidbrowserhelper.trusted.LauncherActivity;
 
-/** Ouvre LePtiGrp en plein écran (Trusted Web Activity : la même appli web, avec la session de Chrome) */
-public class MainActivity extends LauncherActivity {
+/** Ouvre LePtiGrp en plein écran (Trusted Web Activity : la même appli web, avec la session de Chrome).
+ *  ⚠ Ne pas la renommer MainActivity : ce nom a été désactivé sur les téléphones passés par l'APK 1.2 ou 1.3, l'icône y serait invisible. */
+public class OpenActivity extends LauncherActivity {
     static Intent open(Context c, String path) {
-        return new Intent(c, MainActivity.class).setAction(Intent.ACTION_VIEW).setData(Uri.parse(c.getString(R.string.site) + path))
+        return new Intent(c, OpenActivity.class).setAction(Intent.ACTION_VIEW).setData(Uri.parse(c.getString(R.string.site) + path))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
     }
 

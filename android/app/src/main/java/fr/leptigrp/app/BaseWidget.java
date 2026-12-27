@@ -56,7 +56,7 @@ public abstract class BaseWidget extends AppWidgetProvider {
     @Override public void onDeleted(Context c, int[] ids) { Store s = new Store(c); for (int id : ids) s.forget(id); }
 
     /** Changement de jour : redessiner juste après minuit */
-    private static void nextMidnight(Context c) {
+    static void nextMidnight(Context c) {
         long at = LocalDate.now().plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() + 5000;
         PendingIntent p = PendingIntent.getBroadcast(c, 0, new Intent(c, DayWidget.class).setAction(MIDNIGHT), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         c.getSystemService(AlarmManager.class).setAndAllowWhileIdle(AlarmManager.RTC, at, p);
@@ -87,7 +87,7 @@ public abstract class BaseWidget extends AppWidgetProvider {
     }
 
     static void opens(Context c, RemoteViews v, int zone, String path, String label) {
-        v.setOnClickPendingIntent(zone, PendingIntent.getActivity(c, 0, MainActivity.open(c, path), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+        v.setOnClickPendingIntent(zone, PendingIntent.getActivity(c, 0, OpenActivity.open(c, path), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
         v.setContentDescription(zone, label);
         v.setViewVisibility(zone, View.VISIBLE);
     }
