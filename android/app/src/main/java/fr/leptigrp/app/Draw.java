@@ -17,6 +17,7 @@ import android.text.TextPaint;
 import android.text.TextUtils;
 
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.format.TextStyle;
 import java.util.List;
 import java.util.Locale;
@@ -106,33 +107,43 @@ final class Draw {
     }
 
     // ---------- 4 × 3 : heure, météo, calendrier, événements à venir ----------
-    void big(Model m, String time) {
-        fit(320, 236, 1.25f);
-        float unit = h / 252, y1 = 70 * unit, y2 = 122 * unit, y3 = 190 * unit;
+    void big(Model m, LocalTime now) {
+        fit(320, 236, 1.07f);
+        float unit = Math.min(h, 236) / 252,  // plus haut : la place en plus va aux événements
+            y1 = 70 * unit, y2 = 122 * unit, y3 = 190 * unit;
         LocalDate d = m.day(m.sel);
         Wx wx = m.weather.days.get(d);
         float mid = y1 / 2 + 5;
-        put(time, 16, mid + 17, 46, bold, text, Paint.Align.LEFT);
+        put(String.format("%02d:%02d", now.getHour(), now.getMinute()), 16, mid + 17, 46, bold, text, Paint.Align.LEFT);
         if (wx != null) {
             float x = w - 16;
             x -= put(wx.max + "°", x, mid + 10, 28, bold, text, Paint.Align.RIGHT) + 5;
             x -= put(wx.min + "° /", x, mid + 10, 18, Typeface.DEFAULT, muted, Paint.Align.RIGHT) + 6;
             icon(wx, x - 42, mid - 21, 42);
             Wx[] hours = m.weather.hours.get(d);
-            if (hours != null) bar(Wx.segments(hours), 16, w - 16, y1 + (y2 - y1) / 2);
+            if (hours != null) bar(Wx.segments(hours), 16, w - 16, y1 + (y2 - y1) / 2, m.sel == 0 ? now.getHour() + now.getMinute() / 60f : -1);
         } else put(!m.city ? "Touche ici pour choisir ta ville" : "La météo arrive…", w / 2, y1 + (y2 - y1) / 2 + 5, 14, Typeface.DEFAULT, muted, Paint.Align.CENTER);
         calendar(m, y2 + (y3 - y2 - 60) / 2);
 
-        float line = 25, ey = y3 + (h - 6 - y3 - line) / 2;
-        if (!m.linked) { put("Touche ici pour relier ton compte", w / 2, ey + line / 2 + 5, 14, Typeface.DEFAULT_BOLD, today, Paint.Align.CENTER); return; }
-        // d'abord le jour choisi, puis les suivants jusqu'à remplir les 2 lignes
+        float line = 25, room = h - 6 - y3;
+        int lines = Math.max(2, (int) (room / line));
+        float ey = y3 + (room - line * lines) / 2 + line / 2;
+        List<Days.Event> evs = Days.on(m.events, d);
+        if (!m.linked) { put("Touche ici pour relier ton compte", w / 2, y3 + room / 2 + 5, 14, Typeface.DEFAULT_BOLD, today, Paint.Align.CENTER); return; }
+        if (evs.size() > lines) {  // journée chargée : 2 colonnes
+            int shown = Math.min(evs.size(), lines * 2);
+            float half = w / 2;
+            for (int i = 0; i < shown; i++) event(evs.get(i), d, i % 2 == 0 ? 16 : half + 7, i % 2 == 0 ? half - 7 : w - 16, ey + line * (i / 2), i == shown - 1 && evs.size() > shown ? "+" + (evs.size() - shown) : "");
+            return;
+        }
+        // d'abord le jour choisi, puis les suivants jusqu'à remplir les lignes
         List<Days.Event> seen = new java.util.ArrayList<>();
         for (int i = m.sel; i < Days.COUNT; i++) for (Days.Event e : Days.on(m.events, m.day(i))) {
-            if (seen.size() == 2 || seen.contains(e)) continue;
+            if (seen.size() == lines || seen.contains(e)) continue;
             event(e, m.day(i), 16, w - 16, ey + line * seen.size(), "", i == m.sel ? "" : dayName(m.day(i)));
             seen.add(e);
         }
-        if (seen.isEmpty()) put("Rien de prévu", 16, ey + line / 2 + 5, 14, Typeface.DEFAULT, muted, Paint.Align.LEFT);
+        if (seen.isEmpty()) put("Rien de prévu", 16, y3 + room / 2 + 5, 14, Typeface.DEFAULT, muted, Paint.Align.LEFT);
     }
     /** « Lun. 28 » */
     private static String dayName(LocalDate d) {
@@ -173,7 +184,9 @@ final class Draw {
     }
 
     /** Barre de la journée : couleur du temps, icône au-dessus, heure de chaque changement en dessous */
-    private void bar(List<Wx.Seg> segs, float x0, float x1, float mid) {
+    private void bar(List<Wx.Seg> segs, float x0, float x1, float mid) { bar(segs, x0, x1, mid, -1); }
+    /** now : heure actuelle (18,8 = 18h48) marquée par un curseur, -1 = pas de curseur */
+    private void bar(List<Wx.Seg> segs, float x0, float x1, float mid, float now) {
         if (segs.isEmpty()) return;
         int[] colors = {0xfffbbf24, glass && !dark ? 0xff7c8797 : 0xffa9b2c0, 0xff3b9de0, glass && !dark ? 0xff5fb0ea : 0xff8ccbf7, dark ? 0xff8093b5 : 0xff475a78};
         int from = segs.get(0).from, to = segs.get(segs.size() - 1).to;
@@ -188,6 +201,13 @@ final class Draw {
             t.setTypeface(Typeface.DEFAULT); t.setTextSize(11);
             float lx = Math.min(a, x1 - t.measureText(label));
             if (lx > lastLabel + 4) lastLabel = lx + put(label, lx, mid + 19, 11, Typeface.DEFAULT, muted, Paint.Align.LEFT);
+        }
+        if (now >= from && now <= to) {
+            float x = Math.max(x0 + 2, Math.min(x0 + (now - from) * u, x1 - 2));
+            p.setColor(dark ? 0xb3000000 : 0xe6ffffff);
+            c.drawRoundRect(x - 3.5f, mid - 1.5f, x + 3.5f, mid + 13.5f, 3.5f, 3.5f, p);
+            p.setColor(text);
+            c.drawRoundRect(x - 2, mid, x + 2, mid + 12, 2, 2, p);
         }
     }
 

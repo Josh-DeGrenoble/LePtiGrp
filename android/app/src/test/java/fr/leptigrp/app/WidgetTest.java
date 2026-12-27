@@ -112,12 +112,18 @@ public class WidgetTest {
     }
     @Test public void grand() throws Exception {
         link(""); data();
-        for (String b : new String[]{"smoke", "milk"}) for (int sel : new int[]{0, 3}) {
-            s.p.edit().putString("back", b).commit(); s.select(1, sel);
-            Draw d = new Draw(c, s, 380, 252, false);
-            d.big(new Model(s, 1), "18:48");
-            try (FileOutputStream f = new FileOutputStream("build/widgets/grand-" + b + "-" + sel + ".png")) { d.bitmap.compress(Bitmap.CompressFormat.PNG, 100, f); }
-        }
+        for (String b : new String[]{"smoke", "milk"}) for (int[] o : new int[][]{{0, 252}, {3, 252}}) grand(b, o[0], o[1], "");
+        s.p.edit().putString("events", "[" + String.join(",",
+            ev("e1", "Marché de Noël", 0, null, "10:30", "friends", false), ev("e2", "Resto", 0, null, "12:30", "solo", false),
+            ev("e3", "Courses", 0, null, "17:00", "solo", false), ev("e4", "Raclette", 0, null, "19:30", "conv", false),
+            ev("e5", "Cinéma", 1, null, "16:00", "solo", false), ev("e6", "Week-end ski", 2, 4, null, "friends", false)) + "]").commit();
+        for (String b : new String[]{"smoke", "milk"}) for (int h : new int[]{252, 310}) grand(b, 0, h, "-4ev");
+    }
+    private void grand(String back, int sel, int h, String name) throws Exception {
+        s.p.edit().putString("back", back).commit(); s.select(1, sel);
+        Draw d = new Draw(c, s, 380, h, false);
+        d.big(new Model(s, 1), java.time.LocalTime.of(18, 52));
+        try (FileOutputStream f = new FileOutputStream("build/widgets/grand-" + back + "-" + sel + "-" + h + name + ".png")) { d.bitmap.compress(Bitmap.CompressFormat.PNG, 100, f); }
     }
     @Test public void semaine() throws Exception {
         link(""); data();
