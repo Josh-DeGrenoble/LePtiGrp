@@ -10,6 +10,7 @@ public class SyncJob extends JobService {
         Context app = getApplicationContext();
         new Thread(() -> {
             boolean ok = Sync.run(app);
+            Season.apply(app);
             BaseWidget.redrawAll(app);
             jobFinished(params, !ok);
         }).start();

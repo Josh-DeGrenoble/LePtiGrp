@@ -13,17 +13,57 @@
         <!-- Preuve que l'appli et le site ont le même propriétaire (avec public/.well-known/assetlinks.json) : plein écran, sans barre d'adresse -->
         <meta-data android:name="asset_statements" android:resource="@string/asset_statements" />
 
-        <activity android:name=".MainActivity" android:exported="true">
+        <activity android:name=".OpenActivity" android:exported="false">
             <meta-data android:name="android.support.customtabs.trusted.DEFAULT_URL" android:value="@string/site" />
             <meta-data android:name="android.support.customtabs.trusted.STATUS_BAR_COLOR" android:resource="@color/bar" />
             <meta-data android:name="android.support.customtabs.trusted.STATUS_BAR_COLOR_DARK" android:resource="@color/bar_dark" />
             <meta-data android:name="android.support.customtabs.trusted.NAVIGATION_BAR_COLOR" android:resource="@color/bar" />
             <meta-data android:name="android.support.customtabs.trusted.NAVIGATION_BAR_COLOR_DARK" android:resource="@color/bar_dark" />
+        </activity>
+
+        <!-- Une icône par saison, une seule active à la fois (Season.java). MainActivity = logo classique : garder ce nom, les icônes déjà posées le visent -->
+        <activity-alias android:name=".MainActivity" android:targetActivity=".OpenActivity" android:exported="true" android:enabled="true" android:label="@string/app_name" android:icon="@mipmap/ic_launcher">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+        <activity-alias android:name=".Icon_nouvelan" android:targetActivity=".OpenActivity" android:exported="true" android:enabled="false" android:label="@string/app_name" android:icon="@mipmap/ic_nouvelan">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Icon_valentin" android:targetActivity=".OpenActivity" android:exported="true" android:enabled="false" android:label="@string/app_name" android:icon="@mipmap/ic_valentin">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Icon_avril" android:targetActivity=".OpenActivity" android:exported="true" android:enabled="false" android:label="@string/app_name" android:icon="@mipmap/ic_avril">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Icon_paques" android:targetActivity=".OpenActivity" android:exported="true" android:enabled="false" android:label="@string/app_name" android:icon="@mipmap/ic_paques">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Icon_halloween" android:targetActivity=".OpenActivity" android:exported="true" android:enabled="false" android:label="@string/app_name" android:icon="@mipmap/ic_halloween">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Icon_noel" android:targetActivity=".OpenActivity" android:exported="true" android:enabled="false" android:label="@string/app_name" android:icon="@mipmap/ic_noel">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- Reçoit le jeton et les réglages envoyés par la page /widget (src/lib/widget.ts) -->
         <activity android:name=".LinkActivity" android:exported="true" android:excludeFromRecents="true" android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar">
@@ -50,6 +90,10 @@
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_week" />
+        </receiver>
+
+        <receiver android:name=".UpdatedReceiver" android:exported="false">
+            <intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter>
         </receiver>
 
         <service android:name=".SyncJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />

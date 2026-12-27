@@ -44,19 +44,22 @@ public abstract class BaseWidget extends AppWidgetProvider {
             redraw(c, AppWidgetManager.getInstance(c), id);
             Sync.askIfOlder(c, 2 * 60_000);
         } else if (MIDNIGHT.equals(a) || Intent.ACTION_TIME_CHANGED.equals(a) || Intent.ACTION_TIMEZONE_CHANGED.equals(a)) {
-            if (any(c)) { redrawAll(c); nextMidnight(c); Sync.ask(c, 0); }
+            Season.apply(c);
+            nextMidnight(c);
+            if (any(c)) { redrawAll(c); Sync.ask(c, 0); }
         } else super.onReceive(c, i);
     }
     @Override public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
         for (int id : ids) redraw(c, m, id);
+        Season.apply(c);
         nextMidnight(c);
         Sync.askIfOlder(c, 20 * 60_000);
     }
     @Override public void onAppWidgetOptionsChanged(Context c, AppWidgetManager m, int id, Bundle o) { redraw(c, m, id); }
     @Override public void onDeleted(Context c, int[] ids) { Store s = new Store(c); for (int id : ids) s.forget(id); }
 
-    /** Changement de jour : redessiner juste après minuit */
-    private static void nextMidnight(Context c) {
+    /** Changement de jour : logo de saison et widgets, juste après minuit */
+    static void nextMidnight(Context c) {
         long at = LocalDate.now().plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() + 5000;
         PendingIntent p = PendingIntent.getBroadcast(c, 0, new Intent(c, DayWidget.class).setAction(MIDNIGHT), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         c.getSystemService(AlarmManager.class).setAndAllowWhileIdle(AlarmManager.RTC, at, p);
@@ -87,7 +90,7 @@ public abstract class BaseWidget extends AppWidgetProvider {
     }
 
     static void opens(Context c, RemoteViews v, int zone, String path, String label) {
-        v.setOnClickPendingIntent(zone, PendingIntent.getActivity(c, 0, MainActivity.open(c, path), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+        v.setOnClickPendingIntent(zone, PendingIntent.getActivity(c, 0, OpenActivity.open(c, path), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
         v.setContentDescription(zone, label);
         v.setViewVisibility(zone, View.VISIBLE);
     }

@@ -11,6 +11,10 @@ Le contenu de LePtiGrp se met à jour tout seul. Il ne faut une nouvelle version
 La page `/widget` (src/lib/widget.ts) envoie à l'appli un jeton, la ville, le thème et les couleurs par un lien `intent:`.
 Le jeton ne permet que de lire les événements des 7 prochains jours (supabase/widget.sql).
 
+## Logo de saison
+Android ne permet pas de changer librement l'icône d'une appli : le manifeste en déclare une par saison (`activity-alias`) et
+Season.java n'en laisse qu'une active. Dessins générés par `node scripts/season-logos.mjs`, dates de src/lib/season.ts.
+
 ## Construire
 SDK Android 36, JDK 17 ou plus, Gradle 8.14 :
 
