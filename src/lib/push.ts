@@ -90,30 +90,42 @@ export async function testPush(retry = true): Promise<string> {
 
 /** Appli vraiment à l'écran : visible ET au premier plan. Téléphone verrouillé avec l'appli ouverte, Android la dit
  *  encore « visible » : sans hasFocus(), les messages reçus étaient marqués lus et leurs notifs effacées / jamais affichées. */
-export const onScreen = () => document.visibilityState === 'visible' && document.hasFocus()
+export const onScreen = () => document.visibilityState === 'visible' && (document.hasFocus() || Date.now() - lastTouch < 3000)
+
+/** Dernier appui sur l'appli : preuve qu'elle est vraiment utilisée, même si Android oublie de lui rendre le focus au
+ *  retour au premier plan (la notif de la conv ouverte restait alors affichée). Valable 3 s : téléphone verrouillé
+ *  ensuite, les messages reçus ne doivent pas être marqués lus. */
+let lastTouch = 0
+if (typeof window !== 'undefined') window.addEventListener('pointerdown', () => { lastTouch = Date.now() }, { capture: true, passive: true })
+
+/** Appelle `fn` quand l'appli est de nouveau vraiment à l'écran : retour au premier plan, focus, ou appui sans focus */
+export function onBackOnScreen(fn: () => void) {
+  const on = () => { if (onScreen()) fn() }
+  const touch = () => { if (!document.hasFocus()) on() }
+  document.addEventListener('visibilitychange', on)
+  window.addEventListener('focus', on)
+  window.addEventListener('pointerdown', touch, { passive: true })
+  return () => {
+    document.removeEventListener('visibilitychange', on)
+    window.removeEventListener('focus', on)
+    window.removeEventListener('pointerdown', touch)
+  }
+}
 
 /** Efface les notifs déjà affichées pour cette page (sinon la pile de messages de la conv continue de grossir).
  *  `at` = date (serveur) du dernier message lu : une notif de ce message arrivée en retard ne s'affichera pas. */
 export function clearNotifs(url: string, at?: string) {
   if (!('serviceWorker' in navigator)) return
-  const conv = url.startsWith('/c/') ? url.slice(3) : null
-  const mine = (n: Notification) => (n.data as { url?: string } | null)?.url === url || (!!conv && n.tag.startsWith(conv))
-  // les deux : depuis la page, et en demandant au service worker (getNotifications() côté page peut rendre une liste vide sur Android)
-  navigator.serviceWorker.getRegistration().then(async (r) => {
-    ;(navigator.serviceWorker.controller ?? r?.active)?.postMessage({ type: 'clear-notifs', url, at })
-    const list = await r?.getNotifications()
-    list?.forEach((n) => { if (mine(n)) n.close() })
-  }).catch(() => {})
+  // par le service worker seulement : il sait fermer une notif affichée avant un redémarrage de Chrome (dismiss, sw.ts)
+  navigator.serviceWorker.getRegistration()
+    .then((r) => (navigator.serviceWorker.controller ?? r?.active)?.postMessage({ type: 'clear-notifs', url, at })).catch(() => {})
 }
 
 /** Convs sans message non lu (lues ici ou sur un autre appareil) : leurs notifs de messages n'ont plus lieu d'être */
 export function clearReadConvs(convs: string[]) {
   if (!convs.length || !('serviceWorker' in navigator) || !onScreen()) return
-  navigator.serviceWorker.getRegistration().then(async (r) => {
-    ;(navigator.serviceWorker.controller ?? r?.active)?.postMessage({ type: 'clear-convs', convs })
-    const set = new Set(convs.map((c) => `${c}-message`))
-    ;(await r?.getNotifications())?.forEach((n) => { if (set.has(n.tag)) n.close() })
-  }).catch(() => {})
+  navigator.serviceWorker.getRegistration()
+    .then((r) => (navigator.serviceWorker.controller ?? r?.active)?.postMessage({ type: 'clear-convs', convs })).catch(() => {})
 }
 
 /** Notifs reçues par ce téléphone (notées par le service worker) : pour l'historique des notifications */

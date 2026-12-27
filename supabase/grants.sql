@@ -25,7 +25,8 @@ declare f text;
 begin
   foreach f in array array['public.send_due_reminders()', 'public.check_usage()', 'public.usage_now()',
                          'public.log_activity(uuid, text, uuid, text, text)', 'public.log_activity_kv(uuid, text, uuid, text, text, text, text, text)',
-                         'public.purge_media(uuid)', 'public.circle_enroll(uuid, uuid)'] loop
+                         'public.purge_media(uuid)', 'public.circle_enroll(uuid, uuid)', 'public.unread_counts(uuid[])',
+                         'public.notif_read(uuid, uuid, timestamptz)', 'public.notif_reply(uuid, uuid, int, uuid, text, timestamptz)'] loop
     if to_regprocedure(f) is not null then execute format('revoke execute on function %s from public, anon, authenticated', f); end if;
   end loop;
   if to_regclass('public.lists') is not null then

@@ -247,7 +247,7 @@ export type PushCipher = { c: string; e: number; id: string; ct: string; a: stri
 /** Déchiffre le message d'une notif, ou dit pourquoi c'est impossible. Même confiance que l'appli (fetchKeys / checkPins) :
  *  une clé de signature publiée par le serveur est acceptée. Rien n'est enregistré ici : l'appli, à son ouverture,
  *  fait ses propres vérifications et signale toujours un changement de clé. */
-export function openPush(x: PushCipher, stored: Uint8Array | undefined, me: Identity | null, signs: string[]): { body: Body } | { why: string } {
+export function openPush(x: PushCipher, stored: Uint8Array | undefined, me: Identity | null, signs: string[]): { body: Body; pinned: boolean } | { why: string } {
   const read = (key: Uint8Array | null | undefined) => (key ? openMessage(key, x.c, x.e, x.id, x.ct) : null)
   let m = read(stored)
   if (!m && x.k && me) {
@@ -255,8 +255,18 @@ export function openPush(x: PushCipher, stored: Uint8Array | undefined, me: Iden
   }
   if (!m) return { why: stored || (x.k && me) ? 'message indéchiffrable' : me ? 'clé de la conv absente' : 'chiffrement pas activé sur ce téléphone' }
   const { body, sig, signed } = m
-  if (body.u !== x.a || ![...signs, ...(x.s ?? [])].some((k) => sigOk(sig, signed, k))) return { why: 'signature non reconnue' }
-  return { body }
+  const pinned = body.u === x.a && signs.some((k) => sigOk(sig, signed, k))
+  if (body.u !== x.a || !(pinned || (x.s ?? []).some((k) => sigOk(sig, signed, k)))) return { why: 'signature non reconnue' }
+  return { body, pinned }
+}
+
+/** Chiffre et signe une réponse écrite dans la notif. Clé : celle du téléphone, sinon celle reçue avec la notif (k), que
+ *  l'appelant ne donne que si le message était signé par une clé déjà connue du téléphone (openPush : pinned) — le
+ *  serveur ne peut donc pas glisser une clé à lui. null = impossible ici, l'appli enverra la réponse à son ouverture. */
+export function sealReply(me: Identity, stored: Uint8Array | undefined, k: string | undefined, conv: string, epoch: number, clientId: string, text: string): string | null {
+  let key = stored
+  if (!key && k) try { key = sodium.crypto_box_seal_open(unb64(k), me.boxPk, me.boxSk) } catch { /* scellée pour une autre clé */ }
+  return key ? sealMessage(me, key, conv, epoch, clientId, { t: text, m: [], a: false }) : null
 }
 
 // ---------- Stockage local (IndexedDB, partagé avec le service worker) ----------

@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import {
   ready, b64, deriveIdentity, randomEntropy, makeEpoch, epochSigOk, openEpoch, sealMessage, openMessage, sigOk,
-  sealKeyFor, openSharedKey, safetyCode, passwordKeys, sealBackup, openBackup, sealFile, openFile, openPush, type Identity,
+  sealKeyFor, openSharedKey, safetyCode, passwordKeys, sealBackup, openBackup, sealFile, openFile, openPush, sealReply, type Identity,
 } from './core'
 
 let alice: Identity, bob: Identity, eve: Identity
@@ -125,5 +125,26 @@ describe('notifications', () => {
     expect('why' in openPush(x, undefined, eve, [])).toBe(true)
     expect(text(openPush({ ...x, a: 'eve' }, undefined, bob, []))).toBe('signature non reconnue')
     expect(text(openPush({ ...x, s: [b64(eve.signPk)] }, undefined, bob, []))).toBe('signature non reconnue')
+  })
+})
+
+describe('réponse écrite dans une notif', () => {
+  const setup = () => {
+    const { row, key } = makeEpoch(alice, 'conv', 1, members())
+    const ct = sealMessage(alice, key, 'conv', 1, 'm1', { t: 'coucou', m: [], a: false })
+    return { row, key, x: { c: 'conv', e: 1, id: 'm1', ct, a: 'alice', prefix: '', k: row.keys.bob.k, s: [b64(alice.signPk)] } }
+  }
+  it('clé reçue avec la notif : Alice lit la réponse de Bob, signée par lui', () => {
+    const { key, x } = setup()
+    expect(openPush(x, undefined, bob, [b64(alice.signPk)])).toMatchObject({ pinned: true })
+    const m = openMessage(key, 'conv', 1, 'r1', sealReply(bob, undefined, x.k, 'conv', 1, 'r1', 'salut')!)!
+    expect(m.body).toMatchObject({ t: 'salut', u: 'bob' })
+    expect(sigOk(m.sig, m.signed, b64(bob.signPk))).toBe(true)
+  })
+  it('auteur inconnu du téléphone (clé annoncée par le serveur) : lisible mais pas « pinned », donc pas de réponse', () => {
+    expect(openPush(setup().x, undefined, bob, [])).toMatchObject({ pinned: false })
+  })
+  it('clé scellée pour quelqu\'un d\'autre : pas de réponse possible', () => {
+    expect(sealReply(eve, undefined, setup().x.k, 'conv', 1, 'r1', 'salut')).toBeNull()
   })
 })

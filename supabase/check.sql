@@ -232,6 +232,9 @@ with c(ordre, fichier, type, a, b) as (values
   (54, 'event-reminders.sql', 'table', 'event_reminders', null), (54, 'event-reminders.sql', 'col', 'reminders', 'event_id'),
   (54, 'event-reminders.sql', 'fn', 'queue_event_reminders', null), (54, 'event-reminders.sql', 'cron', 'event-reminders', null),
   (54, 'event-reminders.sql', 'noexec', 'public.queue_event_reminders(timestamp with time zone)', null),
+  (55, 'notifs.sql',        'trg',    'on_reaction_push', null), (55, 'notifs.sql', 'fn', 'unread_counts', null),
+  (55, 'notifs.sql',        'noexec', 'public.notif_read(uuid, uuid, timestamp with time zone)', null),
+  (55, 'notifs.sql',        'noexec', 'public.notif_reply(uuid, uuid, integer, uuid, text, timestamp with time zone)', null),
 
   -- contrôles généraux (pas un fichier) : toutes les tables protégées par RLS, aucun compte de test (outils/seed.sql)
   (99, 'contrôles généraux', 'rls', 'public', null), (99, 'contrôles généraux', 'notest', null, null),

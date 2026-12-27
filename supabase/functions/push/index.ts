@@ -319,13 +319,85 @@ async function sendCancelled(message_id: number, conv: string, actor: string, at
   return Response.json({ sent: results.filter((r) => r.status === 'fulfilled').length, total: results.length })
 }
 
+// ---------- Boutons des notifs : répondre / marquer comme lu (notifs.sql) ----------
+// Le service worker n'a pas la session de l'appli. Chaque notif de message porte donc un ticket signé par ce serveur :
+// tel compte, telle conv, lue jusqu'à tel message, 7 jours. Il ne permet que ces deux actions, et la réponse arrive déjà
+// chiffrée et signée par le téléphone : même volé, un ticket ne permet ni de lire ni de se faire passer pour quelqu'un.
+type Ticket = { u: string; c: string; at: string; x: number }
+const enc = new TextEncoder()
+const b64u = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+const unb64u = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))
+const ticketKey = () => crypto.subtle.importKey('raw', enc.encode(`LPG-notif-ticket-v1|${Deno.env.get('PUSH_SECRET')}`), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify'])
+async function makeTicket(t: Ticket) {
+  const p = b64u(enc.encode(JSON.stringify(t)))
+  return `${p}.${b64u(new Uint8Array(await crypto.subtle.sign('HMAC', await ticketKey(), enc.encode(p))))}`
+}
+async function readTicket(s: unknown): Promise<Ticket | null> {
+  if (typeof s !== 'string' || s.length > 1000 || !Deno.env.get('PUSH_SECRET')) return null
+  try {
+    const [p, sig] = s.split('.')
+    if (!await crypto.subtle.verify('HMAC', await ticketKey(), unb64u(sig), enc.encode(p))) return null
+    const t = JSON.parse(new TextDecoder().decode(unb64u(p))) as Ticket
+    return t.x > Date.now() ? t : null
+  } catch { return null }
+}
+async function notifAction(b: { event: string; ticket?: unknown; client_id?: unknown; epoch?: unknown; ciphertext?: unknown }) {
+  const say = (result: string, status = 200) => Response.json({ result }, { status, headers: cors })
+  const t = await readTicket(b.ticket)
+  if (!t) return say('denied', 403)
+  if (b.event === 'notif_read') {
+    const { error } = await db.rpc('notif_read', { uid: t.u, conv: t.c, upto: t.at })
+    return error ? say('error', 500) : say('ok')
+  }
+  if (typeof b.client_id !== 'string' || !/^[0-9a-f-]{36}$/.test(b.client_id) || !Number.isInteger(b.epoch)
+    || typeof b.ciphertext !== 'string' || !b.ciphertext || b.ciphertext.length > 24000) return say('denied', 400)
+  const { data, error } = await db.rpc('notif_reply', { uid: t.u, conv: t.c, ep: b.epoch, cid: b.client_id, ct: b.ciphertext, upto: t.at })
+  if (error) console.error('notif_reply', error.message)
+  // refus de la base (limite de débit, base pleine…) : la réponse reste sur le téléphone, l'appli affichera l'erreur
+  return say(error ? 'retry' : String(data))
+}
+
+/** Réaction à un message : notif à son auteur, avec le début de son message (déchiffré par son téléphone) */
+async function sendReaction(message_id: number, actor: string, emoji: string) {
+  await new Promise((r) => setTimeout(r, 3000))  // réaction retirée ou changée aussitôt : pas de notif pour celle-ci
+  const [{ data: react }, { data: msg }] = await Promise.all([
+    db.from('message_reactions').select('emoji').eq('message_id', message_id).eq('user_id', actor).maybeSingle(),
+    db.from('messages').select('*').eq('id', message_id).maybeSingle(),
+  ])
+  if (!react || react.emoji !== emoji || !msg?.author_id || msg.author_id === actor || msg.deleted_at || msg.kind !== 'msg') return new Response('nothing')
+  const user = msg.author_id as string, conv = msg.conversation_id as string
+  const [{ data: c }, { data: who }, { data: member }, { data: subs }, ep, sk] = await Promise.all([
+    db.from('conversations').select('is_group, name, avatar_url').eq('id', conv).single(),
+    db.from('profiles').select('display_name, avatar_url').eq('id', actor).single(),
+    db.from('members').select('notify_all').eq('conversation_id', conv).eq('user_id', user).maybeSingle(),
+    db.from('push_subscriptions').select('*').eq('user_id', user),
+    db.from('conv_epochs').select('keys').eq('conversation_id', conv).eq('epoch', msg.epoch ?? 0).maybeSingle(),
+    db.from('user_keys').select('sign_pk').eq('user_id', user).order('created_at', { ascending: false }).limit(2),
+  ])
+  const base = { event: 'reaction', message_id, conv }
+  if (!member) return new Response('not a member')
+  if (!member.notify_all) { await writeLog([{ ...base, user_id: user, note: 'pas envoyée : « Tous les messages » décoché dans cette conv' }]); return new Response('muted') }
+  const name = who?.display_name ?? "Quelqu'un"
+  const lead = c?.is_group ? `${name} ${emoji}` : emoji
+  const plain = { title: c?.is_group ? c.name : name, body: `${lead} à ton message`, url: `/c/${conv}`, tag: `${conv}-reaction`,
+    av: (c?.is_group ? c.avatar_url : who?.avatar_url) ?? null, g: !!c?.is_group }
+  const e2ee = msg.ciphertext ? { c: conv, e: msg.epoch, id: msg.client_id, ct: msg.ciphertext, a: user, prefix: `${lead} : `,
+    k: (ep.data?.keys as Record<string, { k: string }> | undefined)?.[user]?.k, s: (sk.data ?? []).map((r) => r.sign_pk as string) } : undefined
+  const results = await sendAll(subs ?? [], fits([{ ...plain, e2ee }, plain]))
+  await writeLog(logRows(base, [user], subs ?? [], results))
+  return Response.json({ sent: results.filter((r) => r.status === 'fulfilled').length })
+}
+
 const TOOL_PATH: Record<string, string> = { list: 'notes', ledger: 'accounts', poll: 'polls', event: 'calendar', santa: 'santa' }
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
-  if (!req.headers.get('x-push-secret')) return sendTest(req)
+  if (!req.headers.get('x-push-secret')) {
+    const b = await req.json().catch(() => ({}))
+    return b?.event === 'notif_reply' || b?.event === 'notif_read' ? notifAction(b) : sendTest(req)
+  }
   if (req.headers.get('x-push-secret') !== Deno.env.get('PUSH_SECRET')) return new Response('forbidden', { status: 403 })
-  const body = await req.json() as { event: 'message' | 'pin' | 'reminders' | 'usage' | 'purge' | 'purge_file' | 'purge_event_file' | 'purge_paths' | 'invite' | 'santa' | 'santa_mails' | 'shared' | 'deleted' | 'cancelled' | 'new_user'; message_id: number; at?: string; user_id?: string; title?: string; body?: string; event_id?: string; santa_id?: string; actor?: string; kind?: string; tool_id?: string; to?: string[]; pct?: number; conv?: string; file?: string; bucket?: string; paths?: unknown }
+  const body = await req.json() as { event: 'message' | 'pin' | 'reminders' | 'usage' | 'purge' | 'purge_file' | 'purge_event_file' | 'purge_paths' | 'invite' | 'santa' | 'santa_mails' | 'shared' | 'deleted' | 'cancelled' | 'new_user' | 'reaction'; emoji?: string; message_id: number; at?: string; user_id?: string; title?: string; body?: string; event_id?: string; santa_id?: string; actor?: string; kind?: string; tool_id?: string; to?: string[]; pct?: number; conv?: string; file?: string; bucket?: string; paths?: unknown }
   const { event, message_id } = body
   if (event === 'pin') return new Response('ignored')  // plus de notif d'épinglage (base dont push.sql n'a pas été relancé)
   if (event === 'reminders') return sendReminders()
@@ -338,6 +410,7 @@ Deno.serve(async (req) => {
   if (event === 'deleted') return sendDeleted(message_id)
   if (event === 'cancelled') return sendCancelled(message_id, body.conv ?? '', body.actor ?? '', body.at ?? '')
   if (event === 'new_user') return sendNewUser(body.user_id ?? '', body.title ?? '👤 Nouveau compte', body.body ?? '')
+  if (event === 'reaction') return sendReaction(message_id, body.actor ?? '', body.emoji ?? '')
   if (event === 'santa') return sendSanta(body.santa_id ?? '', body.actor)
   if (event === 'santa_mails') return sendSantaMails(body.santa_id ?? '')
   if (event === 'shared') return sendShared(body.kind ?? '', body.tool_id ?? '', body.actor ?? '', body.to ?? [])
@@ -352,6 +425,11 @@ Deno.serve(async (req) => {
 
 /** Taille maximale du contenu d'un push, avec de la marge (4096 octets moins l'en-tête de chiffrement) */
 const PUSH_MAX = 3900
+/** La première version qui tient dans un push (de la plus complète à la plus courte) */
+const fits = (versions: object[]) => {
+  const all = versions.map((p) => JSON.stringify(p))
+  return all.find((p) => new TextEncoder().encode(p).length <= PUSH_MAX) ?? all[all.length - 1]
+}
 
 async function sendMessage(event: string, message_id: number) {
   let { data: msg } = await db.from('messages').select('*').eq('id', message_id).single()
@@ -366,9 +444,9 @@ async function sendMessage(event: string, message_id: number) {
   const actorId = msg.author_id
 
   const [{ data: conv }, membersRes, { data: actor }] = await Promise.all([
-    db.from('conversations').select('id, name, is_group').eq('id', msg.conversation_id).single(),
+    db.from('conversations').select('id, name, is_group, avatar_url').eq('id', msg.conversation_id).single(),
     db.from('members').select('user_id, notify_all, notify_mentions, notify_tools, profiles(notify_tools_default)').eq('conversation_id', msg.conversation_id),
-    db.from('profiles').select('display_name').eq('id', actorId).single(),
+    db.from('profiles').select('display_name, avatar_url').eq('id', actorId).single(),
   ])
   // activity.sql pas encore lancé (colonnes absentes) : on relit sans les réglages d'activité plutôt que de ne rien envoyer
   const members: { user_id: string; notify_all: boolean; notify_mentions: boolean; notify_tools?: string[] | null; profiles?: unknown }[] =
@@ -424,17 +502,27 @@ async function sendMessage(event: string, message_id: number) {
   // Activité d'un outil : souvent masquée dans le chat (réglage par défaut) → la notif ouvre l'outil lui-même,
   // sinon on arrive dans un chat où rien n'est visible
   const toolPage = msg.tool_id && TOOL_PATH[msg.tool as string] ? `/${TOOL_PATH[msg.tool as string]}/${msg.tool_id}` : `/c/${msg.conversation_id}`
+  // Photo de l'ami ou du groupe, ticket des boutons, et nombre de non-lus (iPhone : pastille de l'icône)
+  const look = { av: (conv?.is_group ? conv.avatar_url : actor?.avatar_url) ?? null, g: !!conv?.is_group }
+  const users = [...new Set((subs ?? []).map((s) => s.user_id as string))]
+  const tickets = msg.kind === 'msg' && event === 'message'
+    ? new Map(await Promise.all(users.map(async (u) => [u, await makeTicket({ u, c: msg.conversation_id, at: msg.created_at, x: Date.now() + 7 * 86400e3 })] as const))) : new Map<string, string>()
+  const phones = [...new Set((subs ?? []).filter((s) => s.endpoint.includes('.push.apple.com/')).map((s) => s.user_id as string))]
+  const counts = phones.length ? (await db.rpc('unread_counts', { uids: phones })).data as { user_id: string; n: number }[] | null : null
+  const unread = new Map((counts ?? []).map((r) => [r.user_id, r.n]))
   const payload = msg.kind === 'member'
-    ? JSON.stringify({ title, body: short(msg.content ?? ''), url: `/c/${msg.conversation_id}`, tag: `${msg.conversation_id}-member`, ...seen, ...mid })
+    ? JSON.stringify({ title, body: short(msg.content ?? ''), url: `/c/${msg.conversation_id}`, tag: `${msg.conversation_id}-member`, ...seen, ...mid, ...look })
     : msg.kind === 'activity'
-    ? JSON.stringify({ title, body: `${who} · ${short(msg.tool_name ?? '', 40)} : ${short(msg.content ?? '', 100)}`, url: toolPage, tag: `${msg.conversation_id}-activity`, ...mid })
+    ? JSON.stringify({ title, body: `${who} · ${short(msg.tool_name ?? '', 40)} : ${short(msg.content ?? '', 100)}`, url: toolPage, tag: `${msg.conversation_id}-activity`, ...mid, ...look })
     : (sub: Sub) => {
-      const plain = { title, body: text, url: `/c/${msg.conversation_id}`, tag: `${msg.conversation_id}-${event}`, ...(event === 'message' ? seen : {}), ...mid }
-      if (!msg.ciphertext) return JSON.stringify(plain)
+      const plain = { title, body: text, url: `/c/${msg.conversation_id}`, tag: `${msg.conversation_id}-${event}`, ...(event === 'message' ? seen : {}), ...mid, un: unread.get(sub.user_id ?? '') }
+      const full = { ...plain, ...look, tk: tickets.get(sub.user_id ?? '') }
+      if (!msg.ciphertext) return JSON.stringify(full)
       const e2ee = { c: msg.conversation_id, e: msg.epoch, id: msg.client_id, ct: msg.ciphertext, a: msg.author_id, prefix }
-      // Un push est limité à 4096 octets une fois chiffré : on joint ce qui tient (tout, sinon sans les clés, sinon texte neutre)
-      return [{ ...plain, e2ee: { ...e2ee, k: sealed[sub.user_id ?? '']?.k, s: signs } }, { ...plain, e2ee }]
-        .map((p) => JSON.stringify(p)).find((p) => new TextEncoder().encode(p).length <= PUSH_MAX) ?? JSON.stringify(plain)
+      // Un push est limité à 4096 octets une fois chiffré : on joint ce qui tient (tout, sinon sans photo ni boutons,
+      // sinon sans les clés, sinon texte neutre)
+      const keys = { ...e2ee, k: sealed[sub.user_id ?? '']?.k, s: signs }
+      return fits([{ ...full, e2ee: keys }, { ...plain, e2ee: keys }, { ...plain, e2ee }, full])
     }
 
   const results = await sendAll(subs ?? [], payload)
