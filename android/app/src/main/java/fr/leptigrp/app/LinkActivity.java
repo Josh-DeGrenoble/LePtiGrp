@@ -8,7 +8,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.widget.Toast;
 
-/** Lien leptigrp://link?token=…&lat=… envoyé par LePtiGrp : enregistre les réglages. Avec add=day|week, Android propose aussitôt de poser le widget,
+/** Lien leptigrp://link?token=…&lat=… envoyé par LePtiGrp : enregistre les réglages. Avec add=day|week|big, Android propose aussitôt de poser le widget,
  *  sans passer par la liste des widgets. Activité transparente : l'appli doit être au premier plan pour cette demande. */
 public class LinkActivity extends Activity {
     private Class<?> add;
@@ -19,7 +19,7 @@ public class LinkActivity extends Activity {
         Uri u = getIntent().getData();
         if (u != null && "leptigrp".equals(u.getScheme()) && "link".equals(u.getHost())) {
             String k = u.getQueryParameter("add");
-            add = "day".equals(k) ? DayWidget.class : "week".equals(k) ? WeekWidget.class : null;
+            add = "day".equals(k) ? DayWidget.class : "week".equals(k) ? WeekWidget.class : "big".equals(k) ? BigWidget.class : null;
             save(u);
         }
         if (add == null) finish();
@@ -52,6 +52,8 @@ public class LinkActivity extends Activity {
         }
         String theme = u.getQueryParameter("theme");
         if (theme != null && theme.matches("auto|light|dark")) e.putString("theme", theme);
+        String glass = u.getQueryParameter("glass");
+        if (glass != null && glass.matches("black|white")) e.putString("glass", glass);
         String lat = u.getQueryParameter("lat"), lon = u.getQueryParameter("lon");
         String num = "-?\\d{1,3}(\\.\\d{1,6})?";
         if (lat != null && lon != null && lat.matches(num) && lon.matches(num)) {

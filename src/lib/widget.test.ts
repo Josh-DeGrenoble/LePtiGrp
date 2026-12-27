@@ -8,7 +8,7 @@ vi.mock('./supabase', () => ({ supabase: {
 const store = new Map<string, string>()
 vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) })
 vi.stubGlobal('location', { origin: 'https://x.fr' })
-const { widgetIntent, linkWidget } = await import('./widget')
+const { widgetIntent, linkWidget, setGlass } = await import('./widget')
 const parse = (u: string) => new URL(u.split('#Intent')[0].replace('intent://', 'https://')).searchParams
 
 describe('lien vers les widgets Android', () => {
@@ -27,6 +27,12 @@ describe('lien vers les widgets Android', () => {
     store.set('weather', JSON.stringify({ on: false, city: { name: 'Lyon', lat: 1, lon: 2 } }))
     const q = parse(widgetIntent('abc', undefined, 'https://x.fr'))
     expect(q.has('lat')).toBe(false); expect(q.has('add')).toBe(false)
+  })
+  it('widget 4 × 3 : fond noir par défaut, blanc au choix', () => {
+    const glass = () => parse(widgetIntent('abc', 'big', 'https://x.fr')).get('glass')
+    expect(glass()).toBe('black')
+    setGlass('white')
+    expect(glass()).toBe('white')
   })
   it('garde le jeton du téléphone, sauf s’il est révoqué ou à un autre compte', async () => {
     const token = async () => { calls.length = 0; return parse(await linkWidget('week')).get('token') }

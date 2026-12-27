@@ -28,7 +28,7 @@ final class Draw {
     final Bitmap bitmap;
     private final Canvas c;
     private final float W, H;
-    private final boolean dark, clear, glass;
+    private final boolean dark, glass;
     private final int today;
     private final int bg, surface, text, muted, solo, c1, c2, c3, on1, danger;
     private final Typeface bold;
@@ -36,13 +36,10 @@ final class Draw {
     private final TextPaint t = new TextPaint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
     private float w, h;
 
-    /** back : fond du widget, plein | clear (aucun fond, texte blanc ombré) | smoke (voile sombre) | milk (voile clair) */
-    Draw(Context x, Store s, int widthDp, int heightDp, boolean night) {
-        String back = s.p.getString("back", "plein");
-        clear = back.equals("clear");
-        glass = !back.equals("plein");
-        boolean smoke = back.equals("smoke"), milk = back.equals("milk"), dark = glass ? !milk : night;
-        this.dark = dark;
+    Draw(Context x, Store s, int widthDp, int heightDp, boolean dark) { this(x, s, widthDp, heightDp, dark, false); }
+    /** glass : fond noir ou blanc à moitié transparent, posé sur la photo du téléphone */
+    Draw(Context x, Store s, int widthDp, int heightDp, boolean dark, boolean glass) {
+        this.dark = dark; this.glass = glass;
         W = widthDp; H = heightDp;
         float density = x.getResources().getDisplayMetrics().density;
         // Android refuse les images de widget trop lourdes : 1200 px de large suffisent
@@ -50,8 +47,8 @@ final class Draw {
         bitmap = Bitmap.createBitmap(Math.max(1, Math.round(widthDp * k)), Math.max(1, Math.round(heightDp * k)), Bitmap.Config.ARGB_8888);
         c = new Canvas(bitmap);
         c.scale(k, k);
-        bg = Color.parseColor(clear ? "#00000000" : smoke ? "#80000000" : milk ? "#80ffffff" : dark ? "#111318" : "#ffffff");
-        surface = Color.parseColor(clear ? "#59000000" : smoke ? "#33ffffff" : milk ? "#8cffffff" : dark ? "#1c1f26" : "#f2f3f5");
+        bg = Color.parseColor(glass ? dark ? "#80000000" : "#80ffffff" : dark ? "#111318" : "#ffffff");
+        surface = Color.parseColor(glass ? dark ? "#33ffffff" : "#8cffffff" : dark ? "#1c1f26" : "#f2f3f5");
         text = Color.parseColor(glass && dark ? "#ffffff" : dark ? "#eceef2" : "#16181d"); muted = Color.parseColor(glass ? dark ? "#f3f5f8" : "#1f242d" : dark ? "#9aa1ad" : "#6b7280");
         danger = Color.parseColor(dark ? "#fb7185" : "#e11d48");
         c1 = s.color("c1", "#1a8cc2");
@@ -66,7 +63,7 @@ final class Draw {
             try { r = x.getResources().getDimension(android.R.dimen.system_app_widget_background_radius) / density; } catch (Resources.NotFoundException e) { /* valeur par défaut */ }
         }
         p.setColor(bg);
-        if (!clear) c.drawRoundRect(0, 0, W, H, r, r, p);
+        c.drawRoundRect(0, 0, W, H, r, r, p);
     }
 
     /** Réduit tout si la case est plus petite que le dessin d'origine */
@@ -106,44 +103,53 @@ final class Draw {
         }
     }
 
-    // ---------- 4 × 3 : heure, météo, calendrier, événements à venir ----------
+    // ---------- 4 × 3 : heure, météo, calendrier, événements ----------
+    /** Échelle du 4 × 3 : BigWidget en a besoin pour placer l'horloge, qui n'est pas dans l'image */
+    static float bigScale(int w, int h) { return Math.min(1.25f, Math.min(w / 320f, h / 236f)); }
+
     void big(Model m, LocalTime now) {
-        fit(320, 236, 1.07f);
-        float unit = Math.min(h, 236) / 252,  // plus haut : la place en plus va aux événements
-            y1 = 70 * unit, y2 = 122 * unit, y3 = 190 * unit;
+        fit(320, 236, 1.25f);
+        float unit = h / 252, y1 = 70 * unit, y2 = 122 * unit, y3 = 190 * unit;  // mêmes proportions que les zones de widget_big.xml
         LocalDate d = m.day(m.sel);
         Wx wx = m.weather.days.get(d);
-        float mid = y1 / 2 + 5;
-        put(String.format("%02d:%02d", now.getHour(), now.getMinute()), 16, mid + 17, 46, bold, text, Paint.Align.LEFT);
+        float mid = y1 / 2 + 5, bar = y1 + (y2 - y1) / 2;
         if (wx != null) {
             float x = w - 16;
             x -= put(wx.max + "°", x, mid + 10, 28, bold, text, Paint.Align.RIGHT) + 5;
             x -= put(wx.min + "° /", x, mid + 10, 18, Typeface.DEFAULT, muted, Paint.Align.RIGHT) + 6;
             icon(wx, x - 42, mid - 21, 42);
             Wx[] hours = m.weather.hours.get(d);
-            if (hours != null) bar(Wx.segments(hours), 16, w - 16, y1 + (y2 - y1) / 2, m.sel == 0 ? now.getHour() + now.getMinute() / 60f : -1);
-        } else put(!m.city ? "Touche ici pour choisir ta ville" : "La météo arrive…", w / 2, y1 + (y2 - y1) / 2 + 5, 14, Typeface.DEFAULT, muted, Paint.Align.CENTER);
+            if (hours != null) { bar(Wx.segments(hours), 16, w - 16, bar); onBar(m, d, now, Wx.segments(hours), 16, w - 16, bar); }
+        } else put(!m.city ? "Touche ici pour choisir ta ville" : "La météo arrive…", w / 2, bar + 5, 14, Typeface.DEFAULT, muted, Paint.Align.CENTER);
         calendar(m, y2 + (y3 - y2 - 60) / 2);
 
-        float line = 25, room = h - 6 - y3;
-        int lines = Math.max(2, (int) (room / line));
-        float ey = y3 + (room - line * lines) / 2 + line / 2;
-        List<Days.Event> evs = Days.on(m.events, d);
-        if (!m.linked) { put("Touche ici pour relier ton compte", w / 2, y3 + room / 2 + 5, 14, Typeface.DEFAULT_BOLD, today, Paint.Align.CENTER); return; }
-        if (evs.size() > lines) {  // journée chargée : 2 colonnes
-            int shown = Math.min(evs.size(), lines * 2);
-            float half = w / 2;
-            for (int i = 0; i < shown; i++) event(evs.get(i), d, i % 2 == 0 ? 16 : half + 7, i % 2 == 0 ? half - 7 : w - 16, ey + line * (i / 2), i == shown - 1 && evs.size() > shown ? "+" + (evs.size() - shown) : "");
-            return;
+        float line = 25 * unit, room = h - 6 - y3, ey = y3 + room / 2 - line / 2, half = w / 2;
+        List<Model.Next> evs = m.next();
+        if (!m.linked) put("Touche ici pour relier ton compte", half, y3 + room / 2 + 5, 14, Typeface.DEFAULT_BOLD, text, Paint.Align.CENTER);
+        else if (evs.isEmpty()) put("Rien de prévu", 16, y3 + room / 2 + 5, 14, Typeface.DEFAULT, muted, Paint.Align.LEFT);
+        else if (evs.size() <= 2) for (int i = 0; i < evs.size(); i++) event(evs.get(i).e, evs.get(i).day, 16, w - 16, ey + line * i, "", evs.get(i).day.equals(d) ? "" : dayName(evs.get(i).day));
+        else for (int i = 0; i < Math.min(4, evs.size()); i++)  // journée chargée : 2 colonnes
+            event(evs.get(i).e, d, i % 2 == 0 ? 16 : half + 7, i % 2 == 0 ? half - 7 : w - 16, ey + line * (i / 2), i == 3 && evs.size() > 4 ? "+" + (evs.size() - 4) : "", "");
+    }
+    /** Sur la barre météo : un curseur à l'heure actuelle et un point par événement du jour choisi */
+    private void onBar(Model m, LocalDate d, LocalTime now, List<Wx.Seg> segs, float x0, float x1, float mid) {
+        if (segs.isEmpty()) return;
+        int from = segs.get(0).from, to = segs.get(segs.size() - 1).to, ring = dark ? 0xb3000000 : 0xe6ffffff;
+        float u = (x1 - x0) / (to - from), y = mid + 5;
+        if (m.sel == 0 && now.getHour() >= from) {
+            float x = Math.max(x0 + 2, Math.min(x0 + (now.getHour() + now.getMinute() / 60f - from) * u, x1 - 2));
+            p.setColor(ring); c.drawRoundRect(x - 3.5f, y - 7.5f, x + 3.5f, y + 7.5f, 3.5f, 3.5f, p);
+            p.setColor(text); c.drawRoundRect(x - 2, y - 6, x + 2, y + 6, 2, 2, p);
         }
-        // d'abord le jour choisi, puis les suivants jusqu'à remplir les lignes
-        List<Days.Event> seen = new java.util.ArrayList<>();
-        for (int i = m.sel; i < Days.COUNT; i++) for (Days.Event e : Days.on(m.events, m.day(i))) {
-            if (seen.size() == lines || seen.contains(e)) continue;
-            event(e, m.day(i), 16, w - 16, ey + line * seen.size(), "", i == m.sel ? "" : dayName(m.day(i)));
-            seen.add(e);
+        float last = -100;
+        for (Days.Event e : Days.on(m.events, d)) {
+            if (e.time == null || !d.equals(Days.start(e, d))) continue;  // sans heure, ou commencé un autre jour
+            float at = Integer.parseInt(e.time.substring(0, 2)) + Integer.parseInt(e.time.substring(3, 5)) / 60f;
+            float x = Math.min(x1 - 4, Math.max(Math.max(x0 + 4, x0 + (at - from) * u), last + 8));  // même heure : côte à côte
+            p.setColor(ring); c.drawCircle(x, y, 5, p);
+            p.setColor(color(e)); c.drawCircle(x, y, 3.6f, p);
+            last = x;
         }
-        if (seen.isEmpty()) put("Rien de prévu", 16, y3 + room / 2 + 5, 14, Typeface.DEFAULT, muted, Paint.Align.LEFT);
     }
     /** « Lun. 28 » */
     private static String dayName(LocalDate d) {
@@ -174,7 +180,7 @@ final class Draw {
     private void event(Days.Event e, LocalDate d, float x, float right, float y, String more, String day) {
         p.setColor(color(e));
         c.drawRoundRect(x, y - 9, x + 3, y + 9, 1.5f, 1.5f, p);
-        if (!more.isEmpty()) right -= put(more, right, y + 5, 12, Typeface.DEFAULT_BOLD, c1, Paint.Align.RIGHT) + 6;
+        if (!more.isEmpty()) right -= put(more, right, y + 5, 12, Typeface.DEFAULT_BOLD, today, Paint.Align.RIGHT) + 6;
         String when = Days.when(e, d);
         if (!day.isEmpty() && e.end == null) when = when.isEmpty() ? day : day + " · " + when;
         if (!when.isEmpty()) right -= put(when, right, y + 5, 12, Typeface.DEFAULT, muted, Paint.Align.RIGHT) + 6;
@@ -184,9 +190,7 @@ final class Draw {
     }
 
     /** Barre de la journée : couleur du temps, icône au-dessus, heure de chaque changement en dessous */
-    private void bar(List<Wx.Seg> segs, float x0, float x1, float mid) { bar(segs, x0, x1, mid, -1); }
-    /** now : heure actuelle (18,8 = 18h48) marquée par un curseur, -1 = pas de curseur */
-    private void bar(List<Wx.Seg> segs, float x0, float x1, float mid, float now) {
+    private void bar(List<Wx.Seg> segs, float x0, float x1, float mid) {
         if (segs.isEmpty()) return;
         int[] colors = {0xfffbbf24, glass && !dark ? 0xff7c8797 : 0xffa9b2c0, 0xff3b9de0, glass && !dark ? 0xff5fb0ea : 0xff8ccbf7, dark ? 0xff8093b5 : 0xff475a78};
         int from = segs.get(0).from, to = segs.get(segs.size() - 1).to;
@@ -201,13 +205,6 @@ final class Draw {
             t.setTypeface(Typeface.DEFAULT); t.setTextSize(11);
             float lx = Math.min(a, x1 - t.measureText(label));
             if (lx > lastLabel + 4) lastLabel = lx + put(label, lx, mid + 19, 11, Typeface.DEFAULT, muted, Paint.Align.LEFT);
-        }
-        if (now >= from && now <= to) {
-            float x = Math.max(x0 + 2, Math.min(x0 + (now - from) * u, x1 - 2));
-            p.setColor(dark ? 0xb3000000 : 0xe6ffffff);
-            c.drawRoundRect(x - 3.5f, mid - 1.5f, x + 3.5f, mid + 13.5f, 3.5f, 3.5f, p);
-            p.setColor(text);
-            c.drawRoundRect(x - 2, mid, x + 2, mid + 12, 2, 2, p);
         }
     }
 
@@ -257,7 +254,6 @@ final class Draw {
 
     /** Points et traits sous les jours, comme sur l'accueil */
     private void marks(Model m, float left, float cw, float y) {
-        if (clear) p.setShadowLayer(2, 0, .5f, 0xcc000000);
         for (Days.Bar b : m.bars) {
             float a = left + cw * b.col + (b.first ? 5 : 0), z = left + cw * (b.col + b.len) - (b.last ? 5 : 0), top = y + b.lane * 6;
             p.setColor(color(b.e));
@@ -283,17 +279,12 @@ final class Draw {
                 c.drawCircle(cx + k * 7, cy, under ? 2.2f : 2.5f, p);
             }
         }
-        p.clearShadowLayer();
     }
 
     /** Écrit un texte et renvoie sa largeur */
     private float put(String s, float x, float y, float size, Typeface f, int color, Paint.Align align) {
-        if (glass && f == Typeface.DEFAULT) f = clear ? Typeface.DEFAULT_BOLD : MEDIUM;
+        if (glass && f == Typeface.DEFAULT) f = MEDIUM;  // texte fin peu lisible sur une photo
         t.setTypeface(f); t.setTextSize(size); t.setColor(color); t.setTextAlign(align);
-        if (clear) {  // halo large puis ombre nette : lisible sur un nuage comme sur un arbre
-            t.setShadowLayer(6, 0, 0, 0x99000000); c.drawText(s, x, y, t);
-            t.setShadowLayer(1.5f, 0, .7f, 0xe6000000);
-        }
         c.drawText(s, x, y, t);
         return t.measureText(s);
     }
