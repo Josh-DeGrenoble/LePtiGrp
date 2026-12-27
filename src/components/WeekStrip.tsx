@@ -4,6 +4,8 @@ import { supabase, type CalEvent } from '../lib/supabase'
 import { useMe } from '../lib/auth'
 import { readCache, useOnResume, writeCache } from '../lib/network'
 import { monthBars, occursOn, ymdOf } from '../lib/tools'
+import { eventColor, useCalColors } from '../lib/calColors'
+import { useBirthdays } from '../lib/birthdays'
 import { useWeather } from '../lib/weather'
 import { WeatherIcon } from './WeatherIcon'
 import { IconBack } from './Icons'
@@ -11,7 +13,6 @@ import { useLongPress } from './useLongPress'
 
 type Row = CalEvent & { event_replies?: { user_id: string; going: boolean }[]; event_files?: { id: string }[] }
 const DAYS = 60
-const scope = (e: Row) => e.conversation_id ? 'conv' : e.participants.length > 1 ? 'friends' : 'solo'
 
 /**
  * Accueil : barre des jours qui arrivent (petits ronds, point de couleur s'il y a un événement, trait continu s'il dure plusieurs jours), défilable,
@@ -20,7 +21,9 @@ const scope = (e: Row) => e.conversation_id ? 'conv' : e.participants.length > 1
 export function WeekStrip() {
   const nav = useNavigate()
   const me = useMe()
-  const [events, setEvents] = useState<Row[]>(() => readCache<Row[]>('calendar', []))
+  const [saved, setEvents] = useState<Row[]>(() => readCache<Row[]>('calendar', []))
+  const events: Row[] = [...saved, ...useBirthdays()]
+  const colors = useCalColors()
   const [away, setAway] = useState(false)
   const bar = useRef<HTMLDivElement>(null)
   const weather = useWeather()
@@ -39,7 +42,8 @@ export function WeekStrip() {
   const days = Array.from({ length: DAYS }, (_, i) => { const d = new Date(); d.setDate(d.getDate() + i); return ymdOf(d) })
   // événements de plusieurs jours : mêmes traits que le calendrier, sur une seule ligne de jours
   const bars = monthBars(days, events, DAYS)
-  const kind = (e: Row) => e.event_replies?.some((r) => r.user_id === me && !r.going) ? 'no' : scope(e)
+  const kind = (e: Row) => e.event_replies?.some((r) => r.user_id === me && !r.going) ? 'no' : ''
+  const tint = (e: Row) => ({ '--ev': eventColor(colors, e) }) as React.CSSProperties
   const hasWx = days.slice(0, 7).some((d) => weather[d])
   const toToday = () => bar.current?.scrollTo({ left: 0, behavior: 'smooth' })
 
@@ -69,8 +73,8 @@ export function WeekStrip() {
               {hasWx && <span className="day-temp" />}
             </>}
             <span className="day-marks">
-              {under.map((b) => <span key={b.e.id} className={`day-line ${kind(b.e)}${b.lane ? ' low' : ''}${b.first && b.col === i ? ' first' : ''}${b.last && b.col + b.len - 1 === i ? ' last' : ''}`} />)}
-              {dots.length > 0 && <span className={`day-pts${under.some((b) => !b.lane) ? ' low' : ''}`}>{dots.slice(0, 3).map((e) => <i key={e.id} className={kind(e)} />)}</span>}
+              {under.map((b) => <span key={b.e.id} style={tint(b.e)} className={`day-line ${kind(b.e)}${b.lane ? ' low' : ''}${b.first && b.col === i ? ' first' : ''}${b.last && b.col + b.len - 1 === i ? ' last' : ''}`} />)}
+              {dots.length > 0 && <span className={`day-pts${under.some((b) => !b.lane) ? ' low' : ''}`}>{dots.slice(0, 3).map((e) => <i key={e.id} style={tint(e)} className={kind(e)} />)}</span>}
             </span>
           </DayDot>
         })}

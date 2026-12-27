@@ -4,7 +4,7 @@ import { Link, useLocation, useMatch, useNavigate, useSearchParams } from 'react
 import { Screen } from '../components/Layout'
 import { BackButton, goBack } from '../components/BackButton'
 import { HeaderMenu } from '../components/HeaderMenu'
-import { IconBack, IconPlus, IconUser, IconUsers, IconUserPlus, IconCalendar, IconClip } from '../components/Icons'
+import { IconBack, IconPlus, IconUser, IconUsers, IconUserPlus, IconCalendar, IconClip, IconGear, IconGift } from '../components/Icons'
 import { Sheet, SheetAction } from '../components/Sheet'
 import { ShareChooser } from '../components/ShareChooser'
 import { EventForm, type EventFields } from '../components/EventForm'
@@ -18,20 +18,29 @@ import { cachedConversations, fetchConversations } from '../lib/myConversations'
 import { createTool, monthBars, nextOccurrence, occurrenceEnd, occurrenceStart, occursOn, spanOf, type Share } from '../lib/tools'
 import { EmptyState } from '../components/EmptyState'
 import { WeatherIcon } from '../components/WeatherIcon'
+import { calKind, eventColor, useCalColors } from '../lib/calColors'
+import { ageOn, useBirthdays, type BirthdayEvent } from '../lib/birthdays'
 import { useWeather } from '../lib/weather'
 
-type Row = CalEvent & { event_replies: { user_id: string; going: boolean }[]; event_files?: { id: string }[] }
+type Row = CalEvent & { event_replies: { user_id: string; going: boolean }[]; event_files?: { id: string }[]; birthday?: true }
 const DOW = ['L', 'M', 'M', 'J', 'V', 'S', 'D']
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+/** « À venir » : anniversaires des 60 prochains jours seulement (les autres se voient en changeant de mois) */
+const BIRTHDAYS_AHEAD = 60
 const hour = (t: string | null) => (t ? t.slice(0, 5).replace(':', 'h').replace(/h00$/, 'h') : '')
+
+const birthdayAge = (e: BirthdayEvent, on: string) => { const n = ageOn(e, on); return n ? `${n} an${n > 1 ? 's' : ''}` : '' }
 
 /** Calendrier : tous mes événements (perso, de mes convs, proposés par des amis), d'où que je l'ouvre */
 export default function CalendarPage() {
   const me = useMe()
   const nav = useNavigate()
   const st = useLocation().state as { from?: string; root?: string } | null
-  const [events, setEvents] = useState<Row[]>(() => readCache<Row[]>('calendar', []))
+  const [saved, setEvents] = useState<Row[]>(() => readCache<Row[]>('calendar', []))
   const [convs, setConvs] = useState<ConvSummary[]>(cachedConversations)
+  const events: Row[] = [...saved, ...useBirthdays()]
+  const colors = useCalColors()
+  const tint = (e: Row) => ({ '--ev': eventColor(colors, e) }) as React.CSSProperties
   const today = ymd(new Date())
   // /calendar?day=AAAA-MM-JJ (barre des jours de l'accueil) : ouvert sur ce jour
   const [params] = useSearchParams()
@@ -81,12 +90,11 @@ export default function CalendarPage() {
   useOnResume(load)
 
   const convName = new Map(convs.map((c) => [c.id, c.name ?? 'Discussion']))
-  // à qui s'adresse l'événement : une conv, des amis choisis, ou moi seul
-  const scope = (e: Row) => e.conversation_id ? 'conv' : e.participants.length > 1 ? 'friends' : 'solo'
   const refused = (e: Row) => e.event_replies.some((r) => r.user_id === me && !r.going)
   const Scope = ({ e }: { e: Row }) => {
-    const k = scope(e)
-    return <span className={`event-scope ${k}`}>
+    const k = calKind(e)
+    if (k === 'birthday') return <span className="event-scope"><IconGift size={13} />Anniversaire</span>
+    return <span className="event-scope">
       {k === 'conv' ? <IconUsers size={13} /> : k === 'friends' ? <IconUserPlus size={13} /> : <IconUser size={13} />}
       {k === 'conv' ? convName.get(e.conversation_id!) ?? 'Conversation' : k === 'friends' ? `${e.participants.length - 1} ami${e.participants.length > 2 ? 's' : ''}` : 'Perso'}
     </span>
@@ -114,6 +122,7 @@ export default function CalendarPage() {
 
   // chaque ligne = un événement à une date (la prochaine fois pour un événement récurrent)
   type Occ = { e: Row; on: string }
+  const soon = ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() + BIRTHDAYS_AHEAD))
   // un événement sur plusieurs jours n'apparaît qu'une fois (à son 1er jour)
   const uniq = (l: Occ[]) => l.filter((o, i) => l.findIndex((x) => x.e.id === o.e.id && x.on === o.on) === i)
   const inMonth = (on: boolean) => uniq(cells.filter((d): d is string => !!d && (on ? d < today : d >= today))
@@ -122,7 +131,7 @@ export default function CalendarPage() {
     : monthOnly ? (past ? inMonth(true).reverse() : inMonth(false))
     : past ? events.filter((e) => !nextOccurrence(e, today))
         .map((e) => ({ e, on: e.repeat ? e.repeat_until ?? e.day : e.day })).sort((a, b) => b.on.localeCompare(a.on))
-    : events.map((e) => ({ e, on: nextOccurrence(e, today) })).filter((o): o is Occ => !!o.on)
+    : events.map((e) => ({ e, on: nextOccurrence(e, today) })).filter((o): o is Occ => !!o.on && (!o.e.birthday || o.on <= soon))
         .sort((a, b) => a.on.localeCompare(b.on) || (a.e.at_time ?? '').localeCompare(b.e.at_time ?? ''))
   const list = occs
   const groups = new Map<string, Occ[]>()
@@ -131,10 +140,16 @@ export default function CalendarPage() {
     groups.set(k, [...(groups.get(k) ?? []), o])
   }
   // hors ligne, un événement partagé s'ouvre en lecture seule
-  const open = (e: Row) => nav(`/calendar/${e.id}`, { state: { from: '/calendar', root: st?.root } })
+  const open = async (e: Row) => {
+    if (!e.birthday) return nav(`/calendar/${e.id}`, { state: { from: '/calendar', root: st?.root } })
+    // anniversaire : ouvre la conversation avec cet ami, pour lui souhaiter
+    const { data, error } = await supabase.rpc('get_or_create_dm', { friend: (e as BirthdayEvent).friend_id })
+    if (error) notify(errMsg(error)); else nav(`/c/${data}`)
+  }
 
   return (
-    <Screen header={<><BackButton to={st?.from ?? '/'} /><h1>Calendrier</h1><HeaderMenu /></>}>
+    <Screen header={<><BackButton to={st?.from ?? '/'} /><h1>Calendrier</h1>
+      <button className="icon-btn" onClick={() => nav('/calendar/settings')} aria-label="Réglages du calendrier"><IconGear size={22} /></button><HeaderMenu /></>}>
       <div className="card cal-month" {...swipe}>
         <div className="dp-head">
           <button className="icon-btn" onClick={() => shift(-1)} aria-label="Mois précédent"><IconBack size={20} /></button>
@@ -153,11 +168,11 @@ export default function CalendarPage() {
             return <button key={d} style={area(i)} className={`dp-day cal-day${d === picked ? ' on' : ''}${d === today ? ' today' : ''}${d < today ? ' past' : ''}`}
               onClick={() => setPicked(d === picked ? null : d)}>
               {Number(d.slice(8))}
-              {dots.length > 0 && <span className={`cal-dots${at}`}>{dots.slice(0, 3).map((e) => <i key={e.id} className={refused(e) ? 'no' : scope(e)} />)}</span>}
+              {dots.length > 0 && <span className={`cal-dots${at}`}>{dots.slice(0, 3).map((e) => <i key={e.id} style={tint(e)} className={refused(e) ? 'no' : ''} />)}</span>}
             </button>
           })}
-          {bars.map((b) => <span key={`${b.e.id}-${b.week}-${b.col}`} style={area(b.week * 7 + b.col, b.len)} aria-hidden
-            className={`cal-bar ${refused(b.e) ? 'no' : scope(b.e)}${b.lane ? ' low' : ''}${b.first ? ' first' : ''}${b.last ? ' last' : ''}`} />)}
+          {bars.map((b) => <span key={`${b.e.id}-${b.week}-${b.col}`} style={{ ...area(b.week * 7 + b.col, b.len), ...tint(b.e) }} aria-hidden
+            className={`cal-bar ${refused(b.e) ? 'no' : ''}${b.lane ? ' low' : ''}${b.first ? ' first' : ''}${b.last ? ' last' : ''}`} />)}
         </div>
       </div>
 
@@ -191,13 +206,13 @@ export default function CalendarPage() {
               // plusieurs jours : le dernier jour prend la place du jour de la semaine (avec son mois au-delà de 4 semaines, sinon « 30 → 2 » suffit)
               const end = spanOf(e) ? new Date(`${occurrenceEnd(e, on)}T12:00:00`) : null
               return (
-                <button key={e.id + on} className={`settings-row event-row${mine && !mine.going ? ' refused' : ''}`} onClick={() => open(e)}>
+                <button key={e.id + on} className={`settings-row event-row${mine && !mine.going ? ' refused' : ''}`} style={tint(e)} onClick={() => open(e)}>
                   <span className="event-date"><b>{d.getDate()}</b>{end
                     ? <small className="event-end">→ {end.toLocaleDateString('fr-FR', { day: 'numeric', ...(spanOf(e) >= 28 && { month: 'short' }) })}</small>
                     : <small>{d.toLocaleDateString('fr-FR', { weekday: 'short' })}</small>}</span>
                   <span className="event-main">
                     <span className="note-name">{e.title}</span>
-                    <small className="muted"><Scope e={e} />{e.event_files?.length ? <span className="event-clip" aria-label="Fichier joint"><IconClip /></span> : null}{[e.repeat ? '🔁' : '', hour(e.at_time), e.place].filter(Boolean).join(' · ')}{yes ? ` · ${yes} ✓` : ''}</small>
+                    <small className="muted"><Scope e={e} />{e.event_files?.length ? <span className="event-clip" aria-label="Fichier joint"><IconClip /></span> : null}{[e.birthday ? birthdayAge(e as BirthdayEvent, on) : e.repeat ? '🔁' : '', hour(e.at_time), e.place].filter(Boolean).join(' · ')}{yes ? ` · ${yes} ✓` : ''}</small>
                   </span>
                   {e.participants.length > 1 || e.conversation_id
                     ? <span className={`event-me ${mine ? (mine.going ? 'yes' : 'no') : 'wait'}`}>{mine ? (mine.going ? '✓' : '✗') : '?'}</span>
