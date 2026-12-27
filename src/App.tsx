@@ -42,6 +42,7 @@ const pages = {
   Privacy: () => import('./pages/Privacy'),
   JoinCircle: () => import('./pages/JoinCircle'),
   WeatherPage: () => import('./pages/WeatherPage'),
+  WeatherSettingsPage: () => import('./pages/WeatherSettingsPage'),
   WidgetPage: () => import('./pages/WidgetPage'),
 }
 const Friends = lazy(pages.Friends)
@@ -64,6 +65,7 @@ const Confirmed = lazy(pages.Confirmed)
 const Privacy = lazy(pages.Privacy)
 const JoinCircle = lazy(pages.JoinCircle)
 const WeatherPage = lazy(pages.WeatherPage)
+const WeatherSettingsPage = lazy(pages.WeatherSettingsPage)
 const WidgetPage = lazy(pages.WidgetPage)
 export function preloadPages() {
   const run = () => Object.values(pages).forEach((load) => load().catch(() => {}))
@@ -133,6 +135,8 @@ function Routed() {
       <Route path="/admin" element={<AdminPage />} />
       <Route path="/tableau" element={<Navigate to="/" replace />} />
       <Route path="/calendar" element={<CalendarPage />} />
+      <Route path="/meteo" element={<WeatherPage />} />
+      <Route path="/meteo/reglages" element={<WeatherSettingsPage />} />
       <Route path="/meteo/:day" element={<WeatherPage />} />
       <Route path="/widget" element={<WidgetPage />} />
       <Route path="/calendar/new" element={<CalendarPage />} />

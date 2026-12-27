@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useLocation, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Screen } from '../components/Layout'
 import { BackButton } from '../components/BackButton'
 import { WeatherIcon } from '../components/WeatherIcon'
 import { EmptyState } from '../components/EmptyState'
-import { IconSun } from '../components/Icons'
+import { IconGear, IconSun } from '../components/Icons'
 import { ymdOf } from '../lib/tools'
-import { describe, mixOf, PRECIP_NAME, precipOf, rainLine, rainMm, useWeatherDetail, type DayDetail, type Precip, type WxKind } from '../lib/weather'
+import { cityKey, describe, getWeatherSettings, hasCity, mixOf, pickCity, setWeatherSettings, PRECIP_NAME, precipOf, rainLine, rainMm, useWeatherDetail, type DayDetail, type Precip, type WxKind } from '../lib/weather'
 
 const NB = '\u00a0'  // espace insécable classique (Sora n'a pas l'espace fine)
 const deg = (n: number) => `${Math.round(n) || 0}°`  // « || 0 » : jamais « -0° »
@@ -35,7 +35,11 @@ const COLOR = { 'Température': '#e08a00', Pluie: '#3b82f6', Vent: '#0f9488' }
 export default function WeatherPage() {
   const { day: start = ymdOf(new Date()) } = useParams()
   const st = useLocation().state as { from?: string } | null
-  const { city, days, error } = useWeatherDetail()
+  const { city, days, error, retry } = useWeatherDetail()
+  const nav = useNavigate(), { pathname } = useLocation()
+  const settings = getWeatherSettings()
+  // favorites en haut ; la ville affichée s'y ajoute si elle n'en est pas une
+  const cities = !city || !settings.favs.length ? [] : hasCity(settings.favs, city) ? settings.favs : [city, ...settings.favs]
   const [day, setDay] = useState(start)
   const [tab, setTab] = useState<Tab>('Température')
   const [pick, setPick] = useState<number | null>(null)  // heure touchée sur le graphique
@@ -59,11 +63,16 @@ export default function WeatherPage() {
 
   const fallback = Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() + i); return ymdOf(d) })
   return (
-    <Screen header={<><BackButton to={st?.from ?? '/'} /><h1 className="wx-title">Météo{city && <small>{city.name}</small>}</h1><span className="icon-btn" /></>}>
-      {!city ? <EmptyState icon={<IconSun size={36} />} title="Pas de ville choisie"
-          text="Choisis ta ville dans les paramètres pour voir la météo."
-          action={<Link to="/settings" className="btn primary">Paramètres</Link>} />
+    <Screen header={<><BackButton to={st?.from ?? '/'} /><h1 className="wx-title">Météo{city && <small>{city.name}</small>}</h1>
+      <button className="icon-btn" aria-label="Réglages météo" onClick={() => nav('/meteo/reglages', { state: { from: pathname } })}><IconGear /></button></>}>
+      {!city ? <EmptyState icon={<IconSun size={36} />} title={settings.on ? 'Pas de ville choisie' : 'Météo désactivée'}
+          text={settings.on ? 'Choisis ta ville pour voir la météo.' : 'Réactive-la dans les réglages de la météo.'}
+          action={<Link to="/meteo/reglages" state={{ from: pathname }} className="btn primary">{settings.on ? 'Choisir une ville' : 'Réglages météo'}</Link>} />
         : <>
+          {cities.length > 1 && <div className="wx-cities">
+            {cities.map((c) => { const on = cityKey(c) === cityKey(city); return <button key={cityKey(c)} className={`pref-chip${on ? ' on' : ''}`} aria-pressed={on}
+              onClick={() => { setPick(null); setWeatherSettings(pickCity(settings, c)) }}>{c.name}</button> })}
+          </div>}
           <div className="wx-days" ref={strip}>
             {(list.length ? list : fallback).map((d) => {
               const w = days?.[d]?.w
@@ -76,7 +85,7 @@ export default function WeatherPage() {
             })}
           </div>
 
-          {error && !days && <p className="empty">{error}</p>}
+          {error && !days && <div className="empty"><p>{error}</p><button className="btn primary" onClick={retry}>Réessayer</button></div>}
           {!error && !days && <div className="wx-sk"><span className="sk" /><span className="sk" /></div>}
           {sel && <>
             <div className="wx-head">
