@@ -99,10 +99,11 @@ export function EventForm({ value, onChange, children }: { value: EventFields; o
         </label>
         {value.repeat === 'year' && <label className="ef-row toggle-row">
           <IconGift size={20} /><span className="ef-label">Anniversaire</span>
-          <input type="checkbox" checked={value.birthday} onChange={(e) => set({ birthday: e.target.checked })} />
+          <input type="checkbox" checked={value.birthday} onChange={(e) => set({ birthday: e.target.checked, ...(e.target.checked && { until: null }) })} />
           <span className="toggle" />
         </label>}
-        {value.repeat && <label className="ef-row">
+        {/* un anniversaire n'a pas de fin */}
+        {value.repeat && !value.birthday && <label className="ef-row">
           <span className="ef-label muted">Jusqu'au (facultatif)</span>
           <input type="date" value={value.until ?? ''} min={value.day ? ymd(value.day) : undefined} onChange={(e) => set({ until: e.target.value || null })} />
         </label>}
