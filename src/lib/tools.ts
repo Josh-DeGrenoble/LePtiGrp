@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase, type CalEvent, type Poll, type Claim, type Profile, type Repeat, type Shared } from './supabase'
 import { readCache, writeCache } from './network'
 import { dbWrite, flushWrites } from './offlineDb'
-import { pollEmoji } from './polls'
+import { isRatedChoice, pollEmoji } from './polls'
 
 /** Les outils du menu ▽ : même logique de partage, de liste et de création */
 export type ToolKind = 'notes' | 'accounts' | 'polls' | 'calendar' | 'santa'
@@ -24,11 +24,19 @@ export function itemStatus(quantity: string | null, claims: Claim[] = [], kind =
   return { want, got, done, left: want !== null ? Math.max(0, want - got) : null }
 }
 
-/** « Sam. 5 déc. à 20h », ou « Sam. 5 déc. à 20h → lun. 7 déc. » sur plusieurs jours */
+const short = (at: string) => at.slice(0, 5).replace(':', 'h').replace(/h00$/, 'h')
+/** « 5 – 8 déc. », « 30 déc. – 2 janv. » : début et fin sans jour de la semaine, mois et année répétés seulement s'ils changent */
+export function dateRange(day: string, end: string, { weekday: _, ...opts }: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' }) {
+  const [a, b] = [new Date(`${day}T12:00:00`), new Date(`${end}T12:00:00`)]
+  const sameYear = day.slice(0, 4) === end.slice(0, 4)
+  const from: Intl.DateTimeFormatOptions = day.slice(0, 7) === end.slice(0, 7) ? { day: 'numeric' } : { ...opts, ...(sameYear && { year: undefined }) }
+  return `${a.toLocaleDateString('fr-FR', from)} – ${b.toLocaleDateString('fr-FR', opts)}`
+}
+/** « Sam. 5 déc. à 20h », ou « 5 – 7 déc., dès 20h » sur plusieurs jours */
 export function eventWhen(day: string, at: string | null, opts: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short' }, end?: string | null) {
+  if (end && end > day) return dateRange(day, end, opts) + (at ? `, dès ${short(at)}` : '')
   const s = new Date(`${day}T12:00:00`).toLocaleDateString('fr-FR', opts)
-  return s.charAt(0).toUpperCase() + s.slice(1) + (at ? ` à ${at.slice(0, 5).replace(':', 'h').replace(/h00$/, 'h')}` : '')
-    + (end && end > day ? ` → ${new Date(`${end}T12:00:00`).toLocaleDateString('fr-FR', opts)}` : '')
+  return s.charAt(0).toUpperCase() + s.slice(1) + (at ? ` à ${short(at)}` : '')
 }
 
 export const REPEATS: [Repeat, string][] = [['day', 'Chaque jour'], ['week', 'Chaque semaine'], ['month', 'Chaque mois'], ['year', 'Chaque année']]
@@ -52,7 +60,8 @@ function startsOn(e: Occ, day: string) {
     case 'day': return true
     case 'week': return Math.round((+b - +a) / 864e5) % 7 === 0
     case 'month': return a.getDate() === b.getDate()
-    case 'year': return a.getDate() === b.getDate() && a.getMonth() === b.getMonth()
+    // né un 29 février : le 28 les années non bissextiles
+    case 'year': return a.getMonth() === b.getMonth() && Math.min(a.getDate(), new Date(b.getFullYear(), b.getMonth() + 1, 0).getDate()) === b.getDate()
   }
 }
 /** 1er jour de l'occurrence qui couvre ce jour-là (plusieurs jours compris), ou null */
@@ -77,6 +86,35 @@ export function nextOccurrence(e: Occ, from: string) {
 }
 /** Dernier jour d'une occurrence qui commence le `start` */
 export const occurrenceEnd = (e: Pick<CalEvent, 'day' | 'end_day'>, start: string) => addDays(start, spanOf(e))
+
+export type Bar<E> = { e: E; week: number; col: number; len: number; first: boolean; last: boolean; lane: number }
+/**
+ * Traits des événements de plusieurs jours dans la grille d'un mois (`cells` : jours AAAA-MM-JJ depuis un lundi, null = case vide).
+ * `cols` : nombre de jours par ligne (7 ; toute la longueur pour la barre des jours de l'accueil).
+ * Un trait par semaine et par occurrence, sur `lanes` lignes au plus ; ceux qui ne tiennent pas ne sont pas renvoyés.
+ */
+export function monthBars<E extends Occ>(cells: (string | null)[], events: E[], cols = 7, lanes = 2): Bar<E>[] {
+  const long = events.filter((e) => spanOf(e) > 0)
+  const out: Bar<E>[] = []
+  for (let week = 0; week * cols < cells.length; week++) {
+    const bars: (Bar<E> & { start: string })[] = []
+    for (const e of long) cells.slice(week * cols, week * cols + cols).forEach((d, col) => {
+      const start = d && occurrenceStart(e, d)
+      if (!start) return
+      const prev = bars[bars.length - 1], last = occurrenceEnd(e, start) === d
+      if (prev?.e === e && prev.start === start) { prev.len++; prev.last = last }
+      else bars.push({ e, week, col, len: 1, first: start === d, last, lane: 0, start })
+    })
+    const free = Array<number>(lanes).fill(0) // 1re colonne libre de chaque ligne
+    for (const { start: _, ...b } of bars.sort((a, b) => a.col - b.col || b.len - a.len)) {
+      const lane = free.findIndex((c) => c <= b.col)
+      if (lane < 0) continue
+      free[lane] = b.col + b.len
+      out.push({ ...b, lane })
+    }
+  }
+  return out
+}
 
 export const euro = (n: number) => n.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' })
 
@@ -110,21 +148,22 @@ export const TOOLS: Record<ToolKind, {
   },
   santa: {
     table: 'santas', label: 'Père Noël secret', newTitle: 'Nouveau Père Noël secret', placeholder: 'Nom (ex. : Noël en famille)', field: 'title',
-    select: '*, santa_players(santa_id, user_id, wish, at)',
+    select: '*, santa_players(santa_id, user_id, wish, at), santa_guests(id, santa_id, name, at)',
     summary: (r) => {
-      const n = (r.santa_players as unknown[]).length
+      const n = (r.santa_players as unknown[]).length + (r.santa_guests as unknown[]).length
       return r.drawn_at ? 'Tirage fait 🎁' : `${n} participant${n > 1 ? 's' : ''}`
     },
   },
   polls: {
     table: 'polls', label: 'Sondage', newTitle: 'Nouveau sondage', placeholder: 'Ta question', field: 'question',
-    select: '*, poll_votes(*), poll_answers(*)',
+    select: '*, poll_votes(*), poll_answers(*), poll_choice_votes(*)',
     summary: (r) => {
       if (r.kind && r.kind !== 'choice') {
         const n = ((r.poll_answers ?? []) as unknown[]).length
         return n ? `${n} réponse${n > 1 ? 's' : ''}` : 'Aucune réponse'
       }
-      const n = new Set((r.poll_votes as { user_id: string }[]).map((v) => v.user_id)).size
+      const n = new Set(isRatedChoice(r as unknown as Poll) ? ((r.poll_choice_votes ?? []) as { voter: string }[]).map((v) => v.voter)
+        : (r.poll_votes as { user_id: string }[]).map((v) => v.user_id)).size
       return n ? `${n} votant${n > 1 ? 's' : ''}` : 'Aucun vote'
     },
   },
@@ -173,11 +212,13 @@ function keepOffline(k: ToolKind, rows: Row[]) {
         writeCache(`event-replies:${id}`, ((event_replies ?? []) as object[]).map((x) => ({ ...x, event_id: id })))
       }
       if (k === 'santa') {
-        const { santa_players, ...e } = r
+        const { santa_players, santa_guests, ...e } = r
         writeCache(`santa:${id}`, e)
-        writeCache(`santa-players:${id}`, [...((santa_players ?? []) as { at?: string }[])].sort((a, b) => (a.at ?? '').localeCompare(b.at ?? '')).map(({ at: _a, ...p }) => p))
+        const byDate = (l: unknown) => [...((l ?? []) as { at?: string }[])].sort((a, b) => (a.at ?? '').localeCompare(b.at ?? '')).map(({ at: _a, ...p }) => p)
+        writeCache(`santa-players:${id}`, byDate(santa_players))
+        writeCache(`santa-guests:${id}`, byDate(santa_guests))
       }
-      if (k === 'polls') { const { poll_votes, poll_answers, ...p } = r; writeCache(`poll:${id}`, p); writeCache(`votes:${id}`, poll_votes ?? []); writeCache(`answers:${id}`, poll_answers ?? []) }
+      if (k === 'polls') { const { poll_votes, poll_answers, poll_choice_votes, ...p } = r; writeCache(`poll:${id}`, p); writeCache(`votes:${id}`, poll_votes ?? []); writeCache(`answers:${id}`, poll_answers ?? []); writeCache(`cvotes:${id}`, poll_choice_votes ?? []) }
     }
   } catch { /* stockage plein : tant pis pour le hors ligne */ }
 }

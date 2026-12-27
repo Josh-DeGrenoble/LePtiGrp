@@ -685,30 +685,26 @@ create policy "push own" on public.push_subscriptions for all to authenticated
   using (user_id = auth.uid()) with check (user_id = auth.uid());
 grant select, insert, update, delete on public.push_subscriptions to authenticated;
 
--- Appel de la fonction d'envoi à chaque nouveau message ou épinglage
+-- Appel de la fonction d'envoi à chaque nouveau message (épingler un message ne notifie pas : choix de Jo, 24/12)
 create extension if not exists pg_net;
 
 create or replace function public.notify_push()
 returns trigger language plpgsql security definer set search_path = public as $$
 declare secret text;
 begin
-  -- épinglage : seulement quand un message non épinglé vient de l'être (pas quand on change la durée)
-  if tg_op = 'UPDATE' and (new.pinned_at is null or old.pinned_at is not null) then
-    return new;
-  end if;
   select decrypted_secret into secret from vault.decrypted_secrets where name = 'push_secret';
   if secret is null then return new; end if;
   perform net.http_post(
     url := 'https://jsxwhyhriyeizlnmiknf.supabase.co/functions/v1/push',
     headers := jsonb_build_object('Content-Type', 'application/json', 'x-push-secret', secret),
-    body := jsonb_build_object('event', case when tg_op = 'INSERT' then 'message' else 'pin' end, 'message_id', new.id)
+    body := jsonb_build_object('event', 'message', 'message_id', new.id)
   );
   return new;
 end $$;
 
 drop trigger if exists on_message_push on public.messages;
 create trigger on_message_push
-  after insert or update of pinned_at on public.messages
+  after insert on public.messages
   for each row execute function public.notify_push();
 
 -- Enregistrer l'abonnement de ce téléphone pour moi, même s'il appartenait à un autre compte
@@ -1593,7 +1589,7 @@ alter table public.members drop column if exists notify_activity;
 alter table public.profiles drop column if exists notify_activity_default;
 alter table public.members add column if not exists show_tools text[];
 alter table public.members add column if not exists notify_tools text[];
-alter table public.profiles add column if not exists show_tools_default text[] not null default '{ledger,event,santa}';
+alter table public.profiles add column if not exists show_tools_default text[] not null default '{}';
 alter table public.profiles add column if not exists notify_tools_default text[] not null default '{list,poll,ledger}';
 grant update (show_tools, notify_tools) on public.members to authenticated;
 grant update (show_tools_default, notify_tools_default) on public.profiles to authenticated;
@@ -1638,9 +1634,9 @@ begin
     lines := string_to_array(last.content, E'\n');
     if lines[array_length(lines, 1)] = line then return; end if;
     lines := (lines || line)[greatest(1, array_length(lines, 1) - 10):];
-    update messages set content = left(array_to_string(lines, E'\n'), 4000), created_at = now(), tool_name = name_
+    update messages set content = left(array_to_string(lines, E'\n'), 4000), tool_name = name_,
+           created_at = case when tool_new then created_at else now() end  -- la carte de création ne bouge pas
      where id = last.id;
-    update conversations set last_message_at = now() where id = conv;
   else
     perform set_config('leptigrp.activity', 'on', true);
     insert into messages (conversation_id, author_id, content, kind, tool, tool_id, tool_name, mentions, mention_all)
@@ -2164,9 +2160,9 @@ begin
     out_k := (select jsonb_agg(e order by o) from jsonb_array_elements(out_k) with ordinality t(e, o) where o > n - 11);
   end if;
   update messages set content = left(array_to_string(out_l, E'\n'), 4000), activity_keys = out_k,
-                      created_at = now(), tool_name = name_
+                      tool_name = name_,
+                      created_at = case when tool_new then created_at else now() end  -- la carte de création ne bouge pas
    where id = last.id;
-  update conversations set last_message_at = now() where id = conv;
 end $$;
 revoke all on function public.log_activity_kv(uuid, text, uuid, text, text, text, text, text) from public, anon, authenticated;
 
@@ -2525,6 +2521,8 @@ create policy "usage not full" on storage.objects as restrictive for insert to a
 -- Partagé comme les autres outils (moi seul / une conv / avec des amis). Chacun peut écrire ses idées de cadeau.
 -- Le tirage est fait par le serveur (draw_santa) et rangé dans santa_pairs : chacun ne peut lire QUE sa propre
 -- cible (RLS giver = auth.uid()), même pas le créateur du tirage.
+-- Personnes sans l'appli (santa_guests) : ajoutées par l'organisateur avec leur mail, elles reçoivent leur cible par mail.
+-- Exclusions (santa_exclusions) : « X ne tire pas Y », visibles seulement par l'organisateur.
 -- À lancer après tools.sql, activity.sql, push.sql, calendar.sql et tool_rights.sql (relançable sans risque), puis security.sql.
 
 create table if not exists public.santas (
@@ -2557,6 +2555,45 @@ create table if not exists public.santa_pairs (
   primary key (santa_id, giver)
 );
 
+-- Personnes sans l'appli : le nom est visible par tous les participants, l'adresse (table à part) par l'organisateur seul
+create table if not exists public.santa_guests (
+  id       uuid primary key default gen_random_uuid(),
+  santa_id uuid not null references public.santas on delete cascade,
+  name     text not null check (char_length(name) between 1 and 40),
+  at       timestamptz not null default now()
+);
+create index if not exists santa_guests_santa_idx on public.santa_guests (santa_id);
+create table if not exists public.santa_guest_mails (
+  guest_id uuid primary key references public.santa_guests on delete cascade,
+  santa_id uuid not null references public.santas on delete cascade,
+  email    text not null check (char_length(email) <= 254 and email ~ '^[^[:space:]@<>,;"]+@[^[:space:]@<>,;"]+[.][^[:space:]@<>,;"]+$'),
+  status   text check (status in ('pending', 'sent', 'error')),  -- null = pas encore de tirage
+  error    text,
+  sends    int not null default 0,                               -- nombre d'envois (limité : voir queue_santa_mails)
+  sent_at  timestamptz
+);
+create unique index if not exists santa_guest_mails_once on public.santa_guest_mails (santa_id, lower(email));
+
+-- Le tirage accepte aussi des personnes sans l'appli, des deux côtés
+alter table public.santa_pairs drop constraint if exists santa_pairs_pkey;
+alter table public.santa_pairs alter column giver drop not null, alter column receiver drop not null;
+alter table public.santa_pairs add column if not exists giver_guest uuid references public.santa_guests on delete cascade;
+alter table public.santa_pairs add column if not exists receiver_guest uuid references public.santa_guests on delete cascade;
+alter table public.santa_pairs drop constraint if exists santa_pairs_who;
+alter table public.santa_pairs add constraint santa_pairs_who
+  check (num_nonnulls(giver, giver_guest) = 1 and num_nonnulls(receiver, receiver_guest) = 1);
+create unique index if not exists santa_pairs_giver on public.santa_pairs (santa_id, giver);
+create unique index if not exists santa_pairs_giver_guest on public.santa_pairs (santa_id, giver_guest);
+
+-- Exclusions : `giver` ne peut pas tirer `receiver` (compte ou personne sans l'appli, d'où l'absence de clé étrangère)
+create table if not exists public.santa_exclusions (
+  santa_id uuid not null references public.santas on delete cascade,
+  giver    uuid not null,
+  receiver uuid not null,
+  primary key (santa_id, giver, receiver),
+  check (giver <> receiver)
+);
+
 -- ---------- Fonctions d'accès -----------------------------------------
 create or replace function public.can_access_santa(s uuid)
 returns boolean language sql stable security definer set search_path = public as $$
@@ -2582,6 +2619,15 @@ create or replace function public.santa_open(s uuid)
 returns boolean language sql stable security definer set search_path = public as $$
   select coalesce((select drawn_at is null from santas where id = s), false)
 $$;
+
+-- `u` (compte ou personne sans l'appli) est-il dans ce tirage ?
+create or replace function public.santa_has(s uuid, u uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from santa_players where santa_id = s and user_id = u)
+      or exists (select 1 from santa_guests where santa_id = s and id = u)
+$$;
+revoke all on function public.santa_has(uuid, uuid) from public, anon;
+grant execute on function public.santa_has(uuid, uuid) to authenticated;
 
 -- ---------- RLS ------------------------------------------------------
 alter table public.santas enable row level security;
@@ -2619,9 +2665,37 @@ create policy "santa pairs mine" on public.santa_pairs for select to authenticat
 revoke all on public.santa_pairs from anon, authenticated;
 grant select on public.santa_pairs to authenticated;  -- écrit seulement par draw_santa
 
+-- Personnes sans l'appli : ajoutées par add_santa_guest, retirées par l'organisateur avant le tirage
+alter table public.santa_guests enable row level security;
+drop policy if exists "santa guests read" on public.santa_guests;
+create policy "santa guests read" on public.santa_guests for select to authenticated using (public.can_access_santa(santa_id));
+drop policy if exists "santa guests remove" on public.santa_guests;
+create policy "santa guests remove" on public.santa_guests for delete to authenticated using (public.santa_admin(santa_id) and public.santa_open(santa_id));
+revoke all on public.santa_guests from anon, authenticated;
+grant select, delete on public.santa_guests to authenticated;
+
+alter table public.santa_guest_mails enable row level security;
+drop policy if exists "santa guest mails read" on public.santa_guest_mails;
+create policy "santa guest mails read" on public.santa_guest_mails for select to authenticated using (public.santa_admin(santa_id));
+revoke all on public.santa_guest_mails from anon, authenticated;
+grant select on public.santa_guest_mails to authenticated;
+
+alter table public.santa_exclusions enable row level security;
+drop policy if exists "santa exclusions read" on public.santa_exclusions;
+create policy "santa exclusions read" on public.santa_exclusions for select to authenticated using (public.santa_admin(santa_id));
+drop policy if exists "santa exclusions add" on public.santa_exclusions;
+create policy "santa exclusions add" on public.santa_exclusions for insert to authenticated
+  with check (public.santa_admin(santa_id) and public.santa_open(santa_id) and public.santa_has(santa_id, giver) and public.santa_has(santa_id, receiver));
+drop policy if exists "santa exclusions remove" on public.santa_exclusions;
+create policy "santa exclusions remove" on public.santa_exclusions for delete to authenticated using (public.santa_admin(santa_id) and public.santa_open(santa_id));
+revoke all on public.santa_exclusions from anon, authenticated;
+grant select, insert, delete on public.santa_exclusions to authenticated;
+
 do $$ begin
   begin alter publication supabase_realtime add table public.santas; exception when others then null; end;
   begin alter publication supabase_realtime add table public.santa_players; exception when others then null; end;
+  begin alter publication supabase_realtime add table public.santa_guests; exception when others then null; end;
+  begin alter publication supabase_realtime add table public.santa_guest_mails; exception when others then null; end;
 end $$;
 
 -- ---------- Participants de départ : tout le monde (membres de la conv, ou amis choisis) ----------
@@ -2640,26 +2714,146 @@ end $$;
 drop trigger if exists on_santa_seed on public.santas;
 create trigger on_santa_seed after insert on public.santas for each row execute function public.santa_seed_players();
 
+-- ---------- Personnes sans l'appli ------------------------------------
+create or replace function public.add_santa_guest(s uuid, guest_name text, guest_email text)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare g uuid; nm text := left(trim(regexp_replace(coalesce(guest_name, ''), '[[:cntrl:]]', '', 'g')), 40); em text := trim(coalesce(guest_email, ''));
+begin
+  if not santa_admin(s) then raise exception 'Seul l''organisateur peut ajouter quelqu''un par mail'; end if;
+  if not santa_open(s) then raise exception 'Le tirage est déjà fait'; end if;
+  if nm = '' then raise exception 'Écris son prénom'; end if;
+  if em !~ '^[^[:space:]@<>,;"]+@[^[:space:]@<>,;"]+[.][^[:space:]@<>,;"]+$' or char_length(em) > 254 then raise exception 'Adresse mail invalide'; end if;
+  if (select count(*) from santa_guests where santa_id = s) >= 30 then raise exception '30 personnes par mail au maximum'; end if;
+  if exists (select 1 from santa_guest_mails where santa_id = s and lower(email) = lower(em)) then raise exception 'Cette adresse est déjà dans la liste'; end if;
+  insert into santa_guests (santa_id, name) values (s, nm) returning id into g;
+  insert into santa_guest_mails (guest_id, santa_id, email) values (g, s, em);
+  return g;
+end $$;
+revoke all on function public.add_santa_guest(uuid, text, text) from public, anon;
+grant execute on function public.add_santa_guest(uuid, text, text) to authenticated;
+
+-- Quelqu'un quitte le tirage : ses exclusions partent avec
+create or replace function public.santa_drop_exclusions()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare who uuid := (case when tg_table_name = 'santa_guests' then to_jsonb(old)->>'id' else to_jsonb(old)->>'user_id' end)::uuid;
+begin
+  delete from santa_exclusions where santa_id = old.santa_id and who in (giver, receiver);
+  return null;
+end $$;
+revoke all on function public.santa_drop_exclusions() from public, anon, authenticated;
+drop trigger if exists on_santa_leave on public.santa_players;
+create trigger on_santa_leave after delete on public.santa_players for each row execute function public.santa_drop_exclusions();
+drop trigger if exists on_santa_leave on public.santa_guests;
+create trigger on_santa_leave after delete on public.santa_guests for each row execute function public.santa_drop_exclusions();
+
 -- ---------- Tirage au sort --------------------------------------------
--- Mélange les participants et forme un seul cercle : chacun offre au suivant (personne ne se tire soi-même).
+-- 1. Mélange les participants en un seul cercle (chacun offre au suivant), en recommençant tant qu'une exclusion est touchée.
+-- 2. Exclusions trop serrées pour un cercle : recherche exacte (couplage), où deux personnes peuvent s'offrir l'une à l'autre.
+-- 3. Toujours rien : aucun tirage n'est possible, on le dit.
 create or replace function public.draw_santa(s uuid)
 returns void language plpgsql security definer set search_path = public as $$
-declare p uuid[]; n int; i int;
+declare
+  p uuid[]; n int; i int; j int; t int; ok boolean;
+  bad boolean[];        -- bad[(i-1)*n + j] : i ne peut pas offrir à j
+  o int[];              -- ordre du cercle
+  target int[];         -- target[i] = j : i offre à j
+  giver_of int[];       -- l'inverse
+  reached_by int[]; queue int[]; u int; head int; free_one int; nxt int;
 begin
   if not santa_admin(s) then raise exception 'Seul l''organisateur peut lancer le tirage'; end if;
   perform 1 from santas where id = s and drawn_at is null for update;
   if not found then raise exception 'Le tirage est déjà fait'; end if;
-  select array_agg(user_id order by random()) into p from santa_players where santa_id = s;
+  -- (partout ici : « x := (select …) » et pas « select … into x », que l'éditeur SQL de Supabase prend pour une création de table)
+  p := (select array_agg(x.id order by random())
+    from (select user_id as id from santa_players where santa_id = s union all select id from santa_guests where santa_id = s) x);
   n := coalesce(cardinality(p), 0);
   if n < 3 then raise exception 'Il faut au moins 3 participants'; end if;
-  delete from santa_pairs where santa_id = s;
-  for i in 1..n loop
-    insert into santa_pairs (santa_id, giver, receiver) values (s, p[i], p[(i % n) + 1]);
+
+  bad := (select array_agg(a = b or exists (select 1 from santa_exclusions e where e.santa_id = s and e.giver = p[a] and e.receiver = p[b]) order by a, b)
+    from generate_series(1, n) a, generate_series(1, n) b);
+
+  for t in 1..300 loop
+    o := (select array_agg(k order by random()) from generate_series(1, n) k);
+    ok := true;
+    for i in 1..n loop
+      if bad[(o[i] - 1) * n + o[(i % n) + 1]] then ok := false; exit; end if;
+    end loop;
+    exit when ok;
   end loop;
+
+  target := array_fill(0, array[n]);
+  if ok then
+    for i in 1..n loop target[o[i]] := o[(i % n) + 1]; end loop;
+  else
+    giver_of := array_fill(0, array[n]);
+    for i in 1..n loop
+      reached_by := array_fill(0, array[n]); queue := array[i]; head := 1; free_one := 0;
+      while free_one = 0 and head <= cardinality(queue) loop
+        u := queue[head]; head := head + 1;
+        for j in select k from generate_series(1, n) k order by random() loop
+          if reached_by[j] <> 0 or bad[(u - 1) * n + j] then continue; end if;
+          reached_by[j] := u;
+          if giver_of[j] = 0 then free_one := j; exit; end if;
+          queue := queue || giver_of[j];
+        end loop;
+      end loop;
+      if free_one = 0 then raise exception 'Aucun tirage possible avec ces exclusions : retires-en au moins une.'; end if;
+      loop  -- remonte le chemin en décalant les cibles déjà données
+        u := reached_by[free_one]; nxt := target[u];
+        giver_of[free_one] := u; target[u] := free_one;
+        exit when u = i;
+        free_one := nxt;
+      end loop;
+    end loop;
+  end if;
+
+  delete from santa_pairs where santa_id = s;
+  insert into santa_pairs (santa_id, giver, giver_guest, receiver, receiver_guest)
+    select s, case when gg.id is null then p[k] end, gg.id, case when rg.id is null then p[target[k]] end, rg.id
+      from generate_series(1, n) k
+      left join santa_guests gg on gg.id = p[k]
+      left join santa_guests rg on rg.id = p[target[k]];
   perform set_config('leptigrp.santa', 'on', true);
   update santas set drawn_at = now() where id = s;
   perform set_config('leptigrp.santa', '', true);
+  perform queue_santa_mails(s, null);
 end $$;
+
+-- Demande l'envoi des mails du tirage (à tous, ou à une seule personne). L'envoi est fait par la fonction push
+-- (event 'santa_mails'), qui note le résultat dans santa_guest_mails. 10 envois au plus par personne.
+create or replace function public.queue_santa_mails(s uuid, only_guest uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare secret text;
+begin
+  update santa_guest_mails set status = 'error', error = 'Trop d''envois à cette adresse'
+   where santa_id = s and (only_guest is null or guest_id = only_guest) and sends >= 10;
+  update santa_guest_mails set status = 'pending', error = null, sent_at = null, sends = sends + 1
+   where santa_id = s and (only_guest is null or guest_id = only_guest) and sends < 10;
+  if not found then return; end if;
+  secret := (select decrypted_secret from vault.decrypted_secrets where name = 'push_secret');
+  if secret is null then return; end if;
+  perform net.http_post(
+    url := 'https://jsxwhyhriyeizlnmiknf.supabase.co/functions/v1/push',
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-push-secret', secret),
+    body := jsonb_build_object('event', 'santa_mails', 'santa_id', s));
+end $$;
+revoke all on function public.queue_santa_mails(uuid, uuid) from public, anon, authenticated;
+
+-- Après le tirage : renvoyer le mail d'une personne, en corrigeant son adresse si besoin (la cible ne change pas)
+create or replace function public.resend_santa_mail(g uuid, new_email text)
+returns void language plpgsql security definer set search_path = public as $$
+declare s uuid; em text := trim(coalesce(new_email, ''));
+begin
+  s := (select santa_id from santa_guests where id = g);
+  if s is null or not santa_admin(s) then raise exception 'Seul l''organisateur peut renvoyer le mail'; end if;
+  if santa_open(s) then raise exception 'Le tirage n''est pas encore fait'; end if;
+  if em !~ '^[^[:space:]@<>,;"]+@[^[:space:]@<>,;"]+[.][^[:space:]@<>,;"]+$' or char_length(em) > 254 then raise exception 'Adresse mail invalide'; end if;
+  if exists (select 1 from santa_guest_mails where santa_id = s and guest_id <> g and lower(email) = lower(em)) then raise exception 'Cette adresse est déjà dans la liste'; end if;
+  update santa_guest_mails set email = em where guest_id = g;
+  perform queue_santa_mails(s, g);
+end $$;
+revoke all on function public.resend_santa_mail(uuid, text) from public, anon;
+grant execute on function public.resend_santa_mail(uuid, text) to authenticated;
 
 -- Annule le tirage (pour ajouter quelqu'un, ou le refaire) : les cibles sont effacées
 create or replace function public.reset_santa(s uuid)
@@ -2667,6 +2861,7 @@ returns void language plpgsql security definer set search_path = public as $$
 begin
   if not santa_admin(s) then raise exception 'Seul l''organisateur peut annuler le tirage'; end if;
   delete from santa_pairs where santa_id = s;
+  update santa_guest_mails set status = null, error = null, sent_at = null where santa_id = s;
   perform set_config('leptigrp.santa', 'on', true);
   update santas set drawn_at = null where id = s and drawn_at is not null;
   perform set_config('leptigrp.santa', '', true);
@@ -2765,6 +2960,21 @@ drop trigger if exists on_santa_player_activity on public.santa_players;
 create trigger on_santa_player_activity after insert or update or delete on public.santa_players
   for each row execute function public.activity_santa_player();
 
+-- Personne sans l'appli ajoutée / retirée (jamais son adresse ; les exclusions ne sont pas annoncées)
+create or replace function public.activity_santa_guest()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare s santas; r santa_guests := coalesce(new, old);
+begin
+  if pg_trigger_depth() > 1 then return null; end if;
+  s := (select x from santas x where x.id = r.santa_id);
+  if s.conversation_id is null then return null; end if;
+  perform log_activity(s.conversation_id, 'santa', s.id, s.title, case when tg_op = 'INSERT' then '+ ' else '− ' end || r.name || ' (par mail)');
+  return null;
+end $$;
+drop trigger if exists on_santa_guest_activity on public.santa_guests;
+create trigger on_santa_guest_activity after insert or delete on public.santa_guests
+  for each row execute function public.activity_santa_guest();
+
 -- ---------- Tirage « avec des amis » (hors conv) : notif aux participants ----------
 create or replace function public.notify_santa_draw()
 returns trigger language plpgsql security definer set search_path = public as $$
@@ -2783,11 +2993,11 @@ drop trigger if exists on_santa_draw on public.santas;
 create trigger on_santa_draw after update of drawn_at on public.santas
   for each row execute function public.notify_santa_draw();
 
-revoke all on function public.santa_seed_players(), public.activity_santa(), public.activity_santa_player(), public.notify_santa_draw()
+revoke all on function public.santa_seed_players(), public.activity_santa(), public.activity_santa_player(), public.activity_santa_guest(), public.notify_santa_draw()
   from public, anon, authenticated;
 
 -- La fonction push lit ces tables (sinon « permission denied » pour service_role)
-grant all on public.santas, public.santa_players, public.santa_pairs to service_role;
+grant all on public.santas, public.santa_players, public.santa_pairs, public.santa_guests, public.santa_guest_mails, public.santa_exclusions to service_role;
 
 
 -- #####################################################################
@@ -3622,6 +3832,10 @@ do $$ begin
   if to_regprocedure('public.stat_count(text, text)') is not null then
     revoke execute on function public.stat_count(text, text) from public, anon, authenticated;
   end if;
+  -- santa.sql : interne (sinon n'importe qui pouvait renvoyer les mails d'un tirage)
+  if to_regprocedure('public.queue_santa_mails(uuid, uuid)') is not null then
+    revoke execute on function public.queue_santa_mails(uuid, uuid) from public, anon, authenticated;
+  end if;
   -- circles.sql : interne (sinon n'importe qui pouvait s'ajouter à un cercle)
   if to_regprocedure('public.circle_enroll(uuid, uuid)') is not null then
     revoke execute on function public.circle_enroll(uuid, uuid) from public, anon, authenticated;
@@ -3690,17 +3904,12 @@ create or replace function public.notify_push()
 returns trigger language plpgsql security definer set search_path = public as $$
 declare secret text;
 begin
-  -- épinglage : seulement quand un message non épinglé vient de l'être (pas quand on change la durée)
-  if tg_op = 'UPDATE' and (new.pinned_at is null or old.pinned_at is not null
-                           or current_setting('leptigrp.autopin', true) = 'on') then  -- épinglage auto (event-notes.sql)
-    return new;
-  end if;
   select decrypted_secret into secret from vault.decrypted_secrets where name = 'push_secret';
   if secret is null then return new; end if;
   perform net.http_post(
     url := 'https://jsxwhyhriyeizlnmiknf.supabase.co/functions/v1/push',
     headers := jsonb_build_object('Content-Type', 'application/json', 'x-push-secret', secret),
-    body := jsonb_build_object('event', case when tg_op = 'INSERT' then 'message' else 'pin' end, 'message_id', new.id),
+    body := jsonb_build_object('event', 'message', 'message_id', new.id),
     timeout_milliseconds := 15000
   );
   return new;
@@ -3873,6 +4082,7 @@ begin
   for f in
     select p.oid::regprocedure from pg_proc p join pg_namespace n on n.oid = p.pronamespace
      where n.nspname = 'public' and p.prokind in ('f', 'p')
+       and p.proname <> 'widget_events'  -- widget.sql : lue par le widget Android avec son propre jeton
        and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
   loop
     if has_function_privilege('authenticated', f, 'EXECUTE') then execute format('grant execute on function %s to authenticated', f); end if;
@@ -4505,21 +4715,15 @@ grant execute on function public.edit_ledger_participants(uuid, uuid[], uuid[]) 
 -- #####################################################################
 -- =====================================================================
 -- LePtiGrp - réglages par défaut d'une conversation (11/12)
---   « Modifs des outils » : Chat activé pour Comptes, Calendrier, Père Noël secret
---                           (pas Pense-bêtes ni Sondages) ; Notif activée pour les 5.
+--   « Notifs des outils » : activées pour les 5 (plus de modifs dans le chat : tool-quiet.sql).
 --   « Les nouveaux voient les anciens messages » coché à la création d'un groupe.
 -- Relançable. À lancer après activity.sql, calendar.sql, santa.sql et members.sql.
 -- =====================================================================
 
--- 1. Outils affichés dans le chat (défaut du profil, utilisé quand la conv n'a pas de réglage perso)
-alter table public.profiles alter column show_tools_default set default '{ledger,event,santa}';
--- Profils restés sur l'ancien défaut (rien d'affiché) : passés au nouveau défaut.
-update public.profiles set show_tools_default = '{ledger,event,santa}' where show_tools_default = '{}';
-
--- 2. Notifs : les 5 outils (déjà le cas, on s'assure que santa/event y sont)
+-- 1. Notifs : les 5 outils (déjà le cas, on s'assure que santa/event y sont)
 alter table public.profiles alter column notify_tools_default set default '{list,poll,ledger,event,santa}';
 
--- 3. Nouveaux groupes : historique partagé avec les nouveaux membres (les groupes existants ne changent pas)
+-- 2. Nouveaux groupes : historique partagé avec les nouveaux membres (les groupes existants ne changent pas)
 alter table public.conversations alter column share_history set default true;
 
 
@@ -4696,7 +4900,7 @@ begin
     ('lists', 30, 'hour'), ('list_items', 300, 'hour'),
     ('ledgers', 30, 'hour'), ('expenses', 200, 'hour'),
     ('events', 30, 'hour'), ('polls', 30, 'hour'), ('poll_answers', 200, 'hour'),
-    ('santas', 20, 'hour'),
+    ('santas', 20, 'hour'), ('santa_guests', 60, 'day'),
     ('feedback', 10, 'hour')
   ) as t(tbl, lim, per) loop
     if to_regclass('public.' || r.tbl) is null then continue; end if;
@@ -4930,13 +5134,12 @@ end $$;
 -- LePtiGrp - événements : champ « Notes » + message de création épinglé jusqu'au lendemain de l'événement
 -- À lancer après calendar.sql, push-log.sql et tool-created.sql (relançable sans risque), puis security.sql.
 --
--- Chacun ses heures (events.flex) : chaque « je viens » a une heure d'arrivée et, au choix, de départ
--- (event_replies.from_time / to_time ; sans fin = jusqu'à minuit). Redéfinit activity_event_reply (activity-merge.sql).
+-- Chacun ses heures (events.flex) : chaque « je viens » a une heure d'arrivée, de départ, ou les deux
+-- (event_replies.from_time / to_time ; null = pas de limite de ce côté). Redéfinit activity_event_reply (activity-merge.sql).
 -- Notes : texte libre (infos utiles, 2000 caractères max), modifiable par tous ceux qui voient l'événement.
 -- Épinglage : le message « 📅 … » de création (tool_new) est épinglé automatiquement jusqu'à la fin du
 -- lendemain du (dernier) jour de l'événement, heure de Paris. Récurrent : seulement la 1re fois.
 -- Changer la date de l'événement décale la fin de l'épinglage (si le message est encore épinglé).
--- Pas de notif « a épinglé » pour cet épinglage automatique (la création notifie déjà).
 
 alter table public.events add column if not exists notes text;
 alter table public.events drop constraint if exists events_notes_check;
@@ -4946,19 +5149,19 @@ grant update (notes) on public.events to authenticated;
 -- « Chacun ses heures » : pas d'heure fixe, chacun indique de quelle heure à quelle heure il est là
 alter table public.events add column if not exists flex boolean not null default false;
 grant update (flex) on public.events to authenticated;
--- Heures de la réponse « je viens » (événement flex) : sans heure de fin = jusqu'à minuit
+-- Heures de la réponse « je viens » (événement flex) : au moins une des deux heures
 alter table public.event_replies add column if not exists from_time time;
 alter table public.event_replies add column if not exists to_time time;
 alter table public.event_replies drop constraint if exists event_replies_times_check;
 alter table public.event_replies add constraint event_replies_times_check
-  check (to_time is null or (from_time is not null and to_time > from_time));
+  check (from_time is null or to_time is null or to_time > from_time);
 
--- « 19h », « 19h30 » ; « 19h–23h » ou « dès 19h »
+-- « 19h », « 19h30 » ; « 19h–23h », « dès 19h » ou « jusqu'à 23h »
 create or replace function public.fmt_hm(t time)
 returns text language sql immutable as $$ select replace(to_char(t, 'FMHH24"h"MI'), 'h00', 'h') $$;
 create or replace function public.fmt_span(f time, t time)
 returns text language sql immutable as $$
-  select case when f is null then '' when t is null then ' dès ' || fmt_hm(f) else ' ' || fmt_hm(f) || '–' || fmt_hm(t) end
+  select case when f is null and t is null then '' when f is null then ' jusqu''à ' || fmt_hm(t) when t is null then ' dès ' || fmt_hm(f) else ' ' || fmt_hm(f) || '–' || fmt_hm(t) end
 $$;
 
 -- Activité « ✓ vient » (activity-merge.sql) + les heures ; un changement d'heures remplace la ligne
@@ -4996,7 +5199,6 @@ begin
    where conversation_id = new.conversation_id and kind = 'activity' and tool_id = new.id and tool_new
    order by created_at limit 1;
   if msg is null then return null; end if;
-  perform set_config('leptigrp.autopin', 'on', true);  -- notify_push : pas de notif d'épinglage
   if tg_op = 'INSERT' or new.conversation_id is distinct from old.conversation_id then
     if until_ > now() then
       update messages set pinned_at = now(), pinned_until = until_, pinned_by = new.owner_id
@@ -5007,7 +5209,6 @@ begin
     update messages set pinned_until = until_
      where id = msg and pinned_at is not null and pinned_until is not null;
   end if;
-  perform set_config('leptigrp.autopin', '', true);
   return null;
 end $$;
 revoke all on function public.event_autopin() from public, anon, authenticated;
@@ -5016,27 +5217,6 @@ revoke all on function public.event_autopin() from public, anon, authenticated;
 drop trigger if exists zzz_on_event_autopin on public.events;
 create trigger zzz_on_event_autopin after insert or update of conversation_id, day, end_day on public.events
   for each row execute function public.event_autopin();
-
--- Même fonction que push-log.sql, + rien pour l'épinglage automatique ci-dessus
-create or replace function public.notify_push()
-returns trigger language plpgsql security definer set search_path = public as $$
-declare secret text;
-begin
-  -- épinglage : seulement quand un message non épinglé vient de l'être (pas quand on change la durée)
-  if tg_op = 'UPDATE' and (new.pinned_at is null or old.pinned_at is not null
-                           or current_setting('leptigrp.autopin', true) = 'on') then
-    return new;
-  end if;
-  select decrypted_secret into secret from vault.decrypted_secrets where name = 'push_secret';
-  if secret is null then return new; end if;
-  perform net.http_post(
-    url := 'https://jsxwhyhriyeizlnmiknf.supabase.co/functions/v1/push',
-    headers := jsonb_build_object('Content-Type', 'application/json', 'x-push-secret', secret),
-    body := jsonb_build_object('event', case when tg_op = 'INSERT' then 'message' else 'pin' end, 'message_id', new.id),
-    timeout_milliseconds := 15000
-  );
-  return new;
-end $$;
 
 
 -- #####################################################################
@@ -5069,6 +5249,10 @@ returns boolean language sql immutable set search_path = public as $$
           from unnest(shares) v)
   end
 $$;
+-- appelée par la contrainte ci-dessous avec les droits de la personne connectée : sans ce droit, tout ajout de
+-- dépense échoue (« permission denied for function expense_shares_ok »)
+revoke all on function public.expense_shares_ok(numeric, uuid[], text, numeric[]) from public, anon;
+grant execute on function public.expense_shares_ok(numeric, uuid[], text, numeric[]) to authenticated;
 alter table public.expenses drop constraint if exists expenses_shares_check;
 alter table public.expenses add constraint expenses_shares_check check (public.expense_shares_ok(amount, split, split_mode, shares));
 
@@ -5108,15 +5292,113 @@ create trigger on_expense_activity after insert or delete or update of label, am
 
 
 -- #####################################################################
+-- list_photos.sql
+-- #####################################################################
+-- LePtiGrp - Photos des pense-bêtes : sur un élément (item_id) ou sur tout le pense-bête (item_id nul)
+-- À lancer après tools.sql, tool_rights.sql et media.sql, AVANT housekeeping.sql : son orphan_files() doit
+-- connaître cette table, sinon le ménage de la nuit prendrait ces photos pour des fichiers orphelins.
+-- Relançable sans risque.
+--
+-- Fichier chiffré sur le téléphone, rangé dans le bucket privé « media » : <list_id>/<id de la photo>.
+-- Sa clé est dans la ligne list_photos, lisible par les participants du pense-bête (RLS).
+-- L'appli envoie d'abord le fichier, puis la ligne (jamais de photo visible sans son fichier).
+
+create table if not exists public.list_photos (
+  id         uuid primary key default gen_random_uuid(),
+  list_id    uuid not null references public.lists on delete cascade,
+  item_id    bigint references public.list_items on delete cascade,
+  owner_id   uuid default auth.uid() references public.profiles on delete set null,
+  k          text not null check (char_length(k) <= 200),   -- clé du fichier
+  w          int  not null check (w between 1 and 10000),
+  h          int  not null check (h between 1 and 10000),
+  t          text check (t = 'webp'),                       -- absent = JPEG
+  th         text not null check (char_length(th) <= 6000 and th like 'data:image/%'),  -- miniature floue
+  created_at timestamptz not null default now()
+);
+create index if not exists list_photos_list_idx on public.list_photos (list_id);
+create index if not exists list_photos_item_idx on public.list_photos (item_id);
+
+alter table public.list_photos enable row level security;
+drop policy if exists "list photos read" on public.list_photos;
+create policy "list photos read" on public.list_photos for select to authenticated using (public.can_access_list(list_id));
+drop policy if exists "list photos add" on public.list_photos;
+create policy "list photos add" on public.list_photos for insert to authenticated
+  with check (owner_id = auth.uid() and public.can_access_list(list_id));
+drop policy if exists "list photos delete" on public.list_photos;
+create policy "list photos delete" on public.list_photos for delete to authenticated using (public.can_access_list(list_id));
+revoke all on public.list_photos from anon, authenticated;
+grant select, insert, delete on public.list_photos to authenticated;
+grant all on public.list_photos to service_role;
+
+-- Mêmes droits que le reste du contenu (réglage « pense-bêtes » du groupe) ; 40 photos au plus par pense-bête
+create or replace function public.list_photos_guard()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare r list_photos := coalesce(new, old);
+begin
+  if pg_trigger_depth() > 1 or auth.uid() is null then return r; end if;
+  if not tool_right((select conversation_id from lists where id = r.list_id), 'list') then
+    raise exception 'Seuls les admins de ce groupe peuvent modifier ça';
+  end if;
+  if tg_op = 'INSERT' then
+    if new.item_id is not null and not exists (select 1 from list_items where id = new.item_id and list_id = new.list_id) then
+      raise exception 'Cet élément n''est pas dans ce pense-bête';
+    end if;
+    perform pg_advisory_xact_lock(hashtext('list_photos' || new.list_id::text));
+    if (select count(*) from list_photos where list_id = new.list_id) >= 40 then
+      raise exception 'Maximum 40 photos par pense-bête';
+    end if;
+  end if;
+  return r;
+end $$;
+revoke all on function public.list_photos_guard() from public, anon, authenticated;
+drop trigger if exists list_photos_guard on public.list_photos;
+create trigger list_photos_guard before insert or delete on public.list_photos
+  for each row execute function public.list_photos_guard();
+
+-- Fichiers : le 1er dossier est un pense-bête auquel j'ai accès (les règles des conversations restent à côté)
+drop policy if exists "list photos file read" on storage.objects;
+create policy "list photos file read" on storage.objects for select to authenticated
+  using (bucket_id = 'media' and public.can_access_list(public.media_conv(name)));
+drop policy if exists "list photos file add" on storage.objects;
+create policy "list photos file add" on storage.objects for insert to authenticated
+  with check (bucket_id = 'media' and public.can_access_list(public.media_conv(name)));
+
+-- Photo supprimée (à la main, avec son élément ou avec le pense-bête) : fichier effacé par la fonction push
+create or replace function public.purge_list_photos()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare secret text; paths jsonb;
+begin
+  select jsonb_agg(list_id || '/' || id) into paths from gone;
+  if paths is null then return null; end if;
+  select decrypted_secret into secret from vault.decrypted_secrets where name = 'push_secret';
+  if secret is null then return null; end if;
+  perform net.http_post(
+    url := 'https://jsxwhyhriyeizlnmiknf.supabase.co/functions/v1/push',
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-push-secret', secret),
+    body := jsonb_build_object('event', 'purge_paths', 'bucket', 'media', 'paths', paths));
+  return null;
+end $$;
+revoke all on function public.purge_list_photos() from public, anon, authenticated;
+drop trigger if exists on_list_photos_deleted on public.list_photos;
+create trigger on_list_photos_deleted after delete on public.list_photos
+  referencing old table as gone for each statement execute function public.purge_list_photos();
+
+do $$ begin
+  alter publication supabase_realtime add table public.list_photos;
+exception when duplicate_object then null; end $$;
+
+
+-- #####################################################################
 -- housekeeping.sql
 -- #####################################################################
 -- =====================================================================
 -- LePtiGrp - ménage automatique de la nuit (4 h 50) : tout ce qui prend de la place pour rien.
--- À lancer après orphans.sql, snap.sql, event_files.sql et media-ttl.sql. Relançable sans risque.
+-- À lancer après orphans.sql, snap.sql, list_photos.sql, event_files.sql et media-ttl.sql. Relançable sans risque.
 -- Fonction push à redéployer (event 'purge_paths').
 --
 --   1. Fichiers orphelins du stockage (plus de 7 jours, pour laisser le temps à un envoi hors ligne) :
 --        media/<conv>/<client_id>   sans message vivant qui a encore son fichier (has_media)
+--        media/<pense-bête>/<id>    sans ligne list_photos
 --        event-files/<event>/<id>   sans ligne event_files
 --        avatars/<user>/<date>.jpg  photo de profil ou de groupe remplacée (plus utilisée nulle part)
 --      Effacés par la fonction push (seule à pouvoir supprimer du stockage), 100 par appel.
@@ -5153,6 +5435,9 @@ language sql stable security definer set search_path = public, storage as $$
           where m.conversation_id::text = split_part(o.name, '/', 1)
             and m.client_id::text = split_part(o.name, '/', 2)
             and m.has_media)
+         and not exists (
+         select 1 from public.list_photos p
+          where p.list_id::text = split_part(o.name, '/', 1) and p.id::text = split_part(o.name, '/', 2))
        when 'event-files' then not exists (
          select 1 from public.event_files f
           where f.event_id::text = split_part(o.name, '/', 1) and f.id::text = split_part(o.name, '/', 2))
@@ -5237,6 +5522,457 @@ do $$ begin
     perform cron.schedule('housekeeping', '50 4 * * *', 'select public.run_housekeeping()');
   end if;
 end $$;
+
+
+-- #####################################################################
+-- cancel.sql
+-- #####################################################################
+-- =====================================================================
+-- LePtiGrp - annuler un message en cours d'envoi. Relançable sans risque.
+-- À lancer après deleted-preview.sql. Fonction push à redéployer (event 'cancelled').
+--
+-- Cas rare : on appuie sur « Annuler » pendant que le message part, et il arrive quand même au serveur.
+-- Le téléphone appelle alors cancel_message(client_id) : le message est EFFACÉ pour de bon (pas de
+-- « Message supprimé »), sa photo / vidéo / son fichier aussi, et la ligne de la notif déjà reçue par
+-- les autres est retirée. Seulement ses propres messages, envoyés il y a moins de 10 minutes.
+-- (Un message encore dans la file du téléphone, jamais parti, est simplement retiré de la file.)
+-- =====================================================================
+
+create or replace function public.cancel_message(cid uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare m messages; secret text;
+begin
+  if auth.uid() is null then raise exception 'Non connecté'; end if;
+  select * into m from messages where client_id = cid and author_id = auth.uid() and kind = 'msg';
+  if not found then return; end if;
+  if m.created_at < now() - interval '10 minutes' then raise exception 'Trop tard pour annuler : supprime le message'; end if;
+  delete from messages where id = m.id;   -- réactions et vus partent avec (on delete cascade)
+  -- l'accueil des autres : la conv redescend à son vrai dernier message
+  update conversations c set last_message_at = coalesce(
+      (select max(x.created_at) from messages x where x.conversation_id = c.id), c.created_at)
+   where c.id = m.conversation_id and c.last_message_at <= m.created_at;
+  select decrypted_secret into secret from vault.decrypted_secrets where name = 'push_secret';
+  if secret is not null then
+    if m.has_media then
+      perform net.http_post(
+        url := 'https://jsxwhyhriyeizlnmiknf.supabase.co/functions/v1/push',
+        headers := jsonb_build_object('Content-Type', 'application/json', 'x-push-secret', secret),
+        body := jsonb_build_object('event', 'purge_file', 'conv', m.conversation_id, 'file', m.client_id)
+      );
+    end if;
+    -- le message n'existe plus : la fonction push reçoit tout ce qu'il lui faut
+    perform net.http_post(
+      url := 'https://jsxwhyhriyeizlnmiknf.supabase.co/functions/v1/push',
+      headers := jsonb_build_object('Content-Type', 'application/json', 'x-push-secret', secret),
+      body := jsonb_build_object('event', 'cancelled', 'message_id', m.id, 'conv', m.conversation_id,
+                                 'actor', m.author_id, 'at', m.created_at)
+    );
+  end if;
+end $$;
+revoke all on function public.cancel_message(uuid) from public, anon;
+grant execute on function public.cancel_message(uuid) to authenticated;
+
+
+-- #####################################################################
+-- tool-quiet.sql
+-- #####################################################################
+-- LePtiGrp - les modifs des outils ne s'affichent plus dans le chat (22/12)
+-- À lancer après activity-merge.sql, tool-created.sql et conv-defaults.sql. Relançable.
+-- Les messages d'activité restent écrits : la fonction push s'en sert pour les notifs du téléphone.
+-- Mais ils ne comptent plus comme non lus et ne font plus remonter la conv ; seules la création
+-- et la suppression d'un outil (tool_new) comptent encore.
+
+alter table public.profiles alter column show_tools_default set default '{}';
+update public.profiles set show_tools_default = '{}' where show_tools_default <> '{}';
+update public.members set show_tools = null where show_tools is not null;
+
+create or replace function public.touch_conversation()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+if new.kind = 'activity' and not new.tool_new then return new; end if;
+update conversations set last_message_at = greatest(last_message_at, new.created_at) where id = new.conversation_id;
+return new;
+end $$;
+
+drop trigger if exists on_message_tool_new on public.messages;
+create trigger on_message_tool_new after update of tool_new on public.messages
+for each row when (new.tool_new and not old.tool_new) execute function public.touch_conversation();
+
+-- Base installée avant le 22/12 : même correction que dans activity.sql et activity-merge.sql
+do $$
+declare f regprocedure; s text;
+begin
+foreach f in array array['public.log_activity(uuid,text,uuid,text,text)', 'public.log_activity_kv(uuid,text,uuid,text,text,text,text,text)']::regprocedure[] loop
+s := pg_get_functiondef(f);
+if s not like '%when tool_new%' then
+s := replace(s, 'created_at = now()', 'created_at = case when tool_new then created_at else now() end');
+s := replace(s, 'update conversations set last_message_at = now() where id = conv;', '');
+execute s;
+end if;
+end loop;
+end $$;
+
+
+-- #####################################################################
+-- poll_vote_modes.sql
+-- #####################################################################
+-- LePtiGrp - voter par note /10 ou pourcentage : directement (choix), ou après la clôture des réponses (texte, vote_after)
+-- À lancer après poll_types.sql (dont il redéfinit le contrôle et l'activité des votes). Relançable.
+-- polls.vote_mode : votes (votes_per_person votes chacun) | scale (note de 1 à 10) | percent (0 à 100 %)
+-- Texte : poll_answer_votes (value = la note). Choix notés : poll_choice_votes ; choix cochés : poll_votes, comme avant.
+
+alter table public.polls add column if not exists vote_mode text not null default 'votes';
+alter table public.polls drop constraint if exists polls_vote_mode_check;
+alter table public.polls add constraint polls_vote_mode_check check (vote_mode in ('votes', 'scale', 'percent'));
+
+alter table public.poll_answer_votes add column if not exists value smallint;
+
+create table if not exists public.poll_choice_votes (
+poll_id uuid not null references public.polls on delete cascade,
+voter uuid not null default auth.uid() references public.profiles on delete cascade,
+option smallint not null,
+value smallint,
+primary key (poll_id, voter, option)
+);
+alter table public.poll_choice_votes enable row level security;
+drop policy if exists "choice votes read" on public.poll_choice_votes;
+create policy "choice votes read" on public.poll_choice_votes for select to authenticated using (public.can_access_poll(poll_id));
+drop policy if exists "choice votes own" on public.poll_choice_votes;
+create policy "choice votes own" on public.poll_choice_votes for insert to authenticated
+with check (voter = auth.uid() and public.can_access_poll(poll_id));
+drop policy if exists "choice votes edit" on public.poll_choice_votes;
+create policy "choice votes edit" on public.poll_choice_votes for update to authenticated
+using (voter = auth.uid()) with check (voter = auth.uid() and public.can_access_poll(poll_id));
+drop policy if exists "choice votes remove" on public.poll_choice_votes;
+create policy "choice votes remove" on public.poll_choice_votes for delete to authenticated using (voter = auth.uid());
+revoke all on public.poll_choice_votes from anon;
+grant select, insert, update, delete on public.poll_choice_votes to authenticated;
+grant all on public.poll_choice_votes to service_role;
+
+-- Changer une note = mise à jour de sa ligne
+drop policy if exists "answer votes edit" on public.poll_answer_votes;
+create policy "answer votes edit" on public.poll_answer_votes for update to authenticated
+using (voter = auth.uid()) with check (voter = auth.uid() and public.can_access_poll(poll_id));
+grant update on public.poll_answer_votes to authenticated;
+
+-- Contrôle commun aux deux tables : vote ouvert, note valide, pas plus de votes_per_person
+create or replace function public.check_answer_vote()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare p polls; used int;
+begin
+-- suppression en cascade, ou notes replacées par move_choice_votes
+if pg_trigger_depth() > 1 then return coalesce(new, old); end if;
+if tg_op = 'UPDATE' and to_jsonb(new) - 'value' is distinct from to_jsonb(old) - 'value' then
+raise exception 'Seule la note peut changer';
+end if;
+select * into p from polls where id = coalesce(new.poll_id, old.poll_id);
+if tg_op = 'DELETE' and p.id is null then return old; end if;
+if tg_table_name = 'poll_choice_votes' then
+-- choix : vote direct, tant que le sondage est ouvert
+if p.id is null or p.kind <> 'choice' or p.vote_mode = 'votes' then raise exception 'Pas de note sur ce sondage'; end if;
+if p.closes_at <= now() then raise exception 'Ce sondage est clôturé'; end if;
+else
+if p.id is null or not p.vote_after then raise exception 'Pas de vote sur ce sondage'; end if;
+if p.closes_at is null or p.closes_at > now() then raise exception 'Le vote commence à la clôture des réponses'; end if;
+if p.vote_closes_at <= now() then raise exception 'Le vote est clôturé'; end if;
+end if;
+if tg_op = 'DELETE' then return old; end if;
+if tg_table_name = 'poll_choice_votes' then
+if new.option not between 0 and cardinality(p.options) - 1 then raise exception 'Réponse inconnue'; end if;
+end if;
+if p.vote_mode <> 'votes' then
+if new.value is null or (p.vote_mode = 'scale' and new.value not between 1 and 10)
+or new.value not between 0 and 100 then raise exception 'Note hors limites'; end if;
+return new;
+end if;
+new.value := null;
+if tg_op = 'INSERT' then
+select count(*) into used from poll_answer_votes where poll_id = new.poll_id and voter = new.voter;
+if used >= p.votes_per_person then raise exception 'Tu as déjà utilisé tes % vote(s)', p.votes_per_person; end if;
+end if;
+return new;
+end $$;
+revoke all on function public.check_answer_vote() from public, anon, authenticated;
+drop trigger if exists on_answer_vote_check on public.poll_answer_votes;
+create trigger on_answer_vote_check before insert or update or delete on public.poll_answer_votes
+for each row execute function public.check_answer_vote();
+drop trigger if exists on_choice_vote_check on public.poll_choice_votes;
+create trigger on_choice_vote_check before insert or update or delete on public.poll_choice_votes
+for each row execute function public.check_answer_vote();
+
+-- Activité : « a voté pour « … » » ; avec des notes, une seule ligne par personne (« a donné ses notes »)
+create or replace function public.activity_answer_vote()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare p polls; b text; used int;
+begin
+if pg_trigger_depth() > 1 and tg_table_name = 'poll_choice_votes' then return null; end if;
+select * into p from polls where id = new.poll_id;
+if p.conversation_id is null then return null; end if;
+if p.vote_mode <> 'votes' then
+execute format('select count(*) from public.%I where poll_id = $1 and voter = $2', tg_table_name) into used using new.poll_id, new.voter;
+if used = 1 then perform log_activity(p.conversation_id, 'poll', p.id, p.question, 'a donné ses notes'); end if;
+return null;
+end if;
+select body into b from poll_answers where poll_id = new.poll_id and user_id = new.author and n = new.n;
+perform log_activity(p.conversation_id, 'poll', p.id, p.question,
+'a voté pour « ' || case when char_length(b) > 60 then left(b, 59) || '…' else coalesce(b, '?') end || ' »');
+return null;
+end $$;
+revoke all on function public.activity_answer_vote() from public, anon, authenticated;
+drop trigger if exists on_choice_vote_activity on public.poll_choice_votes;
+create trigger on_choice_vote_activity after insert on public.poll_choice_votes
+for each row execute function public.activity_answer_vote();
+
+-- Choix modifiés (edit_poll) : chaque note suit sa réponse, retrouvée par son texte ; réponse retirée = notes effacées
+drop trigger if exists on_poll_options_changed on public.polls;
+drop function if exists public.reset_choice_votes();
+create or replace function public.move_choice_votes()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare kept jsonb;
+begin
+select jsonb_agg(to_jsonb(v)) into kept from poll_choice_votes v where poll_id = new.id;
+if kept is null then return null; end if;
+delete from poll_choice_votes where poll_id = new.id;
+insert into poll_choice_votes (poll_id, voter, option, value)
+select new.id, v.voter, array_position(new.options, old.options[v.option + 1]) - 1, v.value
+from jsonb_populate_recordset(null::poll_choice_votes, kept) v
+where array_position(new.options, old.options[v.option + 1]) is not null
+on conflict do nothing;
+return null;
+end $$;
+revoke all on function public.move_choice_votes() from public, anon, authenticated;
+create trigger on_poll_options_changed after update of options on public.polls
+for each row when (old.options is distinct from new.options) execute function public.move_choice_votes();
+
+do $$ begin
+alter publication supabase_realtime add table public.poll_choice_votes;
+exception when duplicate_object then null;
+end $$;
+
+
+-- #####################################################################
+-- list_members.sql
+-- #####################################################################
+-- LePtiGrp - modifier les participants d'un pense-bête NON lié à une conversation
+-- Ajout : des amis (même règle et même notif que share_tool). Retrait : n'importe qui, ou soi-même (quitter).
+-- Ce qu'une personne retirée avait coché redevient « à prendre ».
+-- Relançable. À lancer après tools.sql et share.sql.
+create or replace function public.edit_list_participants(list uuid, add uuid[], remove uuid[])
+returns uuid[] language plpgsql security definer set search_path = public as $$
+declare
+  conv uuid; parts uuid[]; gone uuid[];
+begin
+  select conversation_id, participants into conv, parts from lists where id = list for update;
+  if parts is null or not (auth.uid() = any(parts)) then raise exception 'Introuvable ou pas d''accès'; end if;
+  if conv is not null then raise exception 'Lié à une conversation : ce sont ses membres qui y ont accès'; end if;
+
+  if cardinality(coalesce(add, '{}')) > 0 then
+    parts := public.share_tool('notes', list, add);
+  end if;
+
+  select coalesce(array_agg(distinct p), '{}') into gone from unnest(coalesce(remove, '{}')) p where p = any(parts);
+  if cardinality(gone) = 0 then return parts; end if;
+  parts := array(select p from unnest(parts) p where not p = any(gone));
+  if cardinality(parts) = 0 then raise exception 'Il faut garder au moins une personne'; end if;
+  delete from list_claims c using list_items i where i.id = c.item_id and i.list_id = list and c.user_id = any(gone);
+  update lists set participants = parts where id = list;
+  return parts;
+end $$;
+revoke all on function public.edit_list_participants(uuid, uuid[], uuid[]) from public, anon;
+grant execute on function public.edit_list_participants(uuid, uuid[], uuid[]) to authenticated;
+
+
+-- #####################################################################
+-- widget.sql
+-- #####################################################################
+-- LePtiGrp - Widgets Android : lecture seule des événements des 7 prochains jours avec un jeton dédié.
+-- Le widget n'a ni le mot de passe, ni la session, ni les clés de chiffrement : son jeton ne permet QUE widget_events().
+-- Seule l'empreinte du jeton est gardée en base. À lancer après security2.sql (relançable sans risque).
+
+create table if not exists public.widget_tokens (
+  hash       bytea primary key,
+  user_id    uuid not null references auth.users on delete cascade,
+  created_at timestamptz not null default now()
+);
+create index if not exists widget_tokens_user_idx on public.widget_tokens (user_id);
+alter table public.widget_tokens enable row level security;
+revoke all on public.widget_tokens from public, anon, authenticated;
+
+-- Relier un téléphone : renvoie le jeton (une seule fois), garde les 5 derniers de la personne
+create or replace function public.widget_link()
+returns text language plpgsql security definer set search_path = public as $$
+declare t text := replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');
+begin
+  if auth.uid() is null then raise exception 'Connexion nécessaire'; end if;
+  insert into widget_tokens (hash, user_id, created_at) values (sha256(convert_to(t, 'UTF8')), auth.uid(), clock_timestamp());
+  delete from widget_tokens where user_id = auth.uid()
+    and hash not in (select hash from widget_tokens where user_id = auth.uid() order by created_at desc limit 5);
+  return t;
+end $$;
+
+-- Délier tous mes widgets
+create or replace function public.widget_unlink()
+returns void language sql security definer set search_path = public as $$
+  delete from widget_tokens where user_id = auth.uid()
+$$;
+
+-- Événements visibles par le propriétaire du jeton entre p_from et p_from + 6 jours (récurrents : le widget calcule les dates)
+create or replace function public.widget_events(p_token text, p_from date)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare me uuid;
+begin
+  select user_id into me from widget_tokens where hash = sha256(convert_to(coalesce(p_token, ''), 'UTF8'));
+  if me is null then return jsonb_build_object('linked', false); end if;
+  return jsonb_build_object('linked', true, 'events', coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'id', e.id, 'title', e.title, 'day', e.day, 'end_day', e.end_day, 'at_time', to_char(e.at_time, 'HH24:MI'),
+      'repeat', e.repeat, 'repeat_until', e.repeat_until,
+      'scope', case when e.conversation_id is not null then 'conv' when cardinality(e.participants) > 1 then 'friends' else 'solo' end,
+      'refused', exists (select 1 from event_replies r where r.event_id = e.id and r.user_id = me and not r.going)
+    ) order by e.day, e.at_time nulls first)
+    from events e
+    where case when e.conversation_id is null then me = any(e.participants)
+               else exists (select 1 from members m where m.conversation_id = e.conversation_id and m.user_id = me) end
+      and e.day <= p_from + 6
+      and case when e.repeat is null then coalesce(e.end_day, e.day) >= p_from
+               else e.repeat_until is null or e.repeat_until + (coalesce(e.end_day, e.day) - e.day) >= p_from end
+  ), '[]'::jsonb));
+end $$;
+
+revoke execute on function public.widget_link() from public, anon;
+revoke execute on function public.widget_unlink() from public, anon;
+grant execute on function public.widget_link() to authenticated;
+grant execute on function public.widget_unlink() to authenticated;
+-- Seule fonction appelable sans être connecté : le jeton (244 bits au hasard) fait office de clé
+revoke execute on function public.widget_events(text, date) from public;
+grant execute on function public.widget_events(text, date) to anon, authenticated;
+
+
+-- #####################################################################
+-- birthdays.sql
+-- #####################################################################
+-- =====================================================================
+-- LePtiGrp - anniversaires (profil), affichés dans le calendrier des amis. Relançable sans risque.
+-- À lancer après schema.sql (is_friend).
+--
+-- Table à part (et pas une colonne de profiles) : un profil est lisible par tous les membres de mes groupes,
+-- un anniversaire seulement par mes amis, et seulement si j'ai coché « Visible par mes amis ».
+-- Compte supprimé : la ligne part avec auth.users (on delete cascade).
+-- =====================================================================
+create table if not exists public.birthdays (
+  user_id    uuid primary key default auth.uid() references auth.users on delete cascade,
+  day        smallint not null,
+  month      smallint not null,
+  year       smallint,                          -- facultative : sans elle, l'âge n'est pas affiché
+  visible    boolean not null default false     -- visible par mes amis
+);
+-- lien vers profiles : permet de lire le nom avec l'anniversaire
+alter table public.birthdays drop constraint if exists birthdays_profile_fkey;
+alter table public.birthdays add constraint birthdays_profile_fkey foreign key (user_id) references public.profiles on delete cascade;
+-- date qui existe vraiment (29 février accepté sans année)
+alter table public.birthdays drop constraint if exists birthdays_date_check;
+alter table public.birthdays add constraint birthdays_date_check check (
+  month between 1 and 12 and day between 1 and 31 and (year is null or year between 1900 and 2100)
+  and make_date(coalesce(year, 2000)::int, month::int, day::int) is not null);
+
+alter table public.birthdays enable row level security;
+drop policy if exists "birthday mine" on public.birthdays;
+create policy "birthday mine" on public.birthdays for all to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+drop policy if exists "birthday friends read" on public.birthdays;
+create policy "birthday friends read" on public.birthdays for select to authenticated
+  using (visible and public.is_friend(user_id));
+
+revoke all on public.birthdays from anon;
+grant select, insert, update, delete on public.birthdays to authenticated;
+grant all on public.birthdays to service_role;
+
+
+-- #####################################################################
+-- event-reminders.sql
+-- #####################################################################
+-- LePtiGrp - Rappels d'événement : chacun règle le sien (à l'heure de l'événement et / ou un délai avant)
+-- À lancer après event-notes.sql (relançable sans risque).
+--
+-- remind = minutes avant le début (0 = à l'heure de l'événement). Événement sans heure (ou « heures libres ») : 9 h.
+-- Chaque minute, les rappels échus deviennent des lignes de `reminders`, envoyées par la fonction push comme les autres rappels.
+
+create table if not exists public.event_reminders (
+  event_id uuid not null references public.events on delete cascade,
+  user_id  uuid not null default auth.uid() references public.profiles on delete cascade,
+  remind   int[] not null,
+  set_at   timestamptz not null default now(),
+  primary key (event_id, user_id)
+);
+alter table public.event_reminders drop constraint if exists event_reminders_remind_check;
+alter table public.event_reminders add constraint event_reminders_remind_check
+  check (cardinality(remind) between 1 and 4 and array_position(remind, null) is null and 0 <= all (remind) and 525600 >= all (remind));
+alter table public.event_reminders enable row level security;
+drop policy if exists "event reminders own" on public.event_reminders;
+create policy "event reminders own" on public.event_reminders for all to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid() and public.can_access_event(event_id));
+revoke all on public.event_reminders from public, anon, authenticated;
+grant select, insert, update, delete on public.event_reminders to authenticated;
+
+-- set_at suit chaque changement : un rappel dont l'heure est déjà passée au moment du réglage n'est pas envoyé
+create or replace function public.event_reminder_touch()
+returns trigger language plpgsql set search_path = public as $$ begin new.set_at := now(); return new; end $$;
+revoke all on function public.event_reminder_touch() from public, anon, authenticated;
+drop trigger if exists on_event_reminder_touch on public.event_reminders;
+create trigger on_event_reminder_touch before insert or update on public.event_reminders
+  for each row execute function public.event_reminder_touch();
+
+-- La notification ouvre l'événement
+alter table public.reminders add column if not exists event_id uuid references public.events on delete cascade;
+
+-- Une occurrence commence-t-elle ce jour-là ? (mêmes règles que startsOn dans src/lib/tools.ts)
+create or replace function public.event_starts_on(p_day date, p_repeat text, p_until date, d date)
+returns boolean language sql immutable as $$
+  select d >= p_day and (p_until is null or d <= p_until) and case p_repeat
+    when 'day' then true
+    when 'week' then (d - p_day) % 7 = 0
+    when 'month' then extract(day from d) = extract(day from p_day)
+    when 'year' then to_char(d, 'MMDD') = to_char(p_day, 'MMDD')
+    else d = p_day end
+$$;
+
+create or replace function public.queue_event_reminders(p_now timestamptz default now())
+returns int language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  insert into reminders (user_id, event_id, message, remind_at, client_id)
+  select x.user_id, x.event_id,
+    left(x.title || ' : ' || case
+      when x.m = 0 and x.timed then 'c''est maintenant'
+      else case x.d - (p_now at time zone 'Europe/Paris')::date when 0 then 'aujourd''hui' when 1 then 'demain' else 'le ' || to_char(x.d, 'DD/MM') end
+        || case when x.timed then ' à ' || fmt_hm(x.t) else '' end end
+      || case when x.place is null then '' else ' · ' || x.place end, 200),
+    x.due, md5(x.event_id::text || x.user_id::text || extract(epoch from x.due)::bigint::text || ':' || x.m)::uuid
+  from (
+    select r.user_id, r.set_at, r.event_id, e.title, e.place, m, c.d, s.t, s.timed,
+      -- jours entiers retirés sur la date : « 1 jour avant » garde la même heure au changement d'heure
+      ((c.d - m / 1440) + s.t) at time zone 'Europe/Paris' - make_interval(mins => m % 1440) as due
+    from event_reminders r
+    join events e on e.id = r.event_id
+    cross join lateral unnest(r.remind) m
+    cross join lateral (select case when e.at_time is null or e.flex then time '09:00' else e.at_time end as t, e.at_time is not null and not e.flex as timed) s
+    cross join lateral (select ((p_now + make_interval(mins => m)) at time zone 'Europe/Paris')::date + k as d from generate_series(-1, 1) k) c
+    where event_starts_on(e.day, e.repeat, e.repeat_until, c.d)
+      -- toujours dans l'événement, et je n'ai pas répondu « je ne viens pas »
+      and case when e.conversation_id is null then r.user_id = any (e.participants)
+               else exists (select 1 from members where conversation_id = e.conversation_id and user_id = r.user_id) end
+      and not exists (select 1 from event_replies v where v.event_id = e.id and v.user_id = r.user_id and not v.going)
+  ) x
+  where x.due <= p_now and x.due > p_now - interval '10 minutes' and x.due >= date_trunc('minute', x.set_at)
+  on conflict (client_id) do nothing;
+  get diagnostics n = row_count;
+  if n > 0 then perform send_due_reminders(); end if;
+  return n;
+end $$;
+revoke all on function public.queue_event_reminders(timestamptz) from public, anon, authenticated;
+
+select cron.unschedule('event-reminders') where exists (select 1 from cron.job where jobname = 'event-reminders');
+select cron.schedule('event-reminders', '* * * * *', 'select public.queue_event_reminders()');
 
 
 -- #####################################################################
@@ -5382,6 +6118,10 @@ do $$ begin
   -- stats.sql : interne (exécute un filtre SQL), seulement via app_stats()
   if to_regprocedure('public.stat_count(text, text)') is not null then
     revoke execute on function public.stat_count(text, text) from public, anon, authenticated;
+  end if;
+  -- santa.sql : interne (sinon n'importe qui pouvait renvoyer les mails d'un tirage)
+  if to_regprocedure('public.queue_santa_mails(uuid, uuid)') is not null then
+    revoke execute on function public.queue_santa_mails(uuid, uuid) from public, anon, authenticated;
   end if;
   -- circles.sql : interne (sinon n'importe qui pouvait s'ajouter à un cercle)
   if to_regprocedure('public.circle_enroll(uuid, uuid)') is not null then
@@ -5578,6 +6318,7 @@ begin
   for f in
     select p.oid::regprocedure from pg_proc p join pg_namespace n on n.oid = p.pronamespace
      where n.nspname = 'public' and p.prokind in ('f', 'p')
+       and p.proname <> 'widget_events'  -- widget.sql : lue par le widget Android avec son propre jeton
        and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
   loop
     if has_function_privilege('authenticated', f, 'EXECUTE') then execute format('grant execute on function %s to authenticated', f); end if;

@@ -82,8 +82,12 @@ export default function Login() {
         <p>Valide ton email via le lien reçu à <b>{email}</b> (pense aux spams), puis connecte-toi ici.</p>
         <button className="link" type="button" onClick={resend}>Renvoyer l'email</button>
       </div>}
-      <form onSubmit={submit} className="card form">
-        <input type="email" name="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value.trim())} required maxLength={254} autoComplete="email" inputMode="email" />
+      {/* key : formulaire recréé en changeant de mode, sinon le téléphone garde l'ancien type (connexion) et ne propose pas l'email */}
+      <form key={mode} onSubmit={submit} className="card form">
+        <label htmlFor="email" className="sr-only">Email</label>
+        {/* connexion : comptes enregistrés (username) ; inscription : adresse email de la fiche contact (email) */}
+        <input type="email" id="email" name="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value.trim())} required maxLength={254}
+          autoComplete={mode === 'login' ? 'username' : 'email'} inputMode="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
         {mode === 'signup' && <>
           {/* nickname : le navigateur n'y colle pas l'email (sinon coupé à 30 caractères) */}
           <LimitedInput name="nickname" autoComplete="nickname" placeholder="Ton prénom ou pseudo (30 caractères max)" value={name} onChange={(e) => setName(e.target.value)} required max={30} />

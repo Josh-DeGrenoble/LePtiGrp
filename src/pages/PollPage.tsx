@@ -7,7 +7,7 @@ import { PollCard } from '../components/PollCard'
 import { LimitedInput } from '../components/LimitedInput'
 import { Sheet, SheetButton, Toggle } from '../components/Sheet'
 import { WeekPicker } from '../components/WeekPicker'
-import { closeNow, optionDate } from '../lib/polls'
+import { closeNow, isRatedChoice, optionDate } from '../lib/polls'
 import { ask, notify } from '../components/Dialog'
 import { ShareTool } from '../components/ShareTool'
 import { useMe } from '../lib/auth'
@@ -26,6 +26,7 @@ export default function PollPage() {
   const [poll, setPoll] = useState<Poll | null>(() => readCache<Poll | null>(`poll:${id}`, null))
   const backTo = toolBack(from, poll?.conversation_id)
   const [votes, setVotes] = useState<Vote[]>([])
+  const [rates, setRates] = useState<{ option: number }[]>([])  // notes données (choix notés)
   const [missing, setMissing] = useState(false)
   const online = useOnline()
   const [version, setVersion] = useState(0)
@@ -43,11 +44,13 @@ export default function PollPage() {
       else if (navigator.onLine) setMissing(true)
     })
     supabase.from('poll_votes').select('*').eq('poll_id', id).then(({ data }) => setVotes(data ?? []))
+    supabase.from('poll_choice_votes').select('option').eq('poll_id', id).then(({ data }) => setRates(data ?? []))
   }
   useEffect(() => {
     load()
     const ch = liveChannel(`pollpage-${id}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'poll_votes', filter: `poll_id=eq.${id}` }, load)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'poll_choice_votes', filter: `poll_id=eq.${id}` }, load)
       .subscribe()
     return () => { supabase.removeChannel(ch) }
   }, [id]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -56,12 +59,13 @@ export default function PollPage() {
   const closed = !!poll?.closes_at && Date.parse(poll.closes_at) <= Date.now()
   const voteClosed = !!poll?.vote_closes_at && Date.parse(poll.vote_closes_at) <= Date.now()
   const choice = !poll?.kind || poll.kind === 'choice'
-  const isDates = !!poll && choice && (!!poll.dates || poll.options.every((_, i) => optionDate(poll, i)))
+  const isDates = !!poll && choice && !isRatedChoice(poll) && (!!poll.dates || poll.options.every((_, i) => optionDate(poll, i)))
+  const rated = !!poll && isRatedChoice(poll)
   const count = (i: number) => votes.filter((v) => v.option === i).length
 
   const startEdit = () => {
     if (!poll) return
-    setForm({ q: poll.question, multi: poll.multiple, opts: poll.options.map((text, i) => ({ from: i, text, voted: count(i) > 0 })) })
+    setForm({ q: poll.question, multi: poll.multiple, opts: poll.options.map((text, i) => ({ from: i, text, voted: (rated ? rates : votes).some((v) => v.option === i) })) })
     setEditing(true)
   }
   const save = async () => {
@@ -145,7 +149,7 @@ export default function PollPage() {
           {form.opts.length < 31 && !poll?.dates && <button className="link-btn add-option" onClick={() => setForm({ ...form, opts: [...form.opts, { from: null, text: '', voted: false }] })}><IconPlus size={16} /> Ajouter une réponse</button>}
         </div>
         <p className="muted small">🔒 Les réponses qui ont déjà des votes ne peuvent pas changer.</p>
-        <Toggle label="Plusieurs réponses possibles" checked={form.multi} onChange={(multi) => setForm({ ...form, multi })} /></>}
+        {!rated && <Toggle label="Plusieurs réponses possibles" checked={form.multi} onChange={(multi) => setForm({ ...form, multi })} />}</>}
         <button className="btn primary wide" disabled={!form.q.trim()} onClick={save}>Enregistrer</button>
       </Sheet>
 

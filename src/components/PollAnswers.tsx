@@ -1,28 +1,27 @@
 import { useEffect, useRef, useState } from 'react'
-import { supabase, errMsg, type Answer, type AnswerVote, type Poll, type PollKind, liveChannel } from '../lib/supabase'
+import { supabase, errMsg, type Answer, type Poll, type PollKind, liveChannel } from '../lib/supabase'
 import { readCache, writeCache } from '../lib/network'
 import { dbWrite, flushWrites } from '../lib/offlineDb'
 import { useMe } from '../lib/auth'
 import { usePeople } from '../lib/tools'
-import { POLL_TYPES, answerLabel, averageLabel, closeNow, fmtNum } from '../lib/polls'
-import { ask, notify } from './Dialog'
+import { POLL_TYPES, answerLabel, averageLabel, fmtCloseDate, fmtNum, voteModeLabel } from '../lib/polls'
+import { notify } from './Dialog'
+import { PollVote, VotePhase } from './PollVote'
 import { IconCheck, IconClose, IconPencil } from './Icons'
 
 const MAX = 5
 const keyOf = (a: Answer) => `${a.user_id}:${a.n}`
-const fmtDate = (d: string) => new Date(d).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
 /**
  * Sondage à réponse libre (étoiles, note /10, %, nombre, texte) : poll_answers.
  * Texte : plusieurs réponses par personne si `multiple` ; option `vote_after` = une fois les réponses clôturées,
- * chacun vote pour les réponses données (votes_per_person votes, poll_answer_votes) jusqu'à vote_closes_at.
+ * chacun vote pour les réponses données (PollVote).
  * Même verrouillage que les choix dans le chat : « Répondre » / « Modifier » pour ouvrir, « Terminer » pour refermer.
  */
 export function PollAnswers({ poll, compact, version = 0, onChanged }: { poll: Poll; compact?: boolean; version?: number; onChanged?: () => void }) {
   const me = useMe()
   const kind = (poll.kind ?? 'choice') as Exclude<PollKind, 'choice'>
   const [answers, setAnswers] = useState<Answer[]>(() => readCache<Answer[]>(`answers:${poll.id}`, []))
-  const [avotes, setAvotes] = useState<AnswerVote[]>(() => readCache<AnswerVote[]>(`avotes:${poll.id}`, []))
   const people = usePeople(poll)
   const nameOf = (uid: string) => (uid === me ? 'moi' : people.find((p) => p.id === uid)?.display_name ?? '?')
   const [reload, setReload] = useState(0)
@@ -37,7 +36,7 @@ export function PollAnswers({ poll, compact, version = 0, onChanged }: { poll: P
     setDraft(mine && !multi ? (kind === 'text' ? mine.body ?? '' : String(mine.value ?? '')) : kind === 'percent' ? '50' : '')
   }, [mine?.value, mine?.body]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Pas de rechargement en plein clic : les échos temps réel attendent 1,2 s après ma dernière réponse / mon dernier vote
+  // Pas de rechargement en plein clic : les échos temps réel attendent 1,2 s après ma dernière réponse
   const lastLocal = useRef(0)
   useEffect(() => {
     let t = 0
@@ -45,31 +44,20 @@ export function PollAnswers({ poll, compact, version = 0, onChanged }: { poll: P
     const load = async () => {
       const started = Date.now()
       await flushWrites()
-      const [{ data }, { data: v }] = await Promise.all([
-        supabase.from('poll_answers').select('*').eq('poll_id', poll.id),
-        poll.vote_after ? supabase.from('poll_answer_votes').select('*').eq('poll_id', poll.id) : Promise.resolve({ data: null }),
-      ])
+      const { data } = await supabase.from('poll_answers').select('*').eq('poll_id', poll.id)
       if (lastLocal.current > started) return soon()  // réponse dépassée par mes clics
       if (data) { setAnswers(data); writeCache(`answers:${poll.id}`, data) }
-      if (v) { setAvotes(v); writeCache(`avotes:${poll.id}`, v) }
     }
     load()
-    let ch = liveChannel(`answers-${poll.id}`)
+    const ch = liveChannel(`answers-${poll.id}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'poll_answers', filter: `poll_id=eq.${poll.id}` }, soon)
-    if (poll.vote_after) ch = ch.on('postgres_changes', { event: '*', schema: 'public', table: 'poll_answer_votes', filter: `poll_id=eq.${poll.id}` }, soon)
-    ch.subscribe()
+      .subscribe()
     return () => { clearTimeout(t); supabase.removeChannel(ch) }
-  }, [poll.id, poll.vote_after, version, reload])
+  }, [poll.id, version, reload])
 
-  const now = Date.now()
-  const closed = !!poll.closes_at && Date.parse(poll.closes_at) <= now
+  const closed = !!poll.closes_at && Date.parse(poll.closes_at) <= Date.now()
   const voteMode = kind === 'text' && !!poll.vote_after && closed
-  const voteClosed = voteMode && !!poll.vote_closes_at && Date.parse(poll.vote_closes_at) <= now
-  const voting = voteMode && !voteClosed
-  const perPerson = poll.votes_per_person ?? 1
-  const myVotes = avotes.filter((v) => v.voter === me)
-  const left = perPerson - myVotes.length
-  const locked = !!compact && !unlocked && (voting || !closed)
+  const locked = !!compact && !unlocked && !closed
   const canAnswer = !closed && !locked
 
   const set = (next: Answer[]) => { lastLocal.current = Date.now(); setAnswers(next); writeCache(`answers:${poll.id}`, next) }
@@ -101,29 +89,6 @@ export function PollAnswers({ poll, compact, version = 0, onChanged }: { poll: P
     if (draft.trim() === '' || !Number.isFinite(v)) return notify('Donne un nombre.')
     submit(kind === 'percent' ? Math.round(v) : v, null)
   }
-  const toggleVote = async (a: Answer) => {
-    if (!voting || locked) return
-    const had = myVotes.some((v) => v.author === a.user_id && v.n === a.n)
-    if (!had && left <= 0) return notify(perPerson > 1 ? `Tu as déjà utilisé tes ${perPerson} votes : retire-en un d'abord.` : 'Tu as déjà voté : retire ton vote d\'abord.')
-    const next = had ? avotes.filter((v) => !(v.voter === me && v.author === a.user_id && v.n === a.n))
-      : [...avotes, { poll_id: poll.id, voter: me, author: a.user_id, n: a.n }]
-    lastLocal.current = Date.now()
-    setAvotes(next); writeCache(`avotes:${poll.id}`, next)
-    if (compact && !had && left === 1) setUnlocked(false)  // dernier vote utilisé : on referme
-    const { error } = had
-      ? await dbWrite({ table: 'poll_answer_votes', op: 'delete', match: { poll_id: poll.id, voter: me, author: a.user_id, n: a.n } })
-      : await dbWrite({ table: 'poll_answer_votes', op: 'insert', values: { poll_id: poll.id, author: a.user_id, n: a.n } })
-    if (error) { notify(errMsg(error)); setReload((r) => r + 1) }
-  }
-
-  // Passer au vote (créateur ; les admins aussi depuis la page du sondage) : le serveur vérifie le droit
-  const startVote = async () => {
-    if (!(await ask('Clôturer les réponses et passer au vote ?'))) return
-    const { error } = await supabase.rpc('close_poll', { p: poll.id, at_: closeNow() })
-    if (error) return notify(errMsg(error))
-    onChanged?.()
-  }
-
   const values = answers.map((a) => a.value).filter((v): v is number => v !== null)
   const avg = values.length ? values.reduce((s, v) => s + v, 0) / values.length : 0
   const type = POLL_TYPES.find((t) => t.key === kind)
@@ -144,28 +109,27 @@ export function PollAnswers({ poll, compact, version = 0, onChanged }: { poll: P
       pct: kind === 'percent' ? a.value ?? 0 : (Math.abs(a.value ?? 0) / maxAbs) * 100,
     }))
   }
-  // Texte : les miennes d'abord ; en vote, ordre fixe (rien ne bouge sous le doigt) ; vote clôturé : les plus votées d'abord
-  const votesOf = (a: Answer) => avotes.filter((v) => v.author === a.user_id && v.n === a.n)
-  const maxVotes = Math.max(1, ...answers.map((a) => votesOf(a).length))
-  const texts = voteClosed ? [...answers].sort((a, b) => votesOf(b).length - votesOf(a).length)
-    : voting ? answers
-    : [...answers].sort((a, b) => (a.user_id === me ? -1 : b.user_id === me ? 1 : 0))
+  // Texte : les miennes d'abord
+  const texts = [...answers].sort((a, b) => (a.user_id === me ? -1 : b.user_id === me ? 1 : 0))
   const shown = compact && !open ? rows.slice(0, MAX) : rows
   const shownTexts = compact && !open ? texts.slice(0, MAX) : texts
   const hidden = (kind === 'text' ? texts.length : rows.length) - MAX
 
-  const editLabel = voting ? (myVotes.length ? 'Modifier' : 'Voter') : mine ? (multi ? 'Ajouter' : 'Modifier') : 'Répondre'
+  const editLabel = mine ? (multi ? 'Ajouter' : 'Modifier') : 'Répondre'
+
+  const head = `${type?.emoji} ${type?.label}${multi ? ' · plusieurs réponses' : ''} · ${answers.length} réponse${answers.length > 1 ? 's' : ''}`
+
+  if (voteMode) return <PollVote poll={poll} compact={compact} version={version} me={me} nameOf={nameOf} head={head}
+    items={answers.map((a) => ({ id: { author: a.user_id, n: a.n }, label: a.body ?? '', by: `par ${nameOf(a.user_id)}` }))} />
 
   return (
     <div className={`poll${compact ? ' compact' : ''}`} onClick={(e) => e.stopPropagation()}>
       {!compact && <div className="poll-question">{poll.question}</div>}
-      <div className="poll-meta">{type?.emoji} {type?.label}{multi ? ' · plusieurs réponses' : ''} · {answers.length} réponse{answers.length > 1 ? 's' : ''}
-        {voting ? <b> · 🗳️ Vote en cours{poll.vote_closes_at ? ` jusqu'au ${fmtDate(poll.vote_closes_at)}` : ''}</b>
-          : voteClosed ? <b className="poll-closed"> · 🔒 Vote clôturé</b>
-          : closed ? <b className="poll-closed"> · 🔒 Clôturé</b>
-          : poll.closes_at && <span> · clôture {fmtDate(poll.closes_at)}</span>}
-        {!closed && poll.vote_after && <span> · puis vote ({perPerson} vote{perPerson > 1 ? 's' : ''} chacun)</span>}
-        {compact && (voting || !closed) && <button className="poll-edit" onClick={() => { setOpen(!unlocked); setUnlocked(!unlocked) }}>
+      <div className="poll-meta">{head}
+        {closed ? <b className="poll-closed"> · 🔒 Clôturé</b>
+          : poll.closes_at && <span> · clôture {fmtCloseDate(poll.closes_at)}</span>}
+        {!closed && poll.vote_after && <span> · puis vote ({voteModeLabel(poll)})</span>}
+        {compact && !closed && <button className="poll-edit" onClick={() => { setOpen(!unlocked); setUnlocked(!unlocked) }}>
           {unlocked ? <><IconCheck size={13} /> Terminer</> : <><IconPencil size={13} /> {editLabel}</>}</button>}</div>
 
       {canAnswer && <div className="poll-input">
@@ -210,24 +174,8 @@ export function PollAnswers({ poll, compact, version = 0, onChanged }: { poll: P
         </div>
       ))}
 
-      {kind === 'text' && poll.vote_after && !closed && <div className="poll-phase">
-        <span>🗳️ Le vote sur les réponses commence à la clôture{poll.closes_at ? ` (${fmtDate(poll.closes_at)})` : ''}.</span>
-        {poll.owner_id === me && answers.length > 0 && <button className="btn primary small" onClick={startVote}>Clôturer les réponses et passer au vote</button>}
-      </div>}
-      {voting && !locked && <p className="poll-left">{left > 0 ? `Il te reste ${left} vote${left > 1 ? 's' : ''} sur ${perPerson}` : 'Tous tes votes sont utilisés · touche un vote pour le retirer'}</p>}
-      {kind === 'text' && voteMode && shownTexts.map((a) => {
-        const vs = votesOf(a)
-        const on = vs.some((v) => v.voter === me)
-        return (
-          <button key={keyOf(a)} className={`poll-option${on ? ' on' : ''}${!voting || locked ? ' closed' : ''}`} aria-disabled={!voting || locked} onClick={() => toggleVote(a)}>
-            <span className="poll-bar" style={{ width: `${(vs.length / maxVotes) * 100}%` }} />
-            <span className="poll-label"><span className="poll-check" />{a.body}</span>
-            <span className="poll-count">{vs.length}</span>
-            <small className="poll-who">par {nameOf(a.user_id)}{vs.length > 0 && ` · ${vs.map((v) => nameOf(v.voter)).join(', ')}`}</small>
-          </button>
-        )
-      })}
-      {kind === 'text' && !voteMode && shownTexts.map((a) => (
+      {kind === 'text' && poll.vote_after && !closed && <VotePhase poll={poll} me={me} ready={answers.length > 0} onChanged={onChanged} />}
+      {kind === 'text' && shownTexts.map((a) => (
         <div key={keyOf(a)} className={`poll-text${a.user_id === me ? ' on' : ''}`}>
           <small>{nameOf(a.user_id)}</small>
           <span>{a.body}</span>

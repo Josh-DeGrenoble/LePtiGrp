@@ -35,6 +35,7 @@ const pages = {
   LedgerPage: () => import('./pages/LedgerPage'),
   PollPage: () => import('./pages/PollPage'),
   CalendarPage: () => import('./pages/CalendarPage'),
+  CalendarSettings: () => import('./pages/CalendarSettings'),
   AdminPage: () => import('./pages/AdminPage'),
   EventPage: () => import('./pages/EventPage'),
   SantaPage: () => import('./pages/SantaPage'),
@@ -42,6 +43,8 @@ const pages = {
   Privacy: () => import('./pages/Privacy'),
   JoinCircle: () => import('./pages/JoinCircle'),
   WeatherPage: () => import('./pages/WeatherPage'),
+  WeatherSettingsPage: () => import('./pages/WeatherSettingsPage'),
+  WidgetPage: () => import('./pages/WidgetPage'),
 }
 const Friends = lazy(pages.Friends)
 const AddFriend = lazy(pages.AddFriend)
@@ -56,6 +59,7 @@ const NewTool = lazy(pages.NewTool)
 const LedgerPage = lazy(pages.LedgerPage)
 const PollPage = lazy(pages.PollPage)
 const CalendarPage = lazy(pages.CalendarPage)
+const CalendarSettings = lazy(pages.CalendarSettings)
 const AdminPage = lazy(pages.AdminPage)
 const EventPage = lazy(pages.EventPage)
 const SantaPage = lazy(pages.SantaPage)
@@ -63,6 +67,8 @@ const Confirmed = lazy(pages.Confirmed)
 const Privacy = lazy(pages.Privacy)
 const JoinCircle = lazy(pages.JoinCircle)
 const WeatherPage = lazy(pages.WeatherPage)
+const WeatherSettingsPage = lazy(pages.WeatherSettingsPage)
+const WidgetPage = lazy(pages.WidgetPage)
 export function preloadPages() {
   const run = () => Object.values(pages).forEach((load) => load().catch(() => {}))
   if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 3000 }); else setTimeout(run, 1500)
@@ -131,8 +137,12 @@ function Routed() {
       <Route path="/admin" element={<AdminPage />} />
       <Route path="/tableau" element={<Navigate to="/" replace />} />
       <Route path="/calendar" element={<CalendarPage />} />
+      <Route path="/meteo" element={<WeatherPage />} />
+      <Route path="/meteo/reglages" element={<WeatherSettingsPage />} />
       <Route path="/meteo/:day" element={<WeatherPage />} />
+      <Route path="/widget" element={<WidgetPage />} />
       <Route path="/calendar/new" element={<CalendarPage />} />
+      <Route path="/calendar/settings" element={<CalendarSettings />} />
       <Route path="/calendar/:id" element={<EventPage />} />
       <Route path="/santa" element={<ToolIndex key="santa" kind="santa" />} />
       <Route path="/santa/new" element={<NewTool key="santa" kind="santa" />} />

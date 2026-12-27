@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import {
   ready, b64, deriveIdentity, randomEntropy, makeEpoch, epochSigOk, openEpoch, sealMessage, openMessage, sigOk,
-  sealKeyFor, openSharedKey, safetyCode, passwordKeys, sealBackup, openBackup, sealFile, openFile, type Identity,
+  sealKeyFor, openSharedKey, safetyCode, passwordKeys, sealBackup, openBackup, sealFile, openFile, openPush, type Identity,
 } from './core'
 
 let alice: Identity, bob: Identity, eve: Identity
@@ -44,6 +44,22 @@ describe('messages', () => {
     expect(openMessage(key, 'conv', 2, 'cid-1', ct)).toBeNull()
     expect(openMessage(key, 'conv', 1, 'cid-2', ct)).toBeNull()
   })
+  it('état des comptes : gardé s’il est bien formé, ignoré sinon', () => {
+    const { key } = makeEpoch(alice, 'conv', 1, members())
+    const d = { l: '00000000-0000-4000-8000-000000000001', n: 'Annecy', t: [{ f: 'bob', fn: 'Bob', to: 'alice', tn: 'Alice', c: 2450 }] }
+    const open = (x: unknown) => openMessage(key, 'conv', 1, 'c', sealMessage(alice, key, 'conv', 1, 'c', { t: 'x', m: [], a: false, d: x as typeof d }))!.body.d
+    expect(open(d)).toEqual(d)
+    expect(open({ ...d, l: '../admin' })).toBeUndefined()
+    expect(open({ ...d, t: [{ ...d.t[0], c: -5 }] })).toBeUndefined()
+  })
+  it('rappel d’un pense-bête : gardé s’il est bien formé, ignoré sinon', () => {
+    const { key } = makeEpoch(alice, 'conv', 1, members())
+    const l = { l: '00000000-0000-4000-8000-000000000001', n: 'Raclette', i: [{ x: 'Fromage', q: '2 kg' }], r: 0 }
+    const open = (x: unknown) => openMessage(key, 'conv', 1, 'c', sealMessage(alice, key, 'conv', 1, 'c', { t: 'x', m: [], a: false, l: x as typeof l }))!.body.l
+    expect(open(l)).toEqual(l)
+    expect(open({ ...l, l: '../admin' })).toBeUndefined()
+    expect(open({ ...l, i: [{ x: 3 }] })).toBeUndefined()
+  })
   it('mauvaise clé : illisible', () => {
     const { key } = makeEpoch(alice, 'conv', 1, members())
     const other = makeEpoch(alice, 'conv', 1, members()).key
@@ -81,5 +97,33 @@ describe('code de sécurité', () => {
     expect(a).toBe(safetyCode(b64(alice.signPk), b64(alice.boxPk)))
     expect(a).not.toBe(safetyCode(b64(bob.signPk), b64(bob.boxPk)))
     expect(a).toMatch(/^\d{5}( \d{5}){5}$/)
+  })
+})
+
+describe('notifications', () => {
+  const push = () => {
+    const { row, key } = makeEpoch(alice, 'conv', 2, members())
+    const ct = sealMessage(alice, key, 'conv', 2, 'm1', { t: 'Coucou', m: [], a: false })
+    return { key, x: { c: 'conv', e: 2, id: 'm1', ct, a: 'alice', prefix: '', k: row.keys.bob.k, s: [b64(alice.signPk)] } }
+  }
+  const text = (r: ReturnType<typeof openPush>) => ('body' in r ? r.body.t : r.why)
+
+  it('clé de la conv absente du téléphone : ouverte avec celle jointe à la notif', () => {
+    expect(text(openPush(push().x, undefined, bob, [b64(alice.signPk)]))).toBe('Coucou')
+  })
+  it('auteur jamais vu sur ce téléphone : clé de signature jointe', () => {
+    expect(text(openPush(push().x, undefined, bob, []))).toBe('Coucou')
+  })
+  it('ancien serveur, sans clés jointes : clé du téléphone', () => {
+    const { x, key } = push()
+    const old = { ...x, k: undefined, s: undefined }
+    expect(text(openPush(old, key, bob, [b64(alice.signPk)]))).toBe('Coucou')
+    expect(text(openPush(old, undefined, bob, [b64(alice.signPk)]))).toBe('clé de la conv absente')
+  })
+  it('refuse la clé d’un autre et un auteur usurpé', () => {
+    const { x } = push()
+    expect('why' in openPush(x, undefined, eve, [])).toBe(true)
+    expect(text(openPush({ ...x, a: 'eve' }, undefined, bob, []))).toBe('signature non reconnue')
+    expect(text(openPush({ ...x, s: [b64(eve.signPk)] }, undefined, bob, []))).toBe('signature non reconnue')
   })
 })

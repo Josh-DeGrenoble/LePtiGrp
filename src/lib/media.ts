@@ -4,6 +4,7 @@ import { ready, sealFile, openFile, type PhotoRef, type FileRef } from './crypto
 import { detectType, cleanName, downloadName } from './eventFiles'
 import { zip, type ZipEntry } from './zip'
 import { reportCrash } from './crash'
+import type { Voice } from './voice'
 
 export type { PhotoRef, FileRef }
 const BUCKET = 'media'
@@ -147,8 +148,9 @@ function thumbnail(src: CanvasImageSource, w: number, h: number) {
 }
 
 /** Chiffre la photo et l'envoie ; renvoie la référence à mettre dans le message.
- *  hd = « Qualité d'origine » : définition gardée (HD_MAX), JPEG 0,92 ; sinon 1600 px en WebP (façon WhatsApp). */
-export async function uploadPhoto(conv: string, clientId: string, source: HTMLCanvasElement, hd = false): Promise<PhotoRef> {
+ *  hd = « Qualité d'origine » : définition gardée (HD_MAX), JPEG 0,92 ; sinon 1600 px en WebP (façon WhatsApp).
+ *  upsert false : jamais d'écrasement (photos des pense-bêtes, sans droit de modification sur le stockage). */
+export async function uploadPhoto(conv: string, clientId: string, source: HTMLCanvasElement, hd = false, upsert = true): Promise<PhotoRef> {
   if (!navigator.onLine) throw new Error('Il faut du réseau pour envoyer une photo.')
   await ready()
   const canvas = shrink(source, hd ? HD_MAX : MAX)
@@ -156,7 +158,7 @@ export async function uploadPhoto(conv: string, clientId: string, source: HTMLCa
   const bytes = new Uint8Array(await blob.arrayBuffer())
   const { key, data } = sealFile(bytes)
   const path = `${conv}/${clientId}`
-  const { error } = await supabase.storage.from(BUCKET).upload(path, new Blob([data as BlobPart]), { contentType: 'application/octet-stream', upsert: true })
+  const { error } = await supabase.storage.from(BUCKET).upload(path, new Blob([data as BlobPart]), { contentType: 'application/octet-stream', upsert })
   if (error) throw error
   const ref: PhotoRef = { path, k: key, w: canvas.width, h: canvas.height, th: thumbnail(canvas, canvas.width, canvas.height), ...(blob.type === 'image/webp' ? { t: 'webp' as const } : {}) }
   urls.set(path, URL.createObjectURL(new Blob([bytes as BlobPart], { type: blob.type })))  // déjà en clair ici : pas besoin de la retélécharger
@@ -452,6 +454,21 @@ export async function uploadChatFile(conv: string, clientId: string, file: File)
   return { path, k: key, n: cleanName(file.name), m: mime, s: file.size }
 }
 
+const VOICE_EXT: Record<string, string> = { 'audio/mp4': 'm4a', 'audio/webm': 'webm', 'audio/ogg': 'ogg' }
+/** Chiffre et envoie un message vocal (même chemin qu'un fichier joint, plus sa durée et la forme du son) */
+export async function uploadVoice(conv: string, clientId: string, v: Voice): Promise<FileRef> {
+  if (!navigator.onLine) throw new Error('Il faut du réseau pour envoyer un vocal. Ton enregistrement est gardé : réessaie quand le réseau revient.')
+  await ready()
+  const plain = new Uint8Array(await v.blob.arrayBuffer())
+  const { key, data } = sealFile(plain)
+  const path = `${conv}/${clientId}`
+  const { error } = await supabase.storage.from(BUCKET).upload(path, new Blob([data as BlobPart]), { contentType: 'application/octet-stream', upsert: true })
+  if (error) throw error
+  const m = v.blob.type
+  fileBlobs.set(path, v.blob)
+  return { path, k: key, n: `Message vocal.${VOICE_EXT[m] ?? 'webm'}`, m, s: plain.length, a: { d: v.d, w: v.w } }
+}
+
 /** Fichier joint déchiffré */
 export async function chatFileBlob(f: FileRef): Promise<Blob> {
   const hit = fileBlobs.get(f.path)
@@ -467,5 +484,6 @@ export async function chatFileBlob(f: FileRef): Promise<Blob> {
 }
 
 export async function saveChatFile(f: FileRef) {
+  if (f.a) return saveFile(await chatFileBlob(f), `LePtiGrp-vocal-${f.path.slice(-4)}.${VOICE_EXT[f.m] ?? 'webm'}`)
   saveFile(await chatFileBlob(f), downloadName({ name: f.n, mime: f.m }))
 }

@@ -31,6 +31,8 @@ Scripts ponctuels (jamais dans `install.sql`) : [`supabase/outils/`](supabase/ou
 
 Edge Functions > `push` > coller [`supabase/functions/push/index.ts`](supabase/functions/push/index.ts) > *Deploy*,
 *Verify JWT* désactivé. Secrets : `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `PUSH_SECRET` (= `push_secret` du Vault).
+Mails du Père Noël secret (facultatif) : `BREVO_API_KEY` (compte gratuit [Brevo](https://www.brevo.com), 300 mails/jour) et
+`MAIL_FROM` (adresse d'expéditeur validée dans Brevo > *Senders*). Sans eux, l'appli affiche « pas encore configuré ».
 La CI vérifie que le fichier compile (une erreur = plus aucune notif serveur).
 
 ## Auth

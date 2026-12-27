@@ -4,7 +4,8 @@ import { logoPng, seasonOf } from './lib/season'
 import { precacheAndRoute, cleanupOutdatedCaches, createHandlerBoundToURL } from 'workbox-precaching'
 import { NavigationRoute, registerRoute } from 'workbox-routing'
 import { clientsClaim } from 'workbox-core'
-import { ready, local, openMessage, sigOk } from './lib/crypto/core'
+import { ready, local, openPush, type Body, type PushCipher } from './lib/crypto/core'
+import { fileLabel } from './lib/format'
 
 declare let self: ServiceWorkerGlobalScope
 
@@ -56,23 +57,27 @@ type Payload = { title: string; body: string; url: string; tag: string
   mid?: number
   /** message supprimé : on remplace sa ligne dans la notif déjà affichée (rien de nouveau à montrer) */
   deleted?: boolean
-  e2ee?: { c: string; e: number; id: string; ct: string; a: string; prefix: string } }
+  /** message annulé pendant l'envoi (cancel.sql) : sa ligne est retirée, la notif fermée s'il n'en reste aucune */
+  erase?: boolean
+  e2ee?: PushCipher }
 
-/** Déchiffre le message reçu avec les clés gardées sur le téléphone ; sinon texte neutre du serveur */
-async function decryptBody(d: Payload) {
+/** Texte de la notif pour un message déchiffré */
+function bodyText(b: Body) {
+  const kind = b.p ? (b.p.v ? '🎬 Vidéo' : '📷 Photo') : b.f ? fileLabel(b.f) : ''
+  return kind ? kind + (b.t ? ' : ' + b.t : '') : b.t
+}
+/** Déchiffre le message reçu ; sinon texte neutre du serveur, avec la raison (historique des notifs) */
+async function decryptBody(d: Payload): Promise<{ text: string; why?: string }> {
   const x = d.e2ee
-  if (!x) return d.body
+  if (!x) return { text: d.body }
   try {
     await ready()
-    const key = await local.epochKey(x.c, x.e)
-    if (!key) return d.body
-    const m = openMessage(key, x.c, x.e, x.id, x.ct)
-    if (!m || m.body.u !== x.a) return d.body
-    const pins = await local.pins()
-    if (!pins[x.a]?.signs.some((s) => sigOk(m.sig, m.signed, s))) return d.body
-    const t = x.prefix + (m.body.p ? '📷 Photo' + (m.body.t ? ' : ' + m.body.t : '') : m.body.t)
-    return t.length > 120 ? t.slice(0, 119) + '…' : t
-  } catch { return d.body }
+    const [key, me, pins] = await Promise.all([local.epochKey(x.c, x.e), local.identity(), local.pins()])
+    const r = openPush(x, key, me, pins[x.a]?.signs ?? [])
+    if ('why' in r) return { text: d.body, why: `sans texte : ${r.why}` }
+    const t = x.prefix + bodyText(r.body)
+    return { text: t.length > 120 ? t.slice(0, 119) + '…' : t }
+  } catch (e) { return { text: d.body, why: `sans texte : ${String((e as Error)?.message ?? e).slice(0, 60)}` } }
 }
 
 // Lu jusqu'à quand, par conv (envoyé par l'appli quand elle affiche les messages) : gardé dans le cache du
@@ -137,7 +142,7 @@ self.addEventListener('push', (event) => {
       // Même conversation = même tag : la nouvelle notif remplace l'ancienne. Sans renotify, Android la remplace
       // en silence (ni son ni vibration) : on croyait ne recevoir que la 1re. On empile aussi les derniers messages.
       // Déchiffrement limité à 4 s : au-delà, texte neutre plutôt que pas de notif du tout
-      const body = await withTimeout(decryptBody(d), 4000, d.body)
+      const { text: body, why } = await withTimeout(decryptBody(d), 4000, { text: d.body, why: 'sans texte : déchiffrement trop long' })
       const stack = d.tag && d.url.startsWith('/c/')
       const prev = stack ? (await self.registration.getNotifications({ tag: d.tag }))[0]?.data as { lines?: string[]; mids?: (number | null)[]; n?: number } | undefined : undefined
       const lines = [...(prev?.lines ?? []), body].slice(-6)
@@ -148,7 +153,7 @@ self.addEventListener('push', (event) => {
         body: lines.join('\n'), tag: d.tag || undefined, renotify: !!d.tag, data: { url: d.url, lines, mids, n },
         icon: logoPng(seasonOf()), badge: '/badge-v1.png',
       } as NotificationOptions)
-      await phoneLog({ t: Date.now(), mid: d.mid, title: d.title, shown: true })
+      await phoneLog({ t: Date.now(), mid: d.mid, title: d.title, shown: true, ...(why ? { why } : {}) })
     } catch (e) {
       // quoi qu'il arrive, une notif s'affiche (texte neutre du serveur)
       await self.registration.showNotification(d.title, { body: d.body, tag: d.tag || undefined, data: { url: d.url }, icon: logoPng(seasonOf()) } as NotificationOptions).catch(() => {})
@@ -164,6 +169,22 @@ async function eraseLine(d: Payload) {
       const data = n.data as { url?: string; lines?: string[]; mids?: (number | null)[]; n?: number } | null
       const i = data?.mids?.indexOf(d.mid ?? -1) ?? -1
       if (!data?.lines || i < 0) continue
+      if (d.erase) {
+        const lines = data.lines.filter((_, j) => j !== i)
+        const mids = data.mids!.filter((_, j) => j !== i)
+        const left = Math.max(0, (data.n ?? data.lines.length) - 1)
+        if (!lines.length || !left) {
+          n.close()
+          await skip({ ...d, title: 'Message annulé' }, 'notif retirée')
+          return
+        }
+        const base = n.title.replace(/ · \d+ messages$/, '')
+        await self.registration.showNotification(left > 1 ? `${base} · ${left} messages` : base, {
+          body: lines.join('\n'), tag: n.tag || undefined, renotify: false, silent: true, data: { ...data, lines, mids, n: left },
+          icon: logoPng(seasonOf()), badge: '/badge-v1.png',
+        } as NotificationOptions)
+        return await phoneLog({ t: Date.now(), mid: d.mid, title: 'Message annulé', shown: true, why: 'ligne retirée' })
+      }
       const lines = data.lines.map((l, j) => (j === i ? d.body : l))
       await self.registration.showNotification(n.title, {
         body: lines.join('\n'), tag: n.tag || undefined, renotify: false, silent: true, data: { ...data, lines },
@@ -171,7 +192,7 @@ async function eraseLine(d: Payload) {
       } as NotificationOptions)
       return await phoneLog({ t: Date.now(), mid: d.mid, title: 'Message supprimé', shown: true, why: 'ligne remplacée' })
     }
-    await skip({ ...d, title: 'Message supprimé' }, 'notif déjà fermée')
+    await skip({ ...d, title: d.erase ? 'Message annulé' : 'Message supprimé' }, 'notif déjà fermée')
   } catch { /* rien */ }
 }
 

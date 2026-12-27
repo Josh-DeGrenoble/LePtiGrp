@@ -105,6 +105,10 @@ with c(ordre, fichier, type, a, b) as (values
   (21, 'santa.sql',         'table',  'santa_pairs', null), (21, 'santa.sql', 'fn', 'draw_santa', null),
   (21, 'santa.sql',         'fn',     'reset_santa', null), (21, 'santa.sql', 'trg', 'santa_guard', null),
   (21, 'santa.sql',         'trg',    'on_santa_draw', null), (21, 'santa.sql', 'trg', 'on_santa_seed', null),
+  (21, 'santa.sql',         'table',  'santa_guests', null), (21, 'santa.sql', 'table', 'santa_guest_mails', null),
+  (21, 'santa.sql',         'table',  'santa_exclusions', null), (21, 'santa.sql', 'col', 'santa_pairs', 'receiver_guest'),
+  (21, 'santa.sql',         'src',    'draw_santa', 'santa_exclusions'), (21, 'santa.sql', 'fn', 'resend_santa_mail', null),
+  (21, 'santa.sql',         'noexec', 'public.queue_santa_mails(uuid,uuid)', null), (21, 'santa.sql', 'pub', 'santa_guest_mails', null),
   (21, 'santa.sql',         'trg',    'on_santa_activity', null), (21, 'santa.sql', 'con', 'messages_tool_check', '''santa'''),
 
   (22, 'deleted.sql',       'col',    'messages', 'deleted_at'), (22, 'deleted.sql', 'col', 'messages', 'deleted_by'),
@@ -185,7 +189,6 @@ with c(ordre, fichier, type, a, b) as (values
   (38, 'ledger_members.sql', 'fn', 'edit_ledger_participants', null), (38, 'ledger_members.sql', 'fn', 'ledger_balance', null),
   (38, 'ledger_members.sql', 'fn', 'expense_times', null),
 
-  (39, 'conv-defaults.sql', 'def', 'profiles', 'show_tools_default|ledger,event,santa'),
   (39, 'conv-defaults.sql', 'def', 'conversations', 'share_history|true'),
   (39, 'media-ttl.sql',     'col',    'conversations', 'media_ttl'), (39, 'media-ttl.sql', 'col', 'messages', 'media_expired_at'),
   (39, 'media-ttl.sql',     'fn',     'set_media_ttl', null), (39, 'media-ttl.sql', 'cron', 'expire-media', null),
@@ -199,18 +202,40 @@ with c(ordre, fichier, type, a, b) as (values
   (43, 'new-users.sql',     'trg',    'on_profile_new_user_alert', null), (43, 'new-users.sql', 'trg', 'on_circle_new_user_alert', null),
   (43, 'new-users.sql',     'cron',   'new-user-alerts', null),
   (44, 'event-notes.sql',   'col',    'events', 'notes'), (44, 'event-notes.sql', 'upd', 'events', 'notes'),
-  (44, 'event-notes.sql',   'trg',    'zzz_on_event_autopin', null), (44, 'event-notes.sql', 'src', 'notify_push', 'autopin'),
+  (44, 'event-notes.sql',   'trg',    'zzz_on_event_autopin', null),
   (44, 'event-notes.sql',   'col',    'events', 'flex'), (44, 'event-notes.sql', 'col', 'event_replies', 'to_time'),
   (44, 'event-notes.sql',   'upd',    'events', 'flex'), (44, 'event-notes.sql', 'src', 'activity_event_reply', 'fmt_span'),
+  (44, 'event-notes.sql',   'src',    'fmt_span', 'jusqu'),
   (45, 'expense_shares.sql', 'col', 'expenses', 'split_mode'), (45, 'expense_shares.sql', 'col', 'expenses', 'shares'),
   (45, 'expense_shares.sql', 'fn', 'expense_part', null), (45, 'expense_shares.sql', 'src', 'ledger_balance', 'expense_part'),
   (45, 'expense_shares.sql', 'con', 'expenses_amount_nonzero', '<>'),
   (46, 'housekeeping.sql',  'table',  'housekeeping_log', null), (46, 'housekeeping.sql', 'fn', 'orphan_files', null),
   (46, 'housekeeping.sql',  'fn',     'run_housekeeping', null), (46, 'housekeeping.sql', 'cron', 'housekeeping', null),
   (46, 'housekeeping.sql',  'noexec', 'public.run_housekeeping()', null),
+  (47, 'cancel.sql',        'fn',     'cancel_message', null),
+  (48, 'tool-quiet.sql',    'def',    'profiles', 'show_tools_default|{}'), (48, 'tool-quiet.sql', 'trg', 'on_message_tool_new', null),
+  (48, 'tool-quiet.sql',    'src',    'touch_conversation', 'tool_new'), (48, 'tool-quiet.sql', 'src', 'log_activity', 'when tool_new'),
+  (48, 'tool-quiet.sql',    'src',    'log_activity_kv', 'when tool_new'),
+  (49, 'poll_vote_modes.sql', 'col',  'polls', 'vote_mode'), (49, 'poll_vote_modes.sql', 'col', 'poll_answer_votes', 'value'),
+  (49, 'poll_vote_modes.sql', 'table', 'poll_choice_votes', null), (49, 'poll_vote_modes.sql', 'pub', 'poll_choice_votes', null),
+  (49, 'poll_vote_modes.sql', 'trg',  'on_choice_vote_check', null), (49, 'poll_vote_modes.sql', 'trg', 'on_choice_vote_activity', null),
+  (49, 'poll_vote_modes.sql', 'trg',  'on_poll_options_changed', null), (49, 'poll_vote_modes.sql', 'src', 'check_answer_vote', 'Pas de note sur ce sondage'),
+  (49, 'poll_vote_modes.sql', 'fn',   'move_choice_votes', null),
+  (50, 'list_members.sql',  'fn',     'edit_list_participants', null),
+  (51, 'widget.sql',        'table',  'widget_tokens', null), (51, 'widget.sql', 'fn', 'widget_link', null),
+  (51, 'widget.sql',        'fn',     'widget_unlink', null), (51, 'widget.sql', 'anonexec', 'public.widget_events(text, date)', null),
+  (52, 'birthdays.sql',     'table',  'birthdays', null), (52, 'birthdays.sql', 'con', 'birthdays_date_check', 'make_date'),
+  (52, 'birthdays.sql',     'svc',    'birthdays', null),
+  (53, 'list_photos.sql',   'table',  'list_photos', null), (53, 'list_photos.sql', 'svc', 'list_photos', null),
+  (53, 'list_photos.sql',   'trg',    'list_photos_guard', null), (53, 'list_photos.sql', 'trg', 'on_list_photos_deleted', null),
+  (53, 'list_photos.sql',   'pub',    'list_photos', null), (53, 'list_photos.sql', 'src', 'orphan_files', 'list_photos'),
+  (54, 'event-reminders.sql', 'table', 'event_reminders', null), (54, 'event-reminders.sql', 'col', 'reminders', 'event_id'),
+  (54, 'event-reminders.sql', 'fn', 'queue_event_reminders', null), (54, 'event-reminders.sql', 'cron', 'event-reminders', null),
+  (54, 'event-reminders.sql', 'noexec', 'public.queue_event_reminders(timestamp with time zone)', null),
 
   -- contrôles généraux (pas un fichier) : toutes les tables protégées par RLS, aucun compte de test (outils/seed.sql)
-  (99, 'contrôles généraux', 'rls', 'public', null), (99, 'contrôles généraux', 'notest', null, null)
+  (99, 'contrôles généraux', 'rls', 'public', null), (99, 'contrôles généraux', 'notest', null, null),
+  (99, 'contrôles généraux', 'conexec', 'public', null)
 ),
 r as (
   select ordre, fichier, type, a, b, case type
@@ -245,13 +270,20 @@ r as (
                       else not has_table_privilege('authenticated', 'public.' || a, 'UPDATE') end
     when 'noexec' then case when to_regprocedure(a) is null then null
                        else not has_function_privilege('authenticated', a, 'EXECUTE') end
+    when 'anonexec' then case when to_regprocedure(a) is null then false else has_function_privilege('anon', a, 'EXECUTE') end
     when 'mime' then exists (select 1 from storage.buckets where id = a and b = any(allowed_mime_types))
     -- aucune fonction de l'appli appelable sans compte (rôle anon)
     when 'rls' then not exists (select 1 from pg_class t join pg_namespace n on n.oid = t.relnamespace
                        where n.nspname = a and t.relkind = 'r' and not t.relrowsecurity)
     when 'notest' then not exists (select 1 from auth.users where email like '%@test.leptigrp')
+    -- fonction utilisée par une contrainte : sans droit d'appel, tout ajout dans la table échoue
+    when 'conexec' then not exists (select 1 from pg_constraint k
+                       join pg_depend d on d.classid = 'pg_constraint'::regclass and d.objid = k.oid and d.refclassid = 'pg_proc'::regclass
+                       join pg_proc p on p.oid = d.refobjid join pg_namespace n on n.oid = p.pronamespace
+                       where n.nspname = a and k.contype = 'c' and not has_function_privilege('authenticated', p.oid, 'EXECUTE'))
     when 'noanon' then not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
                        where n.nspname = a and p.prokind in ('f', 'p') and has_function_privilege('anon', p.oid, 'EXECUTE')
+                         and p.proname <> 'widget_events'  -- widget.sql : protégée par son jeton
                          and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e'))
   end as ok
   from c
@@ -270,10 +302,12 @@ select ordre,
            when 'def' then 'défaut de ' || a || '.' || split_part(b, '|', 1)
            when 'noupd' then a || ' modifiable en entier'
            when 'noexec' then a || ' appelable'
+           when 'anonexec' then a || ' non appelable par le widget'
            when 'mime' then 'bucket ' || a || ' accepte tous les types'
            when 'noanon' then 'fonctions appelables sans compte'
            when 'rls' then 'tables sans RLS : ' || (select string_agg(t.relname, ' ') from pg_class t join pg_namespace n on n.oid = t.relnamespace
                        where n.nspname = a and t.relkind = 'r' and not t.relrowsecurity)
+           when 'conexec' then 'contrainte avec une fonction interdite aux comptes (ajout impossible)'
            when 'notest' then 'comptes de test @test.leptigrp présents (outils/seed.sql) : les supprimer'
            when 'upd' then a || '.' || b || ' non modifiable'
            when 'svc' then 'service_role sans accès à ' || a

@@ -34,17 +34,12 @@ create or replace function public.notify_push()
 returns trigger language plpgsql security definer set search_path = public as $$
 declare secret text;
 begin
-  -- épinglage : seulement quand un message non épinglé vient de l'être (pas quand on change la durée)
-  if tg_op = 'UPDATE' and (new.pinned_at is null or old.pinned_at is not null
-                           or current_setting('leptigrp.autopin', true) = 'on') then  -- épinglage auto (event-notes.sql)
-    return new;
-  end if;
   select decrypted_secret into secret from vault.decrypted_secrets where name = 'push_secret';
   if secret is null then return new; end if;
   perform net.http_post(
     url := 'https://jsxwhyhriyeizlnmiknf.supabase.co/functions/v1/push',
     headers := jsonb_build_object('Content-Type', 'application/json', 'x-push-secret', secret),
-    body := jsonb_build_object('event', case when tg_op = 'INSERT' then 'message' else 'pin' end, 'message_id', new.id),
+    body := jsonb_build_object('event', 'message', 'message_id', new.id),
     timeout_milliseconds := 15000
   );
   return new;

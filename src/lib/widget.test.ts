@@ -1,0 +1,41 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+const calls: string[] = []
+let linked = true
+vi.mock('./supabase', () => ({ supabase: {
+  auth: { getSession: async () => ({ data: { session: { user: { id: 'moi' } } } }) },
+  rpc: async (fn: string) => { calls.push(fn); return { error: null, data: fn === 'widget_link' ? 'neuf' : { linked } } },
+} }))
+const store = new Map<string, string>()
+vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) })
+vi.stubGlobal('location', { origin: 'https://x.fr' })
+const { widgetIntent, linkWidget } = await import('./widget')
+const parse = (u: string) => new URL(u.split('#Intent')[0].replace('intent://', 'https://')).searchParams
+
+describe('lien vers les widgets Android', () => {
+  beforeEach(() => store.clear())
+  it('est réservé à notre appli et passe la ville, le thème et les couleurs', () => {
+    store.set('weather', JSON.stringify({ on: true, city: { name: 'Saint-Martin d’Hères', lat: 45.17, lon: 5.76 } }))
+    store.set('theme', 'dark')
+    const u = widgetIntent('abc', 'day', 'https://x.fr')
+    expect(u).toContain(';package=fr.leptigrp.app;')
+    expect(u.split('#')[0]).not.toContain('+')
+    const q = parse(u)
+    expect(q.get('token')).toBe('abc'); expect(q.get('add')).toBe('day'); expect(q.get('city')).toBe('Saint-Martin d’Hères'); expect(q.get('lat')).toBe('45.17')
+    expect(q.get('theme')).toBe('dark'); expect(q.get('c1')).toMatch(/^#[0-9a-f]{6}$/)
+  })
+  it('météo désactivée : pas de ville ; simple mise à jour : pas d’ajout', () => {
+    store.set('weather', JSON.stringify({ on: false, city: { name: 'Lyon', lat: 1, lon: 2 } }))
+    const q = parse(widgetIntent('abc', undefined, 'https://x.fr'))
+    expect(q.has('lat')).toBe(false); expect(q.has('add')).toBe(false)
+  })
+  it('garde le jeton du téléphone, sauf s’il est révoqué ou à un autre compte', async () => {
+    const token = async () => { calls.length = 0; return parse(await linkWidget('week')).get('token') }
+    expect(await token()).toBe('neuf'); expect(calls).toEqual(['widget_link'])
+    store.set('widget-token', 'moi:ancien'); linked = true
+    expect(await token()).toBe('ancien'); expect(calls).toEqual(['widget_events'])
+    linked = false
+    expect(await token()).toBe('neuf')
+    store.set('widget-token', 'autre:ancien'); linked = true
+    expect(await token()).toBe('neuf'); expect(store.get('widget-token')).toBe('moi:neuf')
+  })
+})

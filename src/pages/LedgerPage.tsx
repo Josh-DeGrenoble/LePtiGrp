@@ -8,8 +8,9 @@ import { Sheet } from '../components/Sheet'
 import { Avatar } from '../components/Avatar'
 import { ask, notify } from '../components/Dialog'
 import { ShareTool } from '../components/ShareTool'
-import { IconClose, IconTrash, IconUsers } from '../components/Icons'
-import { FriendPicker } from '../components/FriendPicker'
+import { SendDebts } from '../components/SendDebts'
+import { IconClose, IconSend, IconTrash, IconUsers } from '../components/Icons'
+import { PeopleSheet } from '../components/PeopleSheet'
 import { supabase, errMsg, type Expense, type Ledger, liveChannel } from '../lib/supabase'
 import { readCache, writeCache, useOnResume, useOnline } from '../lib/network'
 import { dbWrite, flushWrites, tempId } from '../lib/offlineDb'
@@ -53,6 +54,7 @@ export default function LedgerPage() {
   const [filter, setFilter] = useState<{ period: Period; payer: string | null; concerned: string | null }>({ period: 'all', payer: null, concerned: null })
   const [filtering, setFiltering] = useState(false)
   const [editingPeople, setEditingPeople] = useState(false)
+  const [sending, setSending] = useState(false)
   const people = usePeople(ledger)
   const ghosts = useGhosts(people, expenses.flatMap((e) => [e.paid_by, ...e.split]))
   const everyone = [...people, ...ghosts]
@@ -107,6 +109,8 @@ export default function LedgerPage() {
 
   const bal = balances(expenses)
   const transfers = settle(bal)
+  // état à envoyer : dans la conv liée, sinon en privé à ceux (autres que moi) qui doivent de l'argent
+  const canSend = !!ledger && withOthers && transfers.length > 0 && (!!ledger.conversation_id || transfers.some((t) => t.from !== me))
   const total = expenses.reduce((s, e) => s + Number(e.amount) * occurrences(e).length, 0)
   // filtre de la liste des dépenses (les soldes restent ceux de tout le compte)
   const filtered = filter.period === 'all' && !filter.payer && !filter.concerned
@@ -162,7 +166,7 @@ export default function LedgerPage() {
         {withOthers && <p className="muted small ledger-note">🔒 IBAN chiffrés de bout en bout : seuls les participants les voient.</p>}
       </section>
 
-      <section className="ledger-block fade-bar" style={{ '--bar': '#10b981' } as React.CSSProperties}>
+      <section className="ledger-block fade-bar" style={{ '--bar': 'var(--cat-2)' } as React.CSSProperties}>
         <h2 className="ledger-block-title">Qui doit combien à qui</h2>
         {transfers.length === 0
           ? <p className="muted small ledger-note">{expenses.length ? 'Tout le monde est quitte 🎉' : 'Ajoute une première dépense.'}</p>
@@ -175,9 +179,14 @@ export default function LedgerPage() {
               }}>{copiedFor === t.to ? 'Copié ✓' : 'Copier IBAN'}</button>}
             </div>
           ))}</div>}
+        {canSend && <div className="ledger-block-foot">
+          <button className={`ledger-action${ro ? ' ro-dim' : ''}`} onClick={() => online ? setSending(true) : offlineRefused()}>
+            <IconSend size={18} /><span>{ledger.conversation_id ? 'Envoyer dans le chat' : 'Envoyer à ceux qui doivent'}</span>
+          </button>
+        </div>}
       </section>
 
-      <section className="ledger-block fade-bar" style={{ '--bar': '#8b5cf6' } as React.CSSProperties}>
+      <section className="ledger-block fade-bar" style={{ '--bar': 'var(--cat-3)' } as React.CSSProperties}>
         <h2 className="ledger-block-title expenses-head">
           <span>Dépenses{expenses.length > 0 && <small>{filtered ? expenses.length : `${shown.length} · ${euro(shownTotal)}`}</small>}</span>
           {expenses.length > 0 && <button className={`link-btn${filtered ? '' : ' on'}`} onClick={() => setFiltering(true)}>{filtered ? 'Filtrer' : 'Filtre actif'}</button>}
@@ -222,7 +231,13 @@ export default function LedgerPage() {
         </div>
       </Sheet>
 
-      {editingPeople && ledger && <PeopleSheet ledger={ledger} people={people} me={me} balanceOf={(uid) => bal.get(uid) ?? 0}
+      {sending && ledger && <SendDebts ledger={ledger} transfers={transfers} people={people} everyone={everyone} me={me} ibans={ibans} onClose={() => setSending(false)} />}
+      {editingPeople && ledger && <PeopleSheet participants={ledger.participants} people={people} me={me}
+        hint="On ne peut retirer quelqu'un (ou quitter) que si son solde est à 0."
+        status={(uid) => { const b = bal.get(uid) ?? 0; return b === 0 ? 'Quitte' : `Solde ${b > 0 ? '+' : ''}${euro(b / 100)}` }}
+        locked={(uid) => (bal.get(uid) ?? 0) === 0 ? null : 'Pas quitte'}
+        leaveAsk={`Quitter les comptes « ${ledger.name} » ? Tu n'y auras plus accès.`} leftText="Tu as quitté les comptes"
+        save={(add, remove) => supabase.rpc('edit_ledger_participants', { ledger: ledger.id, add, remove })}
         onClose={() => setEditingPeople(false)}
         onLeft={() => { forgetTool('accounts', id); goBack(nav, backTo) }}
         onSaved={(participants) => {
@@ -233,77 +248,6 @@ export default function LedgerPage() {
         people={people.map((p) => ({ id: p.id, name: nameOf(p.id) }))} me={me}
         onSaved={(e) => setExpenses((xs) => [e, ...xs.filter((x) => x.id !== e.id)].sort((a, b) => (b.spent_at ?? b.created_at).localeCompare(a.spent_at ?? a.created_at)))} />}
     </Screen>
-  )
-}
-
-/**
- * Participants de Comptes non liés à une conv : ajouter des amis, retirer quelqu'un dont le solde est à 0.
- * Le serveur (edit_ledger_participants) recalcule le solde et refuse le retrait sinon.
- */
-function PeopleSheet({ ledger, people, me, balanceOf, onClose, onSaved, onLeft }: {
-  ledger: Ledger; people: { id: string; display_name: string; avatar_url: string | null }[]; me: string
-  balanceOf: (uid: string) => number; onClose: () => void; onSaved: (participants: string[]) => void; onLeft: () => void
-}) {
-  const [removed, setRemoved] = useState<string[]>([])
-  const [added, setAdded] = useState<string[]>([])
-  const [busy, setBusy] = useState(false)
-  const current = ledger.participants
-    .map((uid) => people.find((p) => p.id === uid) ?? { id: uid, display_name: '?', avatar_url: null })
-    .sort((a, b) => Number(b.id === me) - Number(a.id === me))
-  const changed = removed.length + added.length > 0
-  const left = ledger.participants.length - removed.length + added.length
-
-  const save = async () => {
-    if (!changed || busy) return
-    setBusy(true)
-    const { data, error } = await supabase.rpc('edit_ledger_participants', { ledger: ledger.id, add: added, remove: removed })
-    setBusy(false)
-    if (error) return notify(errMsg(error))
-    onSaved((data as string[] | null) ?? ledger.participants.filter((p) => !removed.includes(p)).concat(added))
-    onClose()
-    notify([added.length && `${added.length} ajouté${added.length > 1 ? 's' : ''}`, removed.length && `${removed.length} retiré${removed.length > 1 ? 's' : ''}`].filter(Boolean).join(' · '))
-  }
-
-  // quitter les comptes soi-même : même règle, il faut être quitte (vérifié aussi par le serveur)
-  const leave = async () => {
-    if (busy || !(await ask(`Quitter les comptes « ${ledger.name} » ? Tu n'y auras plus accès.`))) return
-    setBusy(true)
-    const { error } = await supabase.rpc('edit_ledger_participants', { ledger: ledger.id, add: [], remove: [me] })
-    setBusy(false)
-    if (error) return notify(errMsg(error))
-    onClose(); onLeft(); notify('Tu as quitté les comptes')
-  }
-
-  return (
-    <Sheet open onClose={onClose} title="Participants" form tall>
-      <div className="list-card">
-        {current.map((p) => {
-          const b = balanceOf(p.id)
-          const out = removed.includes(p.id)
-          return (
-            <div key={p.id} className={`settings-row ledger-member${out ? ' out' : ''}`}>
-              <Avatar name={p.display_name} url={p.avatar_url} size={32} />
-              <span className="ledger-member-name"><b>{p.id === me ? 'Moi' : p.display_name}</b>
-                <small className="muted">{out ? 'Sera retiré' : b === 0 ? 'Quitte' : `Solde ${b > 0 ? '+' : ''}${euro(b / 100)}`}</small></span>
-              {p.id === me && (b === 0
-                ? <button className="link-btn danger" onClick={leave} disabled={busy}>Quitter</button>
-                : <small className="muted ledger-member-lock">Pas quitte</small>)}
-              {p.id !== me && (out
-                ? <button className="link-btn" onClick={() => setRemoved((r) => r.filter((x) => x !== p.id))}>Annuler</button>
-                : b === 0
-                  ? <button className="link-btn danger" onClick={() => setRemoved((r) => [...r, p.id])}>Retirer</button>
-                  : <small className="muted ledger-member-lock">Pas quitte</small>)}
-            </div>
-          )
-        })}
-      </div>
-      <p className="muted small share-hint">On ne peut retirer quelqu'un (ou quitter) que si son solde est à 0.</p>
-      <div className="sheet-section">Ajouter des amis</div>
-      <FriendPicker selected={added} onChange={setAdded} exclude={ledger.participants} />
-      <button className="btn primary wide share-tool-go" disabled={!changed || busy || left < 1} onClick={save}>
-        {busy ? 'Enregistrement…' : changed ? 'Enregistrer' : 'Aucun changement'}
-      </button>
-    </Sheet>
   )
 }
 

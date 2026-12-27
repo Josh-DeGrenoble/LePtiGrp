@@ -6,14 +6,20 @@ import { HeaderMenu } from '../components/HeaderMenu'
 import { LimitedInput } from '../components/LimitedInput'
 import { NoteEditor, type EditorActions } from '../components/NoteEditor'
 import { ask, notify } from '../components/Dialog'
-import { IconBack, IconMoney, IconNext, IconPencil, IconTrash, IconCheck } from '../components/Icons'
+import { IconBack, IconCamera, IconMoney, IconNext, IconPencil, IconSend, IconTrash, IconCheck, IconUsers } from '../components/Icons'
+import { PeopleSheet } from '../components/PeopleSheet'
 import { ShareTool } from '../components/ShareTool'
+import { SendTodo } from '../components/SendTodo'
 import { Sheet, SheetButton } from '../components/Sheet'
 import { ExpenseSheet } from './LedgerPage'
 import { supabase, errMsg, type Ledger, type List, type ListItem, liveChannel } from '../lib/supabase'
 import { readCache, writeCache, useOnResume, useOnline } from '../lib/network'
 import { cachedTools, itemStatus, useGhosts, usePeople, forgetTool } from '../lib/tools'
-import { between, sections } from '../lib/notes'
+import { between, categoryCheck, sections } from '../lib/notes'
+import { loadListPhotos, type ListPhoto } from '../lib/listPhotos'
+import { PhotoSheet, PhotoThumbs } from '../components/NotePhotos'
+import { todoOf } from '../lib/todo'
+import { withEmoji } from '../lib/itemEmoji'
 import { dbWrite, flushWrites, tempId } from '../lib/offlineDb'
 import { OfflineBanner, OfflineLocked, offlineRefused } from '../components/OfflineLocked'
 import { isShared } from '../lib/tools'
@@ -43,6 +49,9 @@ export default function NoteList() {
   })
   const backTo = toolBack(from, list?.conversation_id)
   const [items, setItems] = useState<ListItem[]>(() => normalize(readCache<ListItem[]>(`items:${id}`, [])))
+  // null : jamais chargées (list_photos.sql pas lancé) → aucun bouton photo
+  const [photos, setPhotos] = useState<ListPhoto[] | null>(() => readCache<ListPhoto[] | null>(`list-photos:${id}`, null))
+  const [photosOf, setPhotosOf] = useState<ListItem | 'list' | null>(null)
   const [missing, setMissing] = useState(false)
   const online = useOnline()
   const [editing, setEditing] = useState(false)
@@ -51,12 +60,17 @@ export default function NoteList() {
   const claimQueue = useRef(new Map<number, Promise<void>>())
   const [linking, setLinking] = useState(false)
   const [paying, setPaying] = useState(false)
+  const [reminding, setReminding] = useState(false)
+  const [editingPeople, setEditingPeople] = useState(false)
   const people = usePeople(list)
   const ghosts = useGhosts(people, items.flatMap((i) => i.list_claims.map((c) => c.user_id)))
   const nameOf = new Map([...people, ...ghosts].map((p) => [p.id, p.id === me ? 'Moi' : p.display_name]))
 
+  const loadPhotos = () => loadListPhotos(id).then((p) => { if (p) setPhotos(p) })
+  useEffect(() => { if (photos) writeCache(`list-photos:${id}`, photos) }, [id, photos])
   const load = async () => {
     await flushWrites()
+    loadPhotos()
     const [{ data: l }, { data: its, error }] = await Promise.all([
       supabase.from('lists').select('*').eq('id', id).maybeSingle(),
       supabase.from('list_items').select('*, list_claims(*)').eq('list_id', id),
@@ -87,7 +101,11 @@ export default function NoteList() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'list_claims' }, soon)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'lists', filter: `id=eq.${id}` }, soon)
       .subscribe()
-    return () => { clearTimeout(t); supabase.removeChannel(ch) }
+    // canal à part : si la table n'existe pas encore, les coches restent en direct
+    const pch = liveChannel(`list-photos-${id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'list_photos', filter: `list_id=eq.${id}` }, loadPhotos)
+      .subscribe()
+    return () => { clearTimeout(t); supabase.removeChannel(ch); supabase.removeChannel(pch) }
   }, [id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Toute modification s'affiche tout de suite, puis part au serveur (rechargement si refus)
@@ -101,12 +119,33 @@ export default function NoteList() {
     setList((l) => l && { ...l, categories })
     return run(dbWrite({ table: 'lists', op: 'update', values: { categories }, match: { id } }))
   }
-  const cats = () => sections(list, items).slice(1).map((s) => s.cat!)
+  // Dernier état affiché : une action qui attend (confirmation, serveur) ou une ligne d'ajout qui se ferme repart du bon
+  const latest = useRef({ list, items })
+  latest.current = { list, items }
+  const secsNow = () => sections(latest.current.list, latest.current.items)
+  const cats = () => secsNow().slice(1).map((s) => s.cat!)
+  // Catégories renommées ou supprimées pendant l'édition : un texte encore en cours de saisie dans l'une d'elles suit
+  // (sinon il recréait l'ancienne catégorie)
+  const movedCats = useRef(new Map<string, string | null>())
+  /** Renomme (to) ou supprime (null) une catégorie : éléments et ordre changent ensemble à l'écran, puis partent au serveur */
+  const replaceCategory = async (from: string, to: string | null) => {
+    lastLocal.current = Date.now()
+    const categories = cats().flatMap((c) => (c !== from ? [c] : to === null ? [] : [to]))
+    movedCats.current.set(from, to)
+    if (to !== null) movedCats.current.delete(to)
+    setItems((its) => its.map((i) => (i.category === from ? { ...i, category: to } : i)))
+    setList((l) => l && { ...l, categories })
+    await run(dbWrite({ table: 'list_items', op: 'update', values: { category: to }, match: { list_id: id, category: from } }))
+    lastLocal.current = Date.now()
+    run(dbWrite({ table: 'lists', op: 'update', values: { categories }, match: { id } }))
+  }
 
   const act: EditorActions = {
     update: updateItem,
-    add: async (content, cat, quantity) => {
-      const last = sections(list, items).find((s) => s.cat === cat)?.items.at(-1)
+    add: async (content, inCat, quantity) => {
+      let cat = inCat
+      while (cat !== null && movedCats.current.has(cat)) cat = movedCats.current.get(cat)!
+      const last = secsNow().find((s) => s.cat === cat)?.items.at(-1)
       const values = { list_id: id, content, quantity, category: cat, position: between(last) }
       const temp = tempId()
       const { data, error } = await dbWrite({ table: 'list_items', op: 'insert', values, temp })
@@ -119,12 +158,11 @@ export default function NoteList() {
       setItems((its) => its.filter((i) => i.id !== item.id))
       run(dbWrite({ table: 'list_items', op: 'delete', match: { id: item.id } }))
     },
-    addCategory: (name) => { if (!cats().includes(name)) setCategories([...cats(), name]) },
-    renameCategory: async (from, to) => {
-      if (cats().includes(to)) return notify('Cette catégorie existe déjà.')
-      setItems((its) => its.map((i) => (i.category === from ? { ...i, category: to } : i)))
-      await run(dbWrite({ table: 'list_items', op: 'update', values: { category: to }, match: { list_id: id, category: from } }))
-      setCategories(cats().map((c) => (c === from ? to : c)))
+    addCategory: (name) => { if (!cats().includes(name)) { movedCats.current.delete(name); setCategories([...cats(), name]) } },
+    renameCategory: (from, to) => {
+      if (cats().includes(to)) { notify('Cette catégorie existe déjà.'); return false }
+      replaceCategory(from, to)
+      return true
     },
     moveCategory: (cat, dir) => {
       const l = cats(), i = l.indexOf(cat), j = i + dir
@@ -135,9 +173,7 @@ export default function NoteList() {
     removeCategory: async (cat) => {
       const n = items.filter((i) => i.category === cat).length
       if (n && !(await ask(`Supprimer la catégorie « ${cat} » ? Ses ${n} élément${n > 1 ? 's' : ''} passeront dans « Sans catégorie ».`))) return
-      setItems((its) => its.map((i) => (i.category === cat ? { ...i, category: null } : i)))
-      await run(dbWrite({ table: 'list_items', op: 'update', values: { category: null }, match: { list_id: id, category: cat } }))
-      setCategories(cats().filter((c) => c !== cat))
+      replaceCategory(cat, null)
     },
   }
 
@@ -161,6 +197,8 @@ export default function NoteList() {
       : dbWrite({ table: 'list_claims', op: 'upsert', values: { item_id: item.id, user_id: me, qty }, onConflict: 'item_id,user_id', ignoreDuplicates: true })))
     claimQueue.current.set(item.id, next)
   }
+  // Case d'une catégorie : tout cocher, ou retirer toutes mes coches
+  const toggleCategory = (its: ListItem[]) => categoryCheck(its, me).targets.forEach(toggleClaim)
   const setMyQty = (item: ListItem, raw: string) => {
     const n = parseFloat(raw.replace(',', '.'))
     const qty = n > 0 ? n : null
@@ -207,18 +245,23 @@ export default function NoteList() {
 
   // pense-bête rien qu'à moi : pas d'étiquette « qui a coché » (c'est forcément moi) ; elles réapparaissent dès qu'il est partagé
   const solo = !list || !isShared(list)
+  // un emoji au moins : la place est gardée sur toutes les lignes, les textes restent alignés
+  const hasEmoji = items.some((i) => withEmoji(i.content).emoji)
+  const photosFor = (item: number | null) => (photos ?? []).filter((p) => p.item_id === item)
   const row = (i: ListItem) => {
     const st = itemStatus(i.quantity, i.list_claims, i.qty_kind)
     const mine = i.list_claims.find((c) => c.user_id === me)
     const take = i.qty_kind !== 'left'
+    const { emoji, text } = withEmoji(i.content)
     return (
       <div key={i.id} className={`note-item${st.done ? ' checked' : ''}`}>
-        <label className="note-check">
+        <div className="note-line"><label className="note-check">
           <input type="checkbox" checked={!!mine} onChange={() => toggleClaim(i)} />
-          <span className="note-text">{i.content}</span>
+          {hasEmoji && <span className="item-emoji" aria-hidden>{emoji}</span>}
+          <span className="note-text">{text}</span>
           {take && i.quantity && <span className="qty-tag">{i.quantity}</span>}
           {!take && i.level !== null && <span className="level-tag" title="Restant"><span style={{ width: `${i.level}%` }} />{i.level} %</span>}
-        </label>
+        </label><PhotoThumbs photos={photosFor(i.id)} compact /></div>
         {i.list_claims.length > 0 && (!solo || st.want !== null) && <div className="claims">
           {i.list_claims.map((c) => {
             // quantité chiffrée (« 4 kg ») : chacun dit combien il prend, par défaut ce qui restait ;
@@ -239,6 +282,8 @@ export default function NoteList() {
   }
   // partagé et sans réseau : lecture seule, sauf cocher / dire combien je prends (mes lignes à moi, envoyées au retour du réseau)
   const ro = !online && !!list && isShared(list)
+  // rappel de ce que personne n'a pris : dans la conv liée, sinon en privé aux autres participants
+  const todo = list && !solo ? todoOf(list, items) : null
   const secs = sections(list, items).filter((s) => s.items.length)
   const hasCats = secs.some((s) => s.cat !== null)
 
@@ -274,10 +319,41 @@ export default function NoteList() {
         onClose={() => setPaying(false)} onSaved={(e) => notify(`${e.label} ajouté au compte « ${ledger.name} »`)} />}
       {ro && <OfflineBanner />}
       {editing && !ro ? <>
-        <NoteEditor list={list} items={items} act={act} />
-        <ShareTool kind="notes" item={list} me={me} onShared={(patch) => setList((l) => l && { ...l, ...patch })} />
+        {/* seul : « Partager » (conv ou amis) ; avec des amis : modifier les participants ; dans une conv : ce sont ses membres */}
+        <div className="note-people">
+          <ShareTool kind="notes" item={list} me={me} onShared={(patch) => setList((l) => l && { ...l, ...patch })} />
+          {list && !list.conversation_id && list.participants.some((p) => p !== me) && <button className="settings-row share-tool"
+            onClick={() => online ? setEditingPeople(true) : notify('Pas de réseau : il faut être connecté pour modifier les participants.')}>
+            <IconUsers size={20} />
+            <span><b>Modifier les participants</b><small className="muted">{list.participants.map((p) => nameOf.get(p)).filter(Boolean).join(', ')}</small></span>
+          </button>}
+        </div>
+        {photos && <button className="settings-row share-tool note-photos-row" onClick={() => setPhotosOf('list')}>
+          <IconCamera size={20} />
+          <span><b>Photos du pense-bête</b><small className="muted">{photosFor(null).length || 'Aucune'}</small></span>
+        </button>}
+        <NoteEditor list={list} items={items} act={act}
+          photoCount={photos ? (i) => photosFor(i.id).length : undefined}
+          onPhotos={(i) => i.id < 0 ? notify('Cet élément attend le réseau pour être enregistré : tu pourras ensuite y mettre des photos.') : setPhotosOf(i)} />
+        {editingPeople && list && <PeopleSheet participants={list.participants} people={people} me={me}
+          hint="Ce qu'une personne retirée avait coché redevient à prendre."
+          leaveAsk={`Quitter le pense-bête « ${list.name} » ? Tu n'y auras plus accès, et ce que tu as coché redevient à prendre.`}
+          leftText="Tu as quitté le pense-bête"
+          save={(add, remove) => supabase.rpc('edit_list_participants', { list: list.id, add, remove })}
+          onClose={() => setEditingPeople(false)}
+          onLeft={() => { forgetTool('notes', id); goBack(nav, backTo) }}
+          onSaved={(participants) => {
+            setList((l) => { const n = l && { ...l, participants }; if (n) writeCache(`list:${id}`, n); return n })
+            writeCache('tools:notes', cachedTools('notes').map((t) => t.id === id ? { ...t, participants } : t))
+            load()
+          }} />}
         {list && <button className="settings-row danger note-delete" onClick={destroy}><IconTrash /><span>Supprimer le pense-bête</span></button>}
       </> : <>
+        {todo && <button className={`ledger-link add${ro ? ' ro-dim' : ''}`} onClick={() => ro ? offlineRefused() : setReminding(true)}>
+          <IconSend size={18} /> Rappeler ce qui reste à prendre
+        </button>}
+        {reminding && list && todo && <SendTodo list={list} todo={todo} people={people} me={me} onClose={() => setReminding(false)} />}
+        <PhotoThumbs photos={photosFor(null)} />
         {items.length === 0 && <p className="empty">Rien pour l'instant. Touche « Modifier » pour ajouter des éléments.</p>}
         {secs.map((s) => {
           const key = s.cat ?? ''
@@ -286,15 +362,31 @@ export default function NoteList() {
           // dans chaque catégorie, ce qui est déjà pris passe en bas
           const ordered = [...s.items.filter((i) => !done.includes(i)), ...done]
           return <div key={key} className="note-section">
-            {hasCats && <button className={`note-cat${open ? ' open' : ''}`} onClick={() => toggleSection(key)}>
-              <IconBack size={16} /><span>{s.cat ?? 'Sans catégorie'}</span><small>{done.length}/{s.items.length}</small>
-            </button>}
+            {hasCats && <div className="note-cat-line">
+              <CategoryBox name={s.cat ?? 'Sans catégorie'} items={s.items} me={me} onToggle={() => toggleCategory(s.items)} />
+              <button className={`note-cat${open ? ' open' : ''}`} onClick={() => toggleSection(key)}>
+                <span>{s.cat ?? 'Sans catégorie'}</span><small>{done.length}/{s.items.length}</small><IconBack size={16} />
+              </button>
+            </div>}
             <div className={`fold${open ? '' : ' out'}`}><div className="fold-in note-items">{ordered.map(row)}</div></div>
           </div>
         })}
       </>}
+      {photosOf && list && <PhotoSheet listId={list.id} item={photosOf === 'list' ? null : photosOf}
+        photos={photosFor(photosOf === 'list' ? null : photosOf.id)} onClose={() => setPhotosOf(null)}
+        onAdded={(p) => setPhotos((l) => [...(l ?? []).filter((x) => x.id !== p.id), p])}
+        onRemoved={(pid) => setPhotos((l) => (l ?? []).filter((x) => x.id !== pid))} />}
     </Screen>
   )
+}
+
+/** Case « toute la catégorie » : pleine si tout est pris, tiret si une partie ; inactive si tout est pris par d'autres */
+function CategoryBox({ name, items, me, onToggle }: { name: string; items: ListItem[]; me: string; onToggle: () => void }) {
+  const { checked, some, targets } = categoryCheck(items, me)
+  return <label className="cat-check">
+    <input type="checkbox" checked={checked} disabled={!targets.length} onChange={onToggle}
+      ref={(el) => { if (el) el.indeterminate = some }} aria-label={`${checked ? 'Décocher' : 'Cocher'} toute la catégorie ${name}`} />
+  </label>
 }
 
 /** Choix du compte à lier : ceux de la même conv d'abord */

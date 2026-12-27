@@ -11,8 +11,10 @@ import { applyTheme, watchTheme } from './lib/theme'
 import { applySeasonLogo } from './lib/season'
 import { seedHome } from './components/BackButton'
 import { startCrashReports } from './lib/crash'
+import { rememberAndroidApp } from './lib/widget'
 startCrashReports()
 seedHome()
+rememberAndroidApp()
 applyTextScale()
 applyTheme()
 watchTheme()

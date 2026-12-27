@@ -5,13 +5,15 @@ import { errMsg, type Member } from '../../lib/supabase'
 import { queueMessage, readCache, writeCache } from '../../lib/network'
 import { spaceBlock } from '../../lib/usage'
 import { Avatar } from '../../components/Avatar'
-import { IconClose, IconSend, IconCamera, IconImage, IconTrash, IconClock, IconReply, IconClip } from '../../components/Icons'
+import { IconClose, IconSend, IconCamera, IconImage, IconTrash, IconClock, IconReply, IconClip, IconMic } from '../../components/Icons'
 import { Sheet } from '../../components/Sheet'
 import { ScheduleSheet } from '../../components/ScheduleSheet'
 import { scheduleMessage, useScheduled, cancelScheduled, rescheduleMessage, sendScheduledNow, whenLabel, type Scheduled } from '../../lib/scheduled'
 import { useLongPress } from '../../components/useLongPress'
 import { PhotoEditor } from '../../components/PhotoEditor'
-import { uploadPhoto, uploadVideo, uploadChatFile, orientedPhoto, isVideoFile, HD_MAX } from '../../lib/media'
+import { uploadPhoto, uploadVideo, uploadChatFile, uploadVoice, orientedPhoto, isVideoFile, HD_MAX } from '../../lib/media'
+import { VoiceRecorder } from '../../components/VoiceRecorder'
+import type { Voice } from '../../lib/voice'
 import { AttachSheet, type Attach } from '../../components/AttachSheet'
 import { useDecrypted, type ReplyRef } from '../../lib/e2ee'
 import { renderMentions, Quote } from './Line'
@@ -95,6 +97,23 @@ export function Composer({ convId, members, me, canMentionAll, reply, replyName,
     setFile(null); onCancelReply()
   }
 
+  // Message vocal : la barre d'enregistrement prend la place de la zone de saisie ; en cas d'échec, l'enregistrement est gardé
+  const [recording, setRecording] = useState(false)
+  const lastSend = useRef(0)
+  const startVoice = () => {
+    if (Date.now() - lastSend.current < 700) return  // double appui sur Envoyer : le micro vient de prendre sa place
+    onTyping?.(false)
+    setRecording(true)
+  }
+  const sendVoice = async (v: Voice) => {
+    const full = await spaceBlock(true)
+    if (full) throw new Error(full)
+    const client_id = crypto.randomUUID()
+    const file = await uploadVoice(convId, client_id, v)
+    queueMessage({ conversation_id: convId, author_id: me, content: '', mentions: [], mention_all: false, file, client_id, ...(reply ? { reply } : {}) })
+    setRecording(false); onCancelReply()
+  }
+
   // Anti double envoi : le champ est vidé tout de suite (avant la vérification de place, qui peut attendre le
   // réseau) et un verrou ignore les appuis suivants ; si l'envoi est bloqué, le texte revient dans le champ
   const sendLock = useRef(false)
@@ -102,6 +121,7 @@ export function Composer({ convId, members, me, canMentionAll, reply, replyName,
     const content = text.trim()
     if (!content || sendLock.current) return
     sendLock.current = true
+    lastSend.current = Date.now()
     const replyTo = reply
     setText(''); onTyping?.(false)
     input.current?.focus()
@@ -156,7 +176,7 @@ export function Composer({ convId, members, me, canMentionAll, reply, replyName,
       </div>}
       {file && <PhotoEditor file={file} onCancel={() => setFile(null)} onSend={sendPhoto} />}
       <AttachSheet attach={attach} onClose={() => setAttach(null)} onSend={sendAttach} />
-      <div className="composer">
+      {recording ? <VoiceRecorder onClose={() => setRecording(false)} onSend={sendVoice} /> : <div className="composer">
         {!text && <>
           <label className="icon-btn composer-media" aria-label="Prendre une photo"><IconCamera />
             <input type="file" accept="image/*" capture="environment" hidden onChange={pickFile} /></label>
@@ -170,9 +190,11 @@ export function Composer({ convId, members, me, canMentionAll, reply, replyName,
           onChange={(e) => { setText(e.target.value); setCaret(e.target.selectionStart); onTyping?.(!!e.target.value.trim()) }}
           onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !('ontouchstart' in window)) { e.preventDefault(); send() } }} />
-        <button className="send" {...sendPress} onPointerDown={(e) => { e.preventDefault(); sendPress.onPointerDown(e) }} onMouseDown={(e) => e.preventDefault()}
-          disabled={!text.trim()} aria-label="Envoyer (appui long : programmer)"><IconSend /></button>
-      </div>
+        {!text.trim() ? <button key="mic" className="send" onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()} onClick={startVoice}
+          aria-label="Enregistrer un message vocal"><IconMic /></button>
+        : <button key="send" className="send" {...sendPress} onPointerDown={(e) => { e.preventDefault(); sendPress.onPointerDown(e) }} onMouseDown={(e) => e.preventDefault()}
+          aria-label="Envoyer (appui long : programmer)"><IconSend /></button>}
+      </div>}
     </div>
   )
 }

@@ -156,10 +156,35 @@ export type PhotoRef = { path: string; k: string; w: number; h: number; th: stri
   /** photo en WebP (absent = JPEG) */
   t?: 'webp' }
 /** Fichier joint (PDF, billet…) : chemin chiffré dans Storage, clé, nom, type vérifié, taille */
-export type FileRef = { path: string; k: string; n: string; m: string; s: number }
+export type FileRef = { path: string; k: string; n: string; m: string; s: number
+  /** message vocal : durée en secondes, forme du son (1 chiffre hexadécimal par barre) */
+  a?: VoiceInfo }
+export type VoiceInfo = { d: number; w: string }
 /** r : réponse à un message (client_id, auteur, extrait) */
 export type ReplyRef = { c: string; a: string | null; x: string }
-export type Body = { u: string; t: string; m: string[]; a: boolean; p?: PhotoRef; f?: FileRef; r?: ReplyRef }
+/** d : état de Comptes (l = id, n = nom, t = remboursements : f doit c centimes à to ; fn / tn = noms à l'envoi) */
+export type DebtRef = { l: string; n: string; t: { f: string; fn: string; to: string; tn: string; c: number }[] }
+/** l : rappel d'un pense-bête (l = id, n = nom, i = éléments pas encore pris avec la quantité qui manque, r = nombre d'autres non listés) */
+export type TodoRef = { l: string; n: string; i: { x: string; q: string }[]; r: number }
+export type Body = { u: string; t: string; m: string[]; a: boolean; p?: PhotoRef; f?: FileRef; r?: ReplyRef; d?: DebtRef; l?: TodoRef }
+
+/** Contenu venu d'un autre téléphone : on ne garde que ce qui a la bonne forme */
+export function readVoice(f: FileRef): VoiceInfo | undefined {
+  const a = f.a
+  if (!a || !/^audio\/(mp4|webm|ogg)$/.test(f.m) || !Number.isFinite(a.d) || a.d <= 0 || typeof a.w !== 'string') return undefined
+  return { d: Math.min(a.d, 3600), w: /^[0-9a-f]{1,80}$/.test(a.w) ? a.w : '1' }
+}
+function readDebts(d: DebtRef | undefined): DebtRef | undefined {
+  if (!d || typeof d.l !== 'string' || !/^[0-9a-f-]{36}$/i.test(d.l) || typeof d.n !== 'string' || !Array.isArray(d.t)) return undefined
+  const t = d.t.filter((x) => x && [x.f, x.fn, x.to, x.tn].every((v) => typeof v === 'string') && Number.isInteger(x.c) && x.c > 0)
+    .slice(0, 100).map((x) => ({ f: x.f, fn: x.fn.slice(0, 60), to: x.to, tn: x.tn.slice(0, 60), c: x.c }))
+  return t.length ? { l: d.l, n: d.n.slice(0, 120), t } : undefined
+}
+function readTodo(d: TodoRef | undefined): TodoRef | undefined {
+  if (!d || typeof d.l !== 'string' || !/^[0-9a-f-]{36}$/i.test(d.l) || typeof d.n !== 'string' || !Array.isArray(d.i)) return undefined
+  const i = d.i.filter((x) => x && typeof x.x === 'string' && typeof x.q === 'string').slice(0, 30).map((x) => ({ x: x.x.slice(0, 80), q: x.q.slice(0, 30) }))
+  return i.length ? { l: d.l, n: d.n.slice(0, 120), i, r: Number.isInteger(d.r) && d.r > 0 ? d.r : 0 } : undefined
+}
 
 // ---------- Fichiers (photos) ----------
 
@@ -201,15 +226,37 @@ export function openMessage(key: Uint8Array, conv: string, epoch: number, client
     const body = JSON.parse(b) as Body
     if (typeof body.t !== 'string' || typeof body.u !== 'string') return null
     const p = body.p && typeof body.p.path === 'string' && typeof body.p.k === 'string' ? body.p : undefined
+    const voice = body.f && typeof body.f.m === 'string' ? readVoice(body.f) : undefined
     const f = body.f && typeof body.f.path === 'string' && typeof body.f.k === 'string' && typeof body.f.n === 'string' && typeof body.f.m === 'string'
-      ? { path: body.f.path, k: body.f.k, n: body.f.n.slice(0, 120), m: body.f.m, s: Number(body.f.s) || 0 } : undefined
+      ? { path: body.f.path, k: body.f.k, n: body.f.n.slice(0, 120), m: body.f.m, s: Number(body.f.s) || 0, ...(voice ? { a: voice } : {}) } : undefined
     const r = body.r && typeof body.r.c === 'string' && typeof body.r.x === 'string' ? { c: body.r.c, a: typeof body.r.a === 'string' ? body.r.a : null, x: body.r.x.slice(0, 200) } : undefined
-    return { body: { ...body, m: Array.isArray(body.m) ? body.m : [], a: !!body.a, p, f, r }, sig: s, signed: `${ad}|${b}` }
+    return { body: { ...body, m: Array.isArray(body.m) ? body.m : [], a: !!body.a, p, f, r, d: readDebts(body.d), l: readTodo(body.l) }, sig: s, signed: `${ad}|${b}` }
   } catch { return null }
 }
 
 export function sigOk(sig: string, signed: string, signPk: string) {
   try { return sodium.crypto_sign_verify_detached(unb64(sig), utf8(signed), unb64(signPk)) } catch { return false }
+}
+
+// ---------- Notifications (service worker) ----------
+
+/** Message chiffré joint à une notif. k : clé de l'epoch scellée pour moi (absente du téléphone tant que l'appli n'a pas
+ *  été ouverte depuis un changement de membres ou de clés) · s : clés de signature publiées par l'auteur */
+export type PushCipher = { c: string; e: number; id: string; ct: string; a: string; prefix: string; k?: string; s?: string[] }
+
+/** Déchiffre le message d'une notif, ou dit pourquoi c'est impossible. Même confiance que l'appli (fetchKeys / checkPins) :
+ *  une clé de signature publiée par le serveur est acceptée. Rien n'est enregistré ici : l'appli, à son ouverture,
+ *  fait ses propres vérifications et signale toujours un changement de clé. */
+export function openPush(x: PushCipher, stored: Uint8Array | undefined, me: Identity | null, signs: string[]): { body: Body } | { why: string } {
+  const read = (key: Uint8Array | null | undefined) => (key ? openMessage(key, x.c, x.e, x.id, x.ct) : null)
+  let m = read(stored)
+  if (!m && x.k && me) {
+    try { m = read(sodium.crypto_box_seal_open(unb64(x.k), me.boxPk, me.boxSk)) } catch { /* scellée pour une autre clé que la mienne */ }
+  }
+  if (!m) return { why: stored || (x.k && me) ? 'message indéchiffrable' : me ? 'clé de la conv absente' : 'chiffrement pas activé sur ce téléphone' }
+  const { body, sig, signed } = m
+  if (body.u !== x.a || ![...signs, ...(x.s ?? [])].some((k) => sigOk(sig, signed, k))) return { why: 'signature non reconnue' }
+  return { body }
 }
 
 // ---------- Stockage local (IndexedDB, partagé avec le service worker) ----------

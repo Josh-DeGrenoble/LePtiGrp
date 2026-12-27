@@ -44,7 +44,9 @@ const FREQ = { day: 'DAILY', week: 'WEEKLY', month: 'MONTHLY', year: 'YEARLY' } 
 export function rrule(e: Ev) {
   if (!e.repeat) return null
   const until = e.repeat_until ? `;UNTIL=${compact(e.repeat_until)}${e.at_time ? 'T235959' : ''}` : ''
-  return `RRULE:FREQ=${FREQ[e.repeat]}${until}`
+  // 29 février : dernier jour de février, sinon le calendrier du téléphone saute les années non bissextiles
+  const leap = e.repeat === 'year' && e.day.endsWith('-02-29') ? ';BYMONTH=2;BYMONTHDAY=-1' : ''
+  return `RRULE:FREQ=${FREQ[e.repeat]}${leap}${until}`
 }
 
 /** Lien d'ajout Google Agenda (ouvre l'appli Agenda sur Android, sinon le site) */
@@ -72,12 +74,11 @@ function fold(line: string) {
   return out.join('\r\n ')
 }
 
-/** Fichier .ics d'un événement (UID stable : le réimporter met à jour au lieu de doubler) */
-export function buildIcs(e: Ev, link?: string, now = new Date()) {
+/** Un événement au format iCalendar (UID stable : le réimporter met à jour au lieu de doubler) */
+function vevent(e: Ev, link: string | undefined, now: Date) {
   const s = eventSpan(e)
   const stamp = now.toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '')
-  const lines = [
-    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//LePtiGrp//Calendrier//FR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+  return [
     'BEGIN:VEVENT',
     `UID:${e.id}@leptigrp`,
     `DTSTAMP:${stamp}`,
@@ -88,9 +89,43 @@ export function buildIcs(e: Ev, link?: string, now = new Date()) {
     ...(e.notes || link ? [`DESCRIPTION:${esc([e.notes, link && `Dans LePtiGrp : ${link}`].filter(Boolean).join('\n\n'))}`] : []),
     ...(link ? [`URL:${link}`] : []),
     ...(rrule(e) ? [rrule(e)!] : []),
-    'END:VEVENT', 'END:VCALENDAR',
+    'END:VEVENT',
+  ]
+}
+/** Fichier .ics de plusieurs événements */
+export function buildIcsAll(items: { e: Ev; link?: string }[], now = new Date()) {
+  const lines = [
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//LePtiGrp//Calendrier//FR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+    ...items.flatMap(({ e, link }) => vevent(e, link, now)),
+    'END:VCALENDAR',
   ]
   return lines.map(fold).join('\r\n') + '\r\n'
+}
+export const buildIcs = (e: Ev, link?: string, now = new Date()) => buildIcsAll([{ e, link }], now)
+
+function download(ics: string, name: string) {
+  const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  document.body.appendChild(a); a.click(); a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 10_000)
+}
+
+/**
+ * Exporte plusieurs événements d'un coup. À appeler directement dans le geste (clic).
+ * iPhone : une appli de l'écran d'accueil ne télécharge pas de fichier de façon fiable → feuille de partage.
+ * Ailleurs : fichier téléchargé, à ouvrir avec l'appli calendrier.
+ */
+export async function exportCalendar(items: { e: Ev; link?: string }[], ios: boolean): Promise<'shared' | 'downloaded' | 'cancelled'> {
+  const ics = buildIcsAll(items), name = 'leptigrp-calendrier.ics'
+  const files = [new File([ics], name, { type: 'text/calendar' })]
+  if (ios && navigator.canShare?.({ files })) {
+    try { await navigator.share({ files }); return 'shared' }
+    catch (err) { if ((err as Error).name === 'AbortError') return 'cancelled' }
+  }
+  download(ics, name)
+  return 'downloaded'
 }
 
 /**
@@ -100,11 +135,5 @@ export function buildIcs(e: Ev, link?: string, now = new Date()) {
 export function addToPhoneCalendar(e: Ev, how: PhoneCal) {
   const link = `${location.origin}/calendar/${e.id}`
   if (how === 'google') { window.open(googleUrl(e, link), '_blank', 'noopener'); return }
-  const blob = new Blob([buildIcs(e, link)], { type: 'text/calendar;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `${e.title.replace(/[^\p{L}\p{N} _-]+/gu, '').trim().slice(0, 40) || 'evenement'}.ics`
-  document.body.appendChild(a); a.click(); a.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 10_000)
+  download(buildIcs(e, link), `${e.title.replace(/[^\p{L}\p{N} _-]+/gu, '').trim().slice(0, 40) || 'evenement'}.ics`)
 }

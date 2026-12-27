@@ -1,4 +1,4 @@
-// Supabase Edge Function "push" : envoie les notifications d'un nouveau message ou d'un épinglage.
+// Supabase Edge Function "push" : envoie les notifications d'un nouveau message (épingler ne notifie pas).
 // Appelée par le déclencheur SQL public.notify_push() (voir supabase/push.sql).
 // Secrets requis : VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, PUSH_SECRET (+ VAPID_SUBJECT facultatif).
 import webpush from 'npm:web-push@3.6.7'
@@ -35,8 +35,9 @@ const sendOne = async (s: Sub, payload: string) => {
 // une adresse quelconque (y compris interne) et faire envoyer des requêtes par le serveur (SSRF). Même liste que security2.sql.
 const PUSH_HOST = /^https:\/\/(fcm\.googleapis\.com|android\.googleapis\.com|updates\.push\.services\.mozilla\.com|[a-z0-9.-]+\.push\.apple\.com|[a-z0-9.-]+\.notify\.windows\.com)\//
 const pushable = (s: Sub) => PUSH_HOST.test(s.endpoint)
-const sendAll = (subs: Sub[], payload: string) =>
-  Promise.allSettled(subs.map((s) => (pushable(s) ? sendOne(s, payload) : Promise.reject({ statusCode: 400, body: 'adresse hors des services push connus' }))))
+// payload : le même pour tous, ou calculé pour chaque appareil (clé de la conv scellée pour son compte)
+const sendAll = (subs: Sub[], payload: string | ((s: Sub) => string)) =>
+  Promise.allSettled(subs.map((s) => (pushable(s) ? sendOne(s, typeof payload === 'string' ? payload : payload(s)) : Promise.reject({ statusCode: 400, body: 'adresse hors des services push connus' }))))
 
 // ---------- Journal (push-log.sql) : une ligne par destinataire et par appareil, gardée 7 jours ----------
 type Log = { event: string; message_id?: number | null; conv?: string | null; user_id: string | null; device?: string | null; status?: number | null; note?: string | null }
@@ -73,7 +74,7 @@ async function sendReminders() {
     .is('sent_at', null).lte('remind_at', new Date().toISOString()).select()
   for (const r of due ?? []) {
     const { data: subs } = await db.from('push_subscriptions').select('*').eq('user_id', r.user_id)
-    const payload = JSON.stringify({ title: '⏰ Rappel', body: short(r.message), url: r.conversation_id ? `/c/${r.conversation_id}` : '/', tag: `reminder-${r.client_id ?? r.id}` })
+    const payload = JSON.stringify({ title: '⏰ Rappel', body: short(r.message), url: r.event_id ? `/calendar/${r.event_id}` : r.conversation_id ? `/c/${r.conversation_id}` : '/', tag: `reminder-${r.client_id ?? r.id}` })
     const results = await sendAll(subs ?? [], payload)
     await writeLog(logRows({ event: 'reminder', conv: r.conversation_id ?? null }, [r.user_id], subs ?? [], results))
   }
@@ -215,6 +216,75 @@ async function sendSanta(id: string, actor?: string) {
   return Response.json({ sent: results.filter((r) => r.status === 'fulfilled').length })
 }
 
+// Père Noël secret : mail à chaque personne sans l'appli, avec la personne à qui elle offre un cadeau.
+// Secrets : BREVO_API_KEY et MAIL_FROM (adresse d'expéditeur validée dans Brevo). Résultat noté dans santa_guest_mails.
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
+const oneLine = (s: string) => s.replace(/\p{Cc}+/gu, ' ').trim()
+type SantaMail = { title: string; budget: string | null; day: string | null; organizer: string; guest: string; target: string; wish: string | null; again: boolean }
+function santaMail(m: SantaMail) {
+  const day = m.day && new Date(`${m.day}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
+  const lines = [m.budget && `💶 Budget : ${m.budget}`, day && `📅 Échange des cadeaux : ${day}`, m.wish && `💡 Ses idées : ${m.wish}`].filter((l): l is string => !!l)
+  const again = m.again ? 'Ce mail remplace les précédents : seul celui-ci compte.' : ''
+  const why = `Tu reçois ce mail parce que ${m.organizer} organise le Père Noël secret « ${m.title} » avec toi, sur LePtiGrp. Garde-le : personne d'autre ne connaît ce résultat.`
+  return {
+    subject: oneLine(`🎅 ${m.title} : découvre à qui tu offres un cadeau`),  // jamais le nom de la cible : l'objet s'affiche dans les notifications
+    textContent: [`Bonjour ${m.guest},`, again, `Pour « ${m.title} », tu offres un cadeau à : ${m.target}`, lines.join('\n'), 'Chut, c\'est un secret !', why].filter(Boolean).join('\n\n'),
+    htmlContent: `<!doctype html><html lang="fr"><body style="margin:0;padding:24px 12px;background:#f1f5f9;font-family:Arial,Helvetica,sans-serif;color:#1e2a3a">
+<div style="max-width:440px;margin:0 auto;background:#fff;border-radius:16px;padding:28px 24px;text-align:center">
+<div style="font-size:44px">🎁</div>
+<p style="margin:12px 0 4px">Bonjour ${esc(m.guest)},</p>
+${again ? `<p style="margin:4px 0;color:#b45309">${again}</p>` : ''}
+<p style="margin:4px 0">pour <b>${esc(m.title)}</b>, tu offres un cadeau à</p>
+<p style="margin:16px 0;font-size:26px;font-weight:bold">${esc(m.target)}</p>
+${lines.map((l) => `<p style="margin:6px 0;white-space:pre-wrap">${esc(l)}</p>`).join('\n')}
+<p style="margin:18px 0 0">Chut, c'est un secret 🤫</p>
+</div>
+<p style="max-width:440px;margin:16px auto 0;font-size:12px;color:#64748b;text-align:center">${esc(why)}</p>
+</body></html>`,
+  }
+}
+async function sendSantaMails(id: string) {
+  const { data: s } = await db.from('santas').select('id, title, budget, exchange_day, owner_id').eq('id', id).single()
+  if (!s) return new Response('no santa')
+  const [{ data: mails }, { data: pairs }, { data: guests }, { data: players }, { data: owner }] = await Promise.all([
+    db.from('santa_guest_mails').select('guest_id, email, sends').eq('santa_id', id).eq('status', 'pending'),
+    db.from('santa_pairs').select('giver_guest, receiver, receiver_guest').eq('santa_id', id).not('giver_guest', 'is', null),
+    db.from('santa_guests').select('id, name').eq('santa_id', id),
+    db.from('santa_players').select('user_id, wish, profiles(display_name)').eq('santa_id', id),
+    db.from('profiles').select('display_name').eq('id', s.owner_id).maybeSingle(),
+  ])
+  const guestName = new Map((guests ?? []).map((g) => [g.id as string, g.name as string]))
+  const key = Deno.env.get('BREVO_API_KEY'), from = Deno.env.get('MAIL_FROM')
+  const send = async (m: { guest_id: string; email: string; sends: number }): Promise<string | null> => {
+    if (!key || !from) return "L'envoi de mails n'est pas encore configuré"
+    const pair = (pairs ?? []).find((p) => p.giver_guest === m.guest_id)
+    const player = pair?.receiver ? (players ?? []).find((p) => p.user_id === pair.receiver) : null
+    const target = pair?.receiver_guest ? guestName.get(pair.receiver_guest) : (player?.profiles as unknown as { display_name: string } | null)?.display_name
+    if (!target) return 'Cible introuvable : refais le tirage'
+    const guest = guestName.get(m.guest_id) ?? ''
+    const mail = santaMail({ title: s.title, budget: s.budget, day: s.exchange_day, organizer: owner?.display_name ?? "l'organisateur", guest, target, wish: player?.wish ?? null, again: m.sends > 1 })
+    try {
+      const r = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST', headers: { 'api-key': key, 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify({ sender: { name: 'LePtiGrp', email: from }, to: [{ email: m.email, name: guest }], ...mail }),
+        signal: AbortSignal.timeout(15000),
+      })
+      if (r.ok) return null
+      const why = String(((await r.json().catch(() => null)) as { message?: string } | null)?.message ?? '')
+      console.error('brevo', r.status, why)
+      return short(`Refusé par le service de mail (${r.status}) ${why}`.trim(), 200)
+    } catch { return 'Service de mail injoignable' }
+  }
+  const results = await Promise.all((mails ?? []).map(async (m) => {
+    const error = await send(m)
+    // `sends` : si un autre envoi a été demandé entre-temps, c'est lui qui notera le résultat
+    await db.from('santa_guest_mails').update(error ? { status: 'error', error } : { status: 'sent', error: null, sent_at: new Date().toISOString() })
+      .eq('guest_id', m.guest_id).eq('sends', m.sends).eq('status', 'pending')
+    return !error
+  }))
+  return Response.json({ sent: results.filter(Boolean).length, total: results.length })
+}
+
 // Message supprimé : les téléphones qui en ont déjà la notif remplacent sa ligne par « Message supprimé » (sw.ts)
 async function sendDeleted(message_id: number) {
   const { data: msg } = await db.from('messages').select('id, conversation_id, author_id, deleted_by, media_kind, created_at').eq('id', message_id).maybeSingle()
@@ -236,14 +306,28 @@ async function sendDeleted(message_id: number) {
   return Response.json({ sent: results.filter((r) => r.status === 'fulfilled').length, total: results.length })
 }
 
+/** Message annulé pendant l'envoi (cancel.sql) : déjà effacé de la base, sa ligne disparaît de la notif des autres */
+async function sendCancelled(message_id: number, conv: string, actor: string, at: string) {
+  if (!message_id || !conv) return new Response('bad request', { status: 400 })
+  const { data: members } = await db.from('members').select('user_id, last_read_at').eq('conversation_id', conv)
+  const users = ((members ?? []) as { user_id: string; last_read_at: string | null }[])
+    .filter((m) => m.user_id !== actor && (!m.last_read_at || Date.parse(m.last_read_at) < Date.parse(at))).map((m) => m.user_id)
+  if (!users.length) return new Response('nobody')
+  const { data: subs } = await db.from('push_subscriptions').select('*').in('user_id', users)
+  const payload = JSON.stringify({ deleted: true, erase: true, title: '', body: '', url: `/c/${conv}`, tag: `${conv}-message`, mid: message_id })
+  const results = await sendAll(subs ?? [], payload)
+  return Response.json({ sent: results.filter((r) => r.status === 'fulfilled').length, total: results.length })
+}
+
 const TOOL_PATH: Record<string, string> = { list: 'notes', ledger: 'accounts', poll: 'polls', event: 'calendar', santa: 'santa' }
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   if (!req.headers.get('x-push-secret')) return sendTest(req)
   if (req.headers.get('x-push-secret') !== Deno.env.get('PUSH_SECRET')) return new Response('forbidden', { status: 403 })
-  const body = await req.json() as { event: 'message' | 'pin' | 'reminders' | 'usage' | 'purge' | 'purge_file' | 'purge_event_file' | 'purge_paths' | 'invite' | 'santa' | 'shared' | 'deleted' | 'new_user'; message_id: number; user_id?: string; title?: string; body?: string; event_id?: string; santa_id?: string; actor?: string; kind?: string; tool_id?: string; to?: string[]; pct?: number; conv?: string; file?: string; bucket?: string; paths?: unknown }
+  const body = await req.json() as { event: 'message' | 'pin' | 'reminders' | 'usage' | 'purge' | 'purge_file' | 'purge_event_file' | 'purge_paths' | 'invite' | 'santa' | 'santa_mails' | 'shared' | 'deleted' | 'cancelled' | 'new_user'; message_id: number; at?: string; user_id?: string; title?: string; body?: string; event_id?: string; santa_id?: string; actor?: string; kind?: string; tool_id?: string; to?: string[]; pct?: number; conv?: string; file?: string; bucket?: string; paths?: unknown }
   const { event, message_id } = body
+  if (event === 'pin') return new Response('ignored')  // plus de notif d'épinglage (base dont push.sql n'a pas été relancé)
   if (event === 'reminders') return sendReminders()
   if (event === 'usage') return sendUsage(body.kind as 'db' | 'storage', body.pct!)
   if (event === 'purge') return purgeMedia(body.conv ?? '')
@@ -252,8 +336,10 @@ Deno.serve(async (req) => {
   if (event === 'purge_event_file') return purgeEventFile(body.event_id ?? '', body.file ?? '')
   if (event === 'invite') return sendInvite(body.event_id ?? '')
   if (event === 'deleted') return sendDeleted(message_id)
+  if (event === 'cancelled') return sendCancelled(message_id, body.conv ?? '', body.actor ?? '', body.at ?? '')
   if (event === 'new_user') return sendNewUser(body.user_id ?? '', body.title ?? '👤 Nouveau compte', body.body ?? '')
   if (event === 'santa') return sendSanta(body.santa_id ?? '', body.actor)
+  if (event === 'santa_mails') return sendSantaMails(body.santa_id ?? '')
   if (event === 'shared') return sendShared(body.kind ?? '', body.tool_id ?? '', body.actor ?? '', body.to ?? [])
 
   try {
@@ -263,6 +349,9 @@ Deno.serve(async (req) => {
     return new Response('error', { status: 500 })
   }
 })
+
+/** Taille maximale du contenu d'un push, avec de la marge (4096 octets moins l'en-tête de chiffrement) */
+const PUSH_MAX = 3900
 
 async function sendMessage(event: string, message_id: number) {
   let { data: msg } = await db.from('messages').select('*').eq('id', message_id).single()
@@ -274,17 +363,17 @@ async function sendMessage(event: string, message_id: number) {
     msg = (await db.from('messages').select('*').eq('id', message_id).maybeSingle()).data
     if (!msg) return new Response('activity cancelled')
   }
-  const actorId = event === 'pin' ? msg.pinned_by : msg.author_id
+  const actorId = msg.author_id
 
   const [{ data: conv }, membersRes, { data: actor }] = await Promise.all([
     db.from('conversations').select('id, name, is_group').eq('id', msg.conversation_id).single(),
-    db.from('members').select('user_id, notify_all, notify_mentions, notify_pins, notify_tools, profiles(notify_tools_default)').eq('conversation_id', msg.conversation_id),
+    db.from('members').select('user_id, notify_all, notify_mentions, notify_tools, profiles(notify_tools_default)').eq('conversation_id', msg.conversation_id),
     db.from('profiles').select('display_name').eq('id', actorId).single(),
   ])
   // activity.sql pas encore lancé (colonnes absentes) : on relit sans les réglages d'activité plutôt que de ne rien envoyer
-  const members: { user_id: string; notify_all: boolean; notify_mentions: boolean; notify_pins: boolean; notify_tools?: string[] | null; profiles?: unknown }[] =
+  const members: { user_id: string; notify_all: boolean; notify_mentions: boolean; notify_tools?: string[] | null; profiles?: unknown }[] =
     membersRes.error
-      ? (await db.from('members').select('user_id, notify_all, notify_mentions, notify_pins').eq('conversation_id', msg.conversation_id)).data ?? []
+      ? (await db.from('members').select('user_id, notify_all, notify_mentions').eq('conversation_id', msg.conversation_id)).data ?? []
       : membersRes.data ?? []
   const who = actor?.display_name ?? "Quelqu'un"
 
@@ -294,7 +383,6 @@ async function sendMessage(event: string, message_id: number) {
   const recipients = members.filter((m) => {
     if (m.user_id === actorId) return false
     const no = (note: string) => { skipped.push({ ...base, user_id: m.user_id, note }); return false }
-    if (event === 'pin') return m.notify_pins || no('pas envoyée : « Épinglés » décoché dans cette conv')
     // activité des outils : « Notif » cochée pour cet outil (réglage de la conv, sinon celui par défaut du profil)
     // arrivée / départ : comme un message normal, sans les mentions
     if (msg.kind === 'member') return m.notify_all || no('pas envoyée : « Tous les messages » décoché dans cette conv')
@@ -312,12 +400,24 @@ async function sendMessage(event: string, message_id: number) {
   // Chiffrement de bout en bout : le serveur ne connaît pas le texte. Il envoie un texte neutre,
   // plus le message chiffré s'il est assez court : le téléphone le déchiffre lui-même (service worker).
   const title = conv?.is_group ? conv.name : who
-  const prefix = event === 'pin' ? `📌 ${who} a épinglé : ` : conv?.is_group ? `${who} : ` : ''
-  const fallback = event === 'pin' ? `📌 ${who} a épinglé un message` : conv?.is_group ? `${who} : nouveau message` : 'Nouveau message'
-  const text = msg.ciphertext ? fallback : prefix + short(msg.content ?? '')
-  const e2ee = msg.ciphertext && msg.ciphertext.length <= 2800
-    ? { c: msg.conversation_id, e: msg.epoch, id: msg.client_id, ct: msg.ciphertext, a: msg.author_id, prefix }
-    : undefined
+  const prefix = conv?.is_group ? `${who} : ` : ''
+  const what = msg.media_kind === 'photo' ? '📷 Photo' : msg.media_kind === 'video' ? '🎬 Vidéo' : msg.media_kind === 'file' ? '📎 Fichier' : null
+  const fallback = what ? prefix + what : conv?.is_group ? `${who} : nouveau message` : 'Nouveau message'
+  const text = msg.ciphertext ? fallback : prefix + (short(msg.content ?? '') || what || 'nouveau message')
+  // Avec le message : la clé de la conv scellée pour chaque destinataire (k) et les clés de signature publiées par
+  // l'auteur (s). Sans elles, après un changement de membres ou de clés, le téléphone ne pouvait rien déchiffrer tant
+  // que l'appli n'avait pas été ouverte. Le serveur ne peut toujours rien lire : k ne s'ouvre qu'avec la clé privée du téléphone.
+  let sealed: Record<string, { k: string }> = {}
+  let signs: string[] = []
+  if (msg.ciphertext) {
+    const [ep, sk] = await Promise.all([
+      db.from('conv_epochs').select('keys').eq('conversation_id', msg.conversation_id).eq('epoch', msg.epoch).maybeSingle(),
+      db.from('user_keys').select('sign_pk').eq('user_id', actorId).order('created_at', { ascending: false }).limit(2),
+    ])
+    if (ep.error || sk.error) console.error('clés e2ee', ep.error?.message, sk.error?.message)  // la notif part quand même
+    sealed = ep.data?.keys ?? {}
+    signs = (sk.data ?? []).map((r) => r.sign_pk as string)
+  }
   // conv + date du message : le téléphone n'affiche pas une notif arrivée après que le message a été lu
   const seen = { conv: msg.conversation_id, at: msg.created_at }
   const mid = { mid: message_id }  // numéro du message : le téléphone note les notifs reçues (historique dans Paramètres)
@@ -328,7 +428,14 @@ async function sendMessage(event: string, message_id: number) {
     ? JSON.stringify({ title, body: short(msg.content ?? ''), url: `/c/${msg.conversation_id}`, tag: `${msg.conversation_id}-member`, ...seen, ...mid })
     : msg.kind === 'activity'
     ? JSON.stringify({ title, body: `${who} · ${short(msg.tool_name ?? '', 40)} : ${short(msg.content ?? '', 100)}`, url: toolPage, tag: `${msg.conversation_id}-activity`, ...mid })
-    : JSON.stringify({ title, body: text, url: `/c/${msg.conversation_id}`, tag: `${msg.conversation_id}-${event}`, e2ee, ...(event === 'message' ? seen : {}), ...mid })
+    : (sub: Sub) => {
+      const plain = { title, body: text, url: `/c/${msg.conversation_id}`, tag: `${msg.conversation_id}-${event}`, ...(event === 'message' ? seen : {}), ...mid }
+      if (!msg.ciphertext) return JSON.stringify(plain)
+      const e2ee = { c: msg.conversation_id, e: msg.epoch, id: msg.client_id, ct: msg.ciphertext, a: msg.author_id, prefix }
+      // Un push est limité à 4096 octets une fois chiffré : on joint ce qui tient (tout, sinon sans les clés, sinon texte neutre)
+      return [{ ...plain, e2ee: { ...e2ee, k: sealed[sub.user_id ?? '']?.k, s: signs } }, { ...plain, e2ee }]
+        .map((p) => JSON.stringify(p)).find((p) => new TextEncoder().encode(p).length <= PUSH_MAX) ?? JSON.stringify(plain)
+    }
 
   const results = await sendAll(subs ?? [], payload)
   await writeLog([...skipped, ...logRows(base, recipients, subs ?? [], results)])

@@ -8,10 +8,10 @@ export const supabase = createClient(url ?? 'http://localhost', key ?? 'missing'
 
 export type Profile = {
   id: string; display_name: string; avatar_url: string | null; friend_code: string
-  /** Activité des outils dans le chat : réglages par défaut (voir supabase/activity.sql) */
-  show_tools_default?: ToolKey[]; notify_tools_default?: ToolKey[]
+  /** Notifs du téléphone pour les outils : réglage par défaut (voir supabase/activity.sql) */
+  notify_tools_default?: ToolKey[]
 }
-/** Outils dont l'activité peut s'afficher dans le chat */
+/** Outils d'une conversation */
 export type ToolKey = 'list' | 'poll' | 'ledger' | 'event' | 'santa'
 export type Tag = { id: string; name: string; color: string }
 export type Role = 'super_admin' | 'admin' | 'member'
@@ -21,7 +21,7 @@ export type ConvSummary = {
   is_favorite: boolean; notify_all: boolean; notify_mentions: boolean; notify_pins: boolean
   last_message_at: string; last_content: string | null; last_author: string | null; unread: number
   last_ciphertext?: string | null; last_epoch?: number | null; last_author_id?: string | null; last_client_id?: string | null
-  show_tools?: ToolKey[] | null; notify_tools?: ToolKey[] | null; last_kind?: 'msg' | 'activity' | 'member'
+  notify_tools?: ToolKey[] | null; last_kind?: 'msg' | 'activity' | 'member'
   /** dernier message supprimé (deleted-preview.sql) et son type (photo, vidéo, fichier) */
   last_deleted?: boolean; last_media_kind?: 'photo' | 'video' | 'file' | null
   /** nombre de membres (deleted-preview.sql) */
@@ -43,7 +43,7 @@ export type Member = {
   conversation_id: string; user_id: string; role: Role; is_favorite: boolean
   notify_all: boolean; notify_mentions: boolean; notify_pins: boolean; joined_at: string
   /** vide = réglage par défaut du profil */
-  show_tools?: ToolKey[] | null; notify_tools?: ToolKey[] | null
+  notify_tools?: ToolKey[] | null
   /** « Supprimer la conversation » : les messages d'avant ne sont plus montrés */
   hidden_at?: string | null
   /** jusqu'où la personne a lu (date du dernier message vu) : accusés de lecture */
@@ -82,6 +82,8 @@ const FR: [RegExp, string][] = [
   [/already registered|already been registered|user_already_exists/i, 'Un compte existe déjà avec cet email : connecte-toi.'],
   [/invalid format|email address .* is invalid|validate email|email_address_invalid/i, "Cette adresse email n'est pas valide."],
   [/email not confirmed/i, "Valide d'abord le lien reçu par mail (pense aux spams)."],
+  // quota de mails de Supabase, commun à toute l'appli : la personne n'y est pour rien
+  [/email rate limit|over_email_send_rate_limit/i, "Trop de mails envoyés par l'appli en ce moment, tu n'y es pour rien : réessaie dans une heure ou utilise « Continuer avec Google »."],
   [/rate limit|too many|security purposes|only request this after/i, 'Trop de tentatives : réessaie dans quelques minutes.'],
   [/password should be|weak password|weak_password/i, 'Mot de passe trop faible : 8 caractères minimum.'],
   [/failed to fetch|networkerror|load failed/i, 'Pas de connexion au serveur : vérifie ton réseau.'],
@@ -113,19 +115,24 @@ export type CalEvent = Shared & { title: string; day: string; end_day?: string |
 /** Père Noël secret (santa.sql) : `drawn_at` non nul = tirage fait ; la cible se lit dans santa_pairs (seulement la sienne) */
 export type Santa = Shared & { title: string; budget: string | null; exchange_day: string | null; drawn_at: string | null }
 export type SantaPlayer = { santa_id: string; user_id: string; wish: string | null }
-/** from_time / to_time « HH:MM:SS » (événement flex) ; to_time null = jusqu'à minuit */
+/** Personne sans l'appli : reçoit sa cible par mail */
+export type SantaGuest = { id: string; santa_id: string; name: string }
+/** Adresse et état de l'envoi : lisible seulement par l'organisateur (`status` null = pas encore de tirage) */
+export type SantaMail = { guest_id: string; email: string; status: 'pending' | 'sent' | 'error' | null; error: string | null }
+/** from_time / to_time « HH:MM:SS » (événement flex) ; une seule des deux suffit, null = pas de limite de ce côté */
 export type EventReply = { event_id: string; user_id: string; going: boolean; from_time?: string | null; to_time?: string | null }
 export type Expense = { id: number; ledger_id: string; label: string; amount: number; paid_by: string; split: string[]; spent_at: string; created_at: string; repeat?: 'week' | 'month' | 'year' | null; repeat_until?: string | null
   /** null = parts égales ; sinon shares = un montant (€) ou un % par personne, dans l'ordre de split */
   split_mode?: 'amount' | 'percent' | null; shares?: number[] | null }
 /** Type de réponse (poll_types.sql) : choice = choix à cocher (poll_votes), les autres = une réponse par personne (poll_answers) */
 export type PollKind = 'choice' | 'stars' | 'scale' | 'percent' | 'number' | 'text'
+/** Façon de voter (poll_vote_modes.sql) : votes simples, note de 1 à 10, ou 0 à 100 % */
+export type VoteMode = 'votes' | 'scale' | 'percent'
 export type Poll = Shared & { question: string; options: string[]; multiple: boolean; closes_at?: string | null; dates?: string[] | null; kind?: PollKind
-  /** texte : une fois les réponses clôturées, on vote pour elles (votes_per_person chacun) jusqu'à vote_closes_at */
-  vote_after?: boolean; votes_per_person?: number; vote_closes_at?: string | null }
+  /** vote_mode : choix = on vote directement ainsi ; texte avec vote_after = une fois les réponses clôturées, jusqu'à vote_closes_at */
+  vote_after?: boolean; vote_mode?: VoteMode; votes_per_person?: number; vote_closes_at?: string | null }
 /** `n` : numéro de la réponse (texte avec plusieurs réponses possibles), 0 sinon */
 export type Answer = { poll_id: string; user_id: string; n: number; value: number | null; body: string | null; updated_at?: string }
-export type AnswerVote = { poll_id: string; voter: string; author: string; n: number }
 export type Vote = { poll_id: string; user_id: string; option: number }
 export type Reminder = { id: number; conversation_id: string | null; message: string; remind_at: string; sent_at: string | null }
 

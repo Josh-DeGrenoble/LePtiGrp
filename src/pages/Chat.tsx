@@ -1,7 +1,6 @@
 import { KeyChangeBar } from '../components/SafetyCode'
 import { HeaderMenu } from '../components/HeaderMenu'
 import { BackButton } from '../components/BackButton'
-import { DEFAULT_SHOW } from '../components/NotifToggles'
 import { ask, notify } from '../components/Dialog'
 import { clearNotifs, onScreen } from '../lib/push'
 import { useBackClose } from '../lib/backClose'
@@ -11,10 +10,10 @@ import { supabase, errMsg, isPinned, type Member, type Message, liveChannel } fr
 import { useAuth, useMe } from '../lib/auth'
 import { queueMessage, readCache, writeCache, useOnResume, usePending, onSent } from '../lib/network'
 import { useConversation } from '../lib/conversation'
-import { eventLabel } from '../lib/format'
+import { fileLabel } from '../lib/format'
 import { Screen } from '../components/Layout'
 import { Avatar, colorOf } from '../components/Avatar'
-import { IconCheck, IconClose, IconFilter, IconPin, IconPoll, IconBell, IconImage, IconChat, IconArrowDown, IconArrowUp, IconClip } from '../components/Icons'
+import { IconCheck, IconClose, IconFilter, IconPin, IconPoll, IconImage, IconChat, IconArrowDown, IconArrowUp, IconClip, IconMic } from '../components/Icons'
 import { Sheet } from '../components/Sheet'
 import { MessageMenu } from '../components/MessageMenu'
 import { EmojiPicker } from '../components/EmojiPicker'
@@ -26,13 +25,16 @@ import { SnapViewer, type Snap } from '../components/SnapViewer'
 import { useDecrypted, decryptRows, shareHistory, type ReplyRef } from '../lib/e2ee'
 import { EmptyState } from '../components/EmptyState'
 import { pollEmojiOf, withPollEmoji } from '../lib/polls'
+import { eventWhen, repeatLabel } from '../lib/tools'
 import { TOOL_PATH, type Reaction, Line, Activity, SeenRow, QuickBar, PendingLine, EMOJIS } from './chat/Line'
 import { Composer } from './chat/Composer'
-import { isEventCreation, useChatEvents, dispoOf, DispoLines, DispoBar, HoursSheet, saveReply, spanLabel, toMin } from '../components/EventDispo'
-import { isPhotoMsg, PhotoGrid, type Seg } from './chat/Media'
-import { keepBig, MenuPreview, Fold, SwipeRow, ChatSkeleton, dayLabel, follows, type Item } from './chat/parts'
-/** Critères combinables : des types (épinglés, sondages, activité des outils) OU entre eux, ET des auteurs (OU entre eux) */
-type Kind = 'pinned' | 'polls' | 'photos' | 'files' | 'activity'
+import { isEventCreation, useChatEvents, dispoOf, DispoLines, DispoBar, HoursSheet, saveReply } from '../components/EventDispo'
+import { spanLabel, toMin } from '../lib/dispo'
+import { isPhotoMsg, PhotoGrid } from './chat/Media'
+import { follows, isBarePhoto, sameAlbum, seenAfterAlbums, segsOf, type Item } from './chat/album'
+import { keepBig, MenuPreview, Fold, SwipeRow, ChatSkeleton, dayLabel } from './chat/parts'
+/** Critères combinables : des types (épinglés, sondages, photos, fichiers) OU entre eux, ET des auteurs (OU entre eux) */
+type Kind = 'pinned' | 'polls' | 'photos' | 'voices' | 'files'
 type Filter = { kinds: Kind[]; authors: string[] }
 const NO_FILTER: Filter = { kinds: [], authors: [] }
 const flip = <T,>(xs: T[], x: T) => xs.includes(x) ? xs.filter((y) => y !== x) : [...xs, x]
@@ -48,7 +50,7 @@ export default function Chat() {
   const nav = useNavigate()
   const c = useConversation(id, me)
   const [seenSheet, setSeenSheet] = useState<Member[] | null>(null)
-  const [reactsFor, setReactsFor] = useState<number | null>(null)
+  const [reactsFor, setReactsFor] = useState<number[] | null>(null)  // un message, ou toutes les photos d'un album
   const [reactTab, setReactTab] = useState<string | null>(null)
   const [messages, setMessages] = useState<Message[]>(() => readCache<Message[]>(`msgs:${id}`, []))
   const chatEvents = useChatEvents(id, messages)
@@ -306,7 +308,10 @@ export default function Chat() {
     return () => { supabase.removeChannel(ch); window.clearInterval(t); off() }
   }, [id, markRead, load])
 
-  const keepMsg = (m: Message) => (!filter.kinds.length || filter.kinds.some((k) => k === 'pinned' ? isPinned(m) : k === 'polls' ? !!m.poll_id : k === 'photos' ? isPhotoMsg(m) : k === 'files' ? m.media_kind === 'file' : m.kind === 'activity'))
+  // un vocal part comme un fichier (le serveur ne voit pas la différence) : seul le contenu déchiffré les distingue
+  const isVoice = (m: Message) => m.media_kind === 'file' && !!plainOf(m)?.file?.a
+  const isFile = (m: Message) => m.media_kind === 'file' && !isVoice(m)
+  const keepMsg = (m: Message) => (!filter.kinds.length || filter.kinds.some((k) => k === 'pinned' ? isPinned(m) : k === 'polls' ? !!m.poll_id : k === 'photos' ? isPhotoMsg(m) : k === 'voices' ? isVoice(m) : isFile(m)))
     && (!filter.authors.length || filter.authors.includes(m.author_id ?? ''))
   const keep = (it: Item) => !active || (!!it.m && keepMsg(it.m))
   const sentIds = new Set(messages.map((m) => m.client_id))
@@ -368,18 +373,16 @@ export default function Chat() {
 
   if (c.notFound) return <Screen header={<><BackButton to="/" /><h1>Introuvable</h1><span className="icon-btn" /></>}><p className="empty">Cette conversation n'existe plus ou tu n'en fais plus partie.</p></Screen>
 
-  // Activité des outils (par outil) : réglage de la conv, sinon celui par défaut (Paramètres). Le filtre « Activité » la montre toujours.
-  // La création d'un outil (tool_new, tool-created.sql) s'affiche toujours.
-  const showTools = c.mine?.show_tools ?? profile?.show_tools_default ?? DEFAULT_SHOW
   // conversation supprimée puis revenue (nouveau message) : l'ancien historique reste effacé pour moi
   const hiddenAt = c.mine?.hidden_at ?? null
-  const visible = hiddenAt ? messages.filter((m) => m.created_at > hiddenAt) : messages
-  const allShown = filter.kinds.includes('activity') ? visible : visible.filter((m) => m.kind !== 'activity' || m.tool_new || (!!m.tool && showTools.includes(m.tool)))
+  // Outils : seules leur création et leur suppression (tool_new, tool-created.sql) s'affichent. Les modifs ne servent
+  // qu'aux notifs du téléphone (fonction push).
+  const visible = messages.filter((m) => (!hiddenAt || m.created_at > hiddenAt) && (m.kind !== 'activity' || m.tool_new))
   // fenêtre dessinée : les `limit` derniers (tout, quand un filtre est actif)
-  const shown = active ? allShown : allShown.slice(-limit)
+  const shown = active ? visible : visible.slice(-limit)
   const oldestAt = messages[0]?.created_at ?? ''
   const olderPins = pinIndex.filter((p) => p.at < oldestAt && (!hiddenAt || p.at > hiddenAt))
-  pinnedKeys.current = active ? [] : [...olderPins.map((p) => p.key), ...allShown.filter((m) => isPinned(m) && !m.deleted_at && !isHiddenSnap(m, me)).map((m) => m.client_id ?? `m${m.id}`)]
+  pinnedKeys.current = active ? [] : [...olderPins.map((p) => p.key), ...visible.filter((m) => isPinned(m) && !m.deleted_at && !isHiddenSnap(m, me)).map((m) => m.client_id ?? `m${m.id}`)]
   const goPin = () => {
     const k = pinTarget()
     if (!k) return
@@ -387,27 +390,23 @@ export default function Chat() {
     const old = olderPins.find((p) => p.key === k)
     if (old) loadUntil(old.at, k); else jump(k)
   }
-  const moreAbove = !active && (allShown.length > limit || hasMore)
+  const moreAbove = !active && (visible.length > limit || hasMore)
   canGrow.current = moreAbove
   growRef.current = () => {
-    if (allShown.length > limit) { keepScroll(); setLimit((l) => l + PAGE) }
-    if (allShown.length <= limit + PAGE && hasMore) loadOlder().then(() => { keepScroll(); setLimit((l) => l + PAGE) })
+    if (visible.length > limit) { keepScroll(); setLimit((l) => l + PAGE) }
+    if (visible.length <= limit + PAGE && hasMore) loadOlder().then(() => { keepScroll(); setLimit((l) => l + PAGE) })
   }
   myReadRef.current = c.mine?.last_read_at
   // Vus (comme Insta) : chaque membre est placé sous le dernier message qu'il a lu. Rien sous ses propres messages
   // (il les a forcément vus) ; masqué quand un filtre est actif.
-  const seenBy = new Map<number, Member[]>()
+  const seenRaw = new Map<number, Member[]>()
   if (!active) for (const r of c.members) {
     if (r.user_id === me || !r.profiles || !r.last_read_at) continue
     const t = Date.parse(r.last_read_at)
     let target: Message | undefined
     for (let i = shown.length - 1; i >= 0; i--) if (shown[i].author_id === r.user_id || Date.parse(shown[i].created_at) <= t) { target = shown[i]; break }
     if (!target || target.author_id === r.user_id) continue
-    seenBy.set(target.id, [...(seenBy.get(target.id) ?? []), r])
-  }
-  const seenRow = (m: Message | undefined) => {
-    const who = m && seenBy.get(m.id)
-    return who && <SeenRow key={`seen-${m.id}`} who={who} onOpen={() => setSeenSheet(who)} />
+    seenRaw.set(target.id, [...(seenRaw.get(target.id) ?? []), r])
   }
   // Messages + envois en cours, puis regroupés : même auteur à moins de 5 min = une seule bulle.
   // Clé = client_id quand il existe : l'envoi en cours devient le message reçu sans rien redessiner.
@@ -415,13 +414,21 @@ export default function Chat() {
     ...shown.filter((m) => !isHiddenSnap(m, me)).map((m) => ({ key: m.client_id ?? `m${m.id}`, m, author: m.author_id, created_at: m.created_at })),
     ...waiting.map((p) => ({ key: p.client_id, p, author: p.author_id, created_at: p.created_at })),
   ]
+  const bare = (it: Item) => isBarePhoto(it, it.m && plainOf(it.m))
+  const seenBy = seenAfterAlbums(items, seenRaw, bare)
+  const seenRow = (m: Message | undefined) => {
+    const who = m && seenBy.get(m.id)
+    return who && <SeenRow key={`seen-${m.id}`} who={who} onOpen={() => setSeenSheet(who)} />
+  }
   const groups: Item[][] = []
   items.forEach((it, i) => {
     const prev = items[i - 1]
     // un sondage ou un message épinglé a sa propre bulle (jaune pour l'épinglé)
     const alone = (x: Item) => !!x.m && (!!x.m.poll_id || isPinned(x.m) || x.m.kind === 'activity' || x.m.kind === 'member')
     // un « vu » sous un message coupe la bulle à cet endroit
-    if (prev && follows(prev, it) && !alone(prev) && !alone(it) && !(prev.m && seenBy.has(prev.m.id))) groups[groups.length - 1].push(it)
+    // (sauf au milieu d'un album : seules les photos en cours d'envoi peuvent encore suivre un « vu »)
+    const album = !!prev && sameAlbum(prev, it, bare)
+    if (prev && (album || follows(prev, it)) && !alone(prev) && !alone(it) && (album || !(prev.m && seenBy.has(prev.m.id)))) groups[groups.length - 1].push(it)
     else groups.push([it])
   })
   const selPlain = selected && plainOf(selected)
@@ -440,7 +447,7 @@ export default function Chat() {
     const m = swipedMsg(g, target)
     if (!m) return
     const pl = plainOf(m)
-    const x = pl?.text ? (m.poll_id ? withPollEmoji(pl.text, pollEmojiOf(m.poll_id)) : pl.text).slice(0, 140) : pl?.photo ? (pl.photo.v ? '🎬 Vidéo' : '📷 Photo') : pl?.file ? `📎 ${pl.file.n}` : m.poll_id ? `${pollEmojiOf(m.poll_id)} Sondage` : '…'
+    const x = pl?.text ? (m.poll_id ? withPollEmoji(pl.text, pollEmojiOf(m.poll_id)) : pl.text).slice(0, 140) : pl?.photo ? (pl.photo.v ? '🎬 Vidéo' : '📷 Photo') : pl?.file ? fileLabel(pl.file) : m.poll_id ? `${pollEmojiOf(m.poll_id)} Sondage` : '…'
     setReply({ c: m.client_id ?? `m${m.id}`, a: m.author_id, x })
   }
   // toucher la citation : on remonte au message d'origine (s'il est chargé)
@@ -448,10 +455,10 @@ export default function Chat() {
   const jump = (key: string) => {
     const el = document.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`)
     if (!el) {
-      const i = allShown.findIndex((m) => (m.client_id ?? `m${m.id}`) === key)
+      const i = visible.findIndex((m) => (m.client_id ?? `m${m.id}`) === key)
       if (i < 0 || active) return notify('Message trop ancien : il n\'est plus affiché.')
       pendingJump.current = key
-      keepScroll(); setLimit(Math.max(limit, allShown.length - i + 5))
+      keepScroll(); setLimit(Math.max(limit, visible.length - i + 5))
       return
     }
     el.scrollIntoView({ behavior: 'smooth', block: 'center' })
@@ -463,20 +470,24 @@ export default function Chat() {
   // carte d'un événement créé dans la conv : ✓ / ✗ / ?, barre des heures (chacun ses heures), ma réponse
   const eventCard = (ev: string) => {
     const flex = chatEvents.flexOf(ev)
+    const e = chatEvents.eventOf(ev)
     const people = c.members.map((m) => ({ id: m.user_id, name: m.profiles?.display_name ?? '?', avatar: m.profiles?.avatar_url }))
     const d = dispoOf(ev, chatEvents.replies, people, me)
     const mine = chatEvents.replies.find((r) => r.event_id === ev && r.user_id === me)
     return {
+      // titre, date et lieu actuels (l'événement a pu changer depuis sa création)
+      title: e?.title,
+      line: e?.day && `📅 ${[eventWhen(e.day, e.at_time, undefined, e.end_day), e.place, repeatLabel(e)].filter(Boolean).join(' · ')}`,
       body: <div className="event-dispo">
         {flex && <DispoBar yes={d.yes} />}
         <DispoLines d={d} flex={flex} />
       </div>,
       foot: <button type="button" className="dispo-me" onClick={(e) => { e.stopPropagation(); setHoursFor(ev) }}>
-        {!mine ? 'Je viens ?' : !mine.going ? 'Moi : ✗ ✎' : flex && mine.from_time ? `Moi : ${spanLabel(toMin(mine.from_time), toMin(mine.to_time))} ✎` : 'Moi : ✓ ✎'}
+        {!mine ? 'Je viens ?' : !mine.going ? 'Moi : ✗ ✎' : flex && (mine.from_time || mine.to_time) ? `Moi : ${spanLabel(toMin(mine.from_time), toMin(mine.to_time))} ✎` : 'Moi : ✓ ✎'}
       </button>,
     }
   }
-  const kindLabel = { pinned: <><IconPin size={14} filled /> Épinglés</>, polls: <><IconPoll size={14} /> Sondages</>, photos: <><IconImage size={14} /> Photos</>, files: <><IconClip size={14} /> Fichiers</>, activity: <><IconBell size={14} /> Activité</> }
+  const kindLabel = { pinned: <><IconPin size={14} filled /> Épinglés</>, polls: <><IconPoll size={14} /> Sondages</>, photos: <><IconImage size={14} /> Photos</>, voices: <><IconMic size={14} /> Vocaux</>, files: <><IconClip size={14} /> Fichiers</> }
 
   const act = async (fn: () => PromiseLike<{ error: unknown }>) => {
     const { error } = await fn()
@@ -491,21 +502,6 @@ export default function Chat() {
   }
   const reactsOf = (mid: number) => reactions.filter((r) => r.message_id === mid)
   const snapOf = (m: Message): Snap[] => { const p = plainSnap(m) ?? plainOf(m); return p?.photo ? [{ id: m.id, photo: p.photo, at: m.created_at, text: p.text || undefined, who: whoName(m.author_id) }] : [] }
-  // Dans une bulle : 3 photos ou plus envoyées à la suite (sans texte) forment une grille des 4 premières
-  const segsOf = (g: Item[]): Seg[] => {
-    const bare = (it: Item) => {
-      if (!it.m || it.m.deleted_at || isPinned(it.m)) return false
-      const p = plainOf(it.m)
-      return !!p?.photo && !p.text && !p.reply
-    }
-    const out: Seg[] = []
-    for (let j = 0; j < g.length;) {
-      let k = j
-      if (bare(g[j])) { while (k < g.length && bare(g[k])) k++; if (k - j >= 3) { out.push({ kind: 'grid', its: g.slice(j, k), j }); j = k; continue } }
-      out.push({ kind: 'one', its: [g[j]], j }); j++
-    }
-    return out
-  }
 
   return (
     <Screen className="chat-screen" header={<>
@@ -513,7 +509,7 @@ export default function Chat() {
       <Link to={`/c/${id}/settings`} className="chat-title">
         <Avatar name={c.title} url={c.conv?.is_group ? c.conv.avatar_url : c.other?.avatar_url} size={38} group={c.members.length > 2} />
         <span className="chat-title-text"><span>{c.title}</span>
-          <small>{c.conv?.is_group ? `${c.members.length} membres${c.conv.event_date ? ` · ${eventLabel(c.conv.event_date)}` : ''}` : 'Infos de la discussion'}</small></span>
+          <small>{c.conv?.is_group ? `${c.members.length} membres` : 'Infos de la discussion'}</small></span>
       </Link>
       <HeaderMenu convId={id} />
       <button className={`icon-btn chat-filter${active ? ' on' : ''}`} onClick={() => setFilterOpen(true)}
@@ -524,7 +520,7 @@ export default function Chat() {
       {snapRows.length > 0 && <button className="snap-float pop-in" onClick={() => setSnaps(snapRows.flatMap(snapOf))}
         aria-label={`Voir ${snapRows.length} photo${snapRows.length > 1 ? 's' : ''} cachée${snapRows.length > 1 ? 's' : ''}`}>
         <IconImage size={18} />{snapRows.length > 99 ? '99+' : snapRows.length} à voir</button>}
-      {pinAbove && <button className={`pin-up pop-in${snapRows.length > 0 ? ' raised' : ''}`} onClick={goPin} onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()}
+      {pinAbove && <button className={`pin-up pop-in${!atBottom ? ' raised' : ''}`} onClick={goPin} onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()}
         aria-label="Remonter au message épinglé précédent"><IconArrowUp size={18} /><IconPin size={14} filled /></button>}
       {!atBottom && <button className="scroll-down pop-in" onClick={toBottom} onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()} aria-label={unseen ? `${unseen} nouveaux messages` : 'Aller en bas'}>
         <IconArrowDown />{unseen > 0 && <span className="scroll-badge">{unseen > 99 ? '99+' : unseen}</span>}</button>}
@@ -573,7 +569,7 @@ export default function Chat() {
             <Fold hidden={!keep(first)} dataKey={first.key} mid={first.m.id}>
               {(() => {
                 const card = isEventCreation(first.m) ? eventCard(first.m.tool_id!) : null
-                return <Activity m={first.m} who={first.author === me ? 'Toi' : name} foot={card?.foot}
+                return <Activity m={first.m} who={first.author === me ? 'Toi' : name} foot={card?.foot} title={card?.title} line={card?.line}
                   onOpen={() => first.m!.tool && first.m!.tool_id && nav(`/${TOOL_PATH[first.m!.tool]}/${first.m!.tool_id}`, { state: { from: `/c/${id}`, root: `/c/${id}` } })}>
                   {/* création d'un événement : qui vient / ne vient pas */}
                   {card?.body}
@@ -600,17 +596,19 @@ export default function Chat() {
                   }}
                   className={`bubble${mine ? ' mine' : ''}${g.some((it) => it.m?.poll_id) ? ' has-poll' : ''}${g.every(pinnedLine) ? ' pinned' : ''}${!mine && g.some((it) => { const pl = it.m && plainOf(it.m); return !!pl && (pl.mention_all || pl.mentions.includes(me)) }) ? ' mentioned' : ''}`}>
                   {showWho && <div className="bubble-name" style={{ color: colorOf(name) }}>{name}</div>}
-                  {segsOf(g).map(({ kind, its, j }) => {
-                    const it = its[0], lastIt = its[its.length - 1]
+                  {segsOf(g, bare).map(({ kind, its, j }) => {
+                    const it = its[0]
                     if (kind === 'grid') return <Fold key={it.key} line hidden={!its.some(keep)} dataKey={it.key} mid={it.m?.id} arrive={j > 0 && !mine && recent(it.created_at)}>
-                      <PhotoGrid ms={its.map((x) => x.m!)} plainOf={plainOf} mine={mine} last={j + its.length === g.length}
-                        onPhoto={setViewPhoto} onMenu={(m) => { setSelected(m); setSelGroup(its.map((x) => x.m!)) }} at={lastIt.created_at} />
+                      <PhotoGrid its={its} photoOf={(x) => (x.p ? x.p.photo : plainOf(x.m!)?.photo)!} mine={mine} last={j + its.length === g.length}
+                        reactions={its.flatMap((x) => x.m ? reactsOf(x.m.id) : [])} me={me}
+                        onReactions={(e) => { setReactsFor(its.flatMap((x) => x.m ? [x.m.id] : [])); setReactTab(e) }}
+                        onPhoto={setViewPhoto} onMenu={(m) => { setSelected(m); setSelGroup(its.flatMap((x) => x.m ? [x.m] : [])) }} />
                     </Fold>
                     return <Fold key={it.key} line hidden={!keep(it)} dataKey={it.key} mid={it.m?.id} arrive={j > 0 && !mine && recent(it.created_at)}>
                     {it.m ? <Line m={it.m} plain={plainOf(it.m)} mine={mine} names={names} last={j === g.length - 1} onPhoto={setViewPhoto}
                         replyName={whoName} onJump={jumpStable} gone={(k) => goneKeys.has(k)} minute={minute}
                         onMenu={() => setSelected(it.m!)} onTap={() => setQuick((q) => q?.id === it.m!.id ? null : it.m!)}
-                        reactions={reactsOf(it.m.id)} me={me} onReactions={(e) => { setReactsFor(it.m!.id); setReactTab(e) }} />
+                        reactions={reactsOf(it.m.id)} me={me} onReactions={(e) => { setReactsFor([it.m!.id]); setReactTab(e) }} />
                       : <PendingLine p={it.p!} replyName={whoName} />}
                   </Fold>
                   })}
@@ -622,7 +620,7 @@ export default function Chat() {
                 pinned={isPinned(quick)} canPin={c.can('pin')}
                 onReact={(e) => react(quick, e)} onPin={() => quickPin(quick)} onMore={() => { const m = quick; setQuick(null); setSelected(m) }}
                 onAll={() => { const m = quick; setQuick(null); setEmojiFor(m) }} />}
-              {seenRow(g[g.length - 1].m)}
+              {seenRow([...g].reverse().find((it) => it.m)?.m)}
             </Fold>
           </div>
         })}
@@ -640,8 +638,8 @@ export default function Chat() {
               ['pinned', 'Épinglés', <IconPin size={15} />, visible.filter((m) => isPinned(m)).length],
               ['polls', 'Sondages', <IconPoll size={15} />, visible.filter((m) => m.poll_id).length],
               ['photos', 'Photos', <IconImage size={15} />, visible.filter(isPhotoMsg).length],
-              ['files', 'Fichiers', <IconClip size={15} />, visible.filter((m) => m.media_kind === 'file').length],
-              ['activity', 'Activité', <IconBell size={15} />, visible.filter((m) => m.kind === 'activity').length]] as [Kind | null, string, React.ReactNode, number][])
+              ['voices', 'Vocaux', <IconMic size={15} />, visible.filter(isVoice).length],
+              ['files', 'Fichiers', <IconClip size={15} />, visible.filter(isFile).length]] as [Kind | null, string, React.ReactNode, number][])
               .map(([k, label, icon, n]) => (
                 <button key={String(k)} className={`fchip${(k ? filter.kinds.includes(k) : !active) ? ' on' : ''}`}
                   onClick={() => setFilter(k ? { ...filter, kinds: flip(filter.kinds, k) } : NO_FILTER)} aria-pressed={k ? filter.kinds.includes(k) : !active}>
@@ -680,11 +678,10 @@ export default function Chat() {
         </div>}
       </Sheet>
       {(() => {
-        const rs = reactsFor == null ? [] : reactsOf(reactsFor)
+        const rs = (reactsFor ?? []).flatMap(reactsOf)
         const emojis = [...new Set(rs.map((r) => r.emoji))]
         const list = rs.filter((r) => !reactTab || r.emoji === reactTab)
           .sort((a, b) => (a.user_id === me ? -1 : b.user_id === me ? 1 : whoName(a.user_id).localeCompare(whoName(b.user_id))))
-        const msg = messages.find((m) => m.id === reactsFor)
         return <Sheet open={reactsFor != null && rs.length > 0} onClose={() => setReactsFor(null)} title="Réactions">
           {emojis.length > 1 && <div className="react-tabs">
             <button className={!reactTab ? 'on' : ''} onClick={() => setReactTab(null)}>Tous <small>{rs.length}</small></button>
@@ -694,7 +691,8 @@ export default function Chat() {
             {list.map((r) => {
               const p = c.members.find((m) => m.user_id === r.user_id)?.profiles
               const mineR = r.user_id === me
-              return <button key={r.user_id} className="srow" disabled={!mineR}
+              const msg = messages.find((m) => m.id === r.message_id)
+              return <button key={`${r.message_id}-${r.user_id}`} className="srow" disabled={!mineR}
                 onClick={() => { if (mineR && msg) { setReactsFor(null); react(msg, r.emoji) } }}>
                 <Avatar name={p?.display_name ?? whoName(r.user_id)} url={p?.avatar_url} size={32} />
                 <span className="srow-text">{mineR ? 'Toi' : whoName(r.user_id)}{mineR && <small>Touche pour retirer</small>}</span>
@@ -723,14 +721,15 @@ export default function Chat() {
           onReact={(e) => { if (m) { setSelected(null); react(m, e) } }}
           onAllEmojis={() => { setEmojiFor(m); setSelected(null) }}
           onReply={canWrite && m ? () => {
-            const x = pl?.text ? (m.poll_id ? withPollEmoji(pl.text, pollEmojiOf(m.poll_id)) : pl.text).slice(0, 140) : pl?.photo ? (pl.photo.v ? '🎬 Vidéo' : '📷 Photo') : pl?.file ? `📎 ${pl.file.n}` : m.poll_id ? `${pollEmojiOf(m.poll_id)} Sondage` : '…'
+            const x = pl?.text ? (m.poll_id ? withPollEmoji(pl.text, pollEmojiOf(m.poll_id)) : pl.text).slice(0, 140) : pl?.photo ? (pl.photo.v ? '🎬 Vidéo' : '📷 Photo') : pl?.file ? fileLabel(pl.file) : m.poll_id ? `${pollEmojiOf(m.poll_id)} Sondage` : '…'
             setReply({ c: m.client_id ?? `m${m.id}`, a: m.author_id, x }); setSelected(null)
           } : undefined}
+          listen={pl?.text || undefined}
           onCopy={pl?.text ? () => { navigator.clipboard?.writeText(pl.text); setSelected(null) } : undefined}
           pin={m && c.can('pin') ? { pinned: isPinned(m), until: m.pinned_until, onPin: pin, onUnpin: () => act(() => supabase.rpc('unpin_message', { msg: m.id })) } : undefined}
           onDelete={m && (mineSel || c.can('delete_others')) ? async () => {
             setSelected(null)  // le menu se ferme : la confirmation reste bien visible
-            const what = pl?.photo ? (pl.photo.v ? 'cette vidéo' : 'cette photo') : pl?.file ? 'ce fichier' : 'ce message'
+            const what = pl?.photo ? (pl.photo.v ? 'cette vidéo' : 'cette photo') : pl?.file ? (pl.file.a ? 'ce vocal' : 'ce fichier') : 'ce message'
             if (await ask(`Supprimer ${what} pour tout le monde ?`)) act(() => supabase.rpc('delete_message', { msg: m.id }))
           } : undefined}
           readers={mineSel || c.conv?.is_group ? readers : null}
@@ -744,7 +743,7 @@ export default function Chat() {
             const grid = selGroup?.some((x) => x.id === m.id) ? selGroup.flatMap((x) => { const p = plainOf(x)?.photo; return p ? [{ p, at: x.created_at }] : [] }) : []
             const all = grid.length > 1 ? { n: grid.length, run: () => { close(); downloadPhotosZip(grid).then((k) => { if (k) notify(`${k} photo${k > 1 ? 's' : ''} indisponible${k > 1 ? 's' : ''} (pas dans l'archive).`) }).catch(fail) } } : undefined
             if (pl.photo) { const ph = pl.photo; return { label: ph.v ? 'Télécharger la vidéo' : 'Télécharger la photo', run: () => { close(); downloadPhoto(ph, m.created_at).catch(fail) }, all } }
-            if (pl.file) { const f = pl.file; return { label: 'Télécharger le fichier', run: () => { close(); saveChatFile(f).catch(fail) } } }
+            if (pl.file) { const f = pl.file; return { label: f.a ? 'Télécharger le vocal' : 'Télécharger le fichier', run: () => { close(); saveChatFile(f).catch(fail) } } }
           })()} />
       })()}
     </Screen>

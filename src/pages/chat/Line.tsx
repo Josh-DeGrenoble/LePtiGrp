@@ -3,15 +3,18 @@ import { linkify } from '../../lib/linkify'
 import { PollCard } from '../../components/PollCard'
 import { memo, useEffect, useRef, useState, type ReactNode } from 'react'
 import { isPinned, type Member, type Message } from '../../lib/supabase'
-import { dropPending, retryPending, type Pending } from '../../lib/network'
-import { hhmm, remaining, deletedLabel } from '../../lib/format'
+import { cancelPending, retryPending, type Pending } from '../../lib/network'
+import { hhmm, remaining, deletedLabel, toolLine } from '../../lib/format'
 import { Avatar, colorOf } from '../../components/Avatar'
 import { IconPin, IconMore, IconSmilePlus } from '../../components/Icons'
 import { ToolIcon } from '../../components/ToolIcon'
 import { useLongPress } from '../../components/useLongPress'
 import { Photo } from '../../components/Photo'
 import { type PhotoRef } from '../../lib/media'
+import { DebtCard } from '../../components/DebtCard'
+import { TodoCard } from '../../components/TodoCard'
 import { FileCard } from '../../components/FileCard'
+import { VoiceCard } from '../../components/Voice'
 import { type Plain, type ReplyRef } from '../../lib/e2ee'
 import { usePollEmoji, withPollEmoji } from '../../lib/polls'
 
@@ -66,6 +69,16 @@ export function SeenRow({ who, onOpen }: { who: Member[]; onOpen: () => void }) 
   )
 }
 
+/** Pastilles de réactions sous un message ou un album (toucher = qui a réagi) */
+export function ReactChips({ reactions, me, onReactions }: { reactions: Reaction[]; me: string; onReactions: (emoji: string | null) => void }) {
+  const counts = new Map<string, { n: number; mine: boolean }>()
+  for (const r of reactions) { const x = counts.get(r.emoji) ?? { n: 0, mine: false }; counts.set(r.emoji, { n: x.n + 1, mine: x.mine || r.user_id === me }) }
+  if (!counts.size) return null
+  return <div className="react-chips">
+    {[...counts].map(([e, x]) => <button key={e} className={`react-chip${x.mine ? ' mine' : ''}`} onClick={() => onReactions(counts.size > 1 ? e : null)} aria-label={`Voir qui a réagi ${e}`}>{e}{x.n > 1 && <small>{x.n}</small>}</button>)}
+  </div>
+}
+
 export type LineProps = {
   m: Message; plain: Plain | undefined; mine: boolean; names: Map<string, string>; onMenu: () => void; onPhoto: (p: PhotoRef) => void; last: boolean
   onTap: () => void; reactions: Reaction[]; me: string; onReactions: (emoji: string | null) => void
@@ -85,8 +98,6 @@ export function LineView({ m, plain, mine, names, onMenu, onPhoto, last, onTap, 
   // appui court = réagir / épingler (sauf sur une photo, un sondage, un lien ou un bouton) ; appui long = toutes les options
   const press = useLongPress(onMenu, (e) => { if (!(e.target as HTMLElement).closest('button, a, input, .poll, .photo, .file-card, .react-chips')) onTap() })
   const pollEmoji = usePollEmoji(m.poll_id)  // logo du type de sondage dans « 📊 Sondage : … »
-  const counts = new Map<string, { n: number; mine: boolean }>()
-  for (const r of reactions) { const x = counts.get(r.emoji) ?? { n: 0, mine: false }; counts.set(r.emoji, { n: x.n + 1, mine: x.mine || r.user_id === me }) }
   const pinned = isPinned(m)
   const photo = plain?.photo
   if (m.deleted_at) return (
@@ -98,11 +109,13 @@ export function LineView({ m, plain, mine, names, onMenu, onPhoto, last, onTap, 
     <div className={`line${pinned ? ' pinned' : ''}${photo ? ' has-photo' : ''}`} tabIndex={0} {...press}>
       {plain?.reply && <Quote r={gone(plain.reply.c) ? { ...plain.reply, x: '🚫 Message supprimé' } : plain.reply} name={replyName(plain.reply.a)} onClick={() => onJump(plain.reply!.c)} />}
       {photo && <Photo photo={photo} onOpen={() => onPhoto(photo)} />}
-      {plain?.file && <FileCard f={plain.file} />}
+      {plain?.file && (plain.file.a ? <VoiceCard f={plain.file} /> : <FileCard f={plain.file} />)}
       {plain?.expired && <div className="bubble-text"><i className="muted">⌛ {m.media_kind === 'video' ? 'Vidéo expirée' : 'Photo expirée'}</i>{!plain.text && <span className="msg-meta">{hhmm(new Date(m.created_at))}</span>}</div>}
       {!(photo && !plain.text) && !(plain?.expired && !plain.text) && <div className="bubble-text">{!plain ? <i className="muted">🔒 Déchiffrement…</i>
         : plain.status === 'locked' ? <i className="muted">🔒 Message illisible : envoyé avant ton arrivée ou avec une ancienne phrase</i>
         : plain.status === 'invalid' ? <i className="muted">⚠️ Message altéré ou signature invalide</i>
+        : plain.debts ? <DebtCard debts={plain.debts} me={me} conv={m.conversation_id} names={names} />
+        : plain.todo ? <TodoCard todo={plain.todo} conv={m.conversation_id} />
         : renderMentions(m.poll_id ? withPollEmoji(plain.text, pollEmoji) : plain.text, names)}
         <span className="msg-meta">{hhmm(new Date(m.created_at))}
           {mine && last && <span className="tick" aria-label="Envoyé">✓</span>}</span></div>}
@@ -110,9 +123,7 @@ export function LineView({ m, plain, mine, names, onMenu, onPhoto, last, onTap, 
         {mine && last && <span className="tick" aria-label="Envoyé">✓</span>}</span>}
       {m.poll_id && <PollCard pollId={m.poll_id} compact />}
       {pinned && <div className="pin-until"><IconPin size={12} filled /> {pinUntil(m.pinned_until)}</div>}
-      {counts.size > 0 && <div className="react-chips">
-        {[...counts].map(([e, x]) => <button key={e} className={`react-chip${x.mine ? ' mine' : ''}`} onClick={() => onReactions(counts.size > 1 ? e : null)} aria-label={`Voir qui a réagi ${e}`}>{e}{x.n > 1 && <small>{x.n}</small>}</button>)}
-      </div>}
+      <ReactChips reactions={reactions} me={me} onReactions={onReactions} />
     </div>
   )
 }
@@ -136,8 +147,8 @@ function pinShort(until: string | null) {
 }
 
 /** Modif d'un pense-bête, d'un compte ou d'un sondage de la conv : petite carte centrée, touche = ouvre l'outil */
-export function Activity({ m, who, onOpen, children, foot }: { m: Message; who: string; onOpen: () => void; children?: ReactNode; foot?: ReactNode }) {
-  const lines = (m.content ?? '').split('\n')
+/** Création ou suppression d'un outil. `title` / `line` : version à jour, sinon celle du message. */
+export function Activity({ m, who, onOpen, children, foot, title, line }: { m: Message; who: string; onOpen: () => void; children?: ReactNode; foot?: ReactNode; title?: string; line?: string | null }) {
   const pinned = isPinned(m)
   // div (pas button) : peut contenir un bouton (dispos d'un événement)
   return (
@@ -145,11 +156,11 @@ export function Activity({ m, who, onOpen, children, foot }: { m: Message; who: 
       onKeyDown={(e) => { if (e.key === 'Enter') onOpen() }}>
       <span className="activity-head">
         {m.tool && <ToolIcon kind={TOOL_KIND[m.tool]} size={15} />}
-        <b>{who}</b><span className="activity-tool">{m.tool_name}</span>
+        <b>{who}</b><span className="activity-tool">{title ?? m.tool_name}</span>
         <span className="msg-meta">{hhmm(new Date(m.created_at))}</span>
         {pinned && <span className="activity-pin" aria-label="Épinglé"><IconPin size={13} filled /></span>}
       </span>
-      <span className="activity-lines">{lines.map((l, i) => <span key={i}>{l}</span>)}</span>
+      <span className="activity-lines"><span>{line || toolLine(m.content, m.tool)}</span></span>
       {children}
       {(pinned || foot) && <span className="activity-foot">{pinned ? <span className="pin-until">{pinShort(m.pinned_until)}</span> : <span />}{foot}</span>}
     </div>
@@ -165,29 +176,38 @@ export function renderMentions(text: string, names: Map<string, string>) {
 }
 export const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
+/** Envoi qui traîne : hors ligne, ou parti depuis plus de 2 secondes */
+export function useSlow(since: string) {
+  const [slow, setSlow] = useState(() => !navigator.onLine || Date.now() - Date.parse(since) > 2000)
+  useEffect(() => {
+    if (slow) return
+    const t = setTimeout(() => setSlow(true), Math.max(0, 2000 - (Date.now() - Date.parse(since))))
+    return () => clearTimeout(t)
+  }, [slow, since])
+  return slow
+}
+
 /** Message en cours d'envoi : affiché tout de suite comme les autres (fondu doux). L'état « en attente de réseau »
  *  n'apparaît que hors ligne ou si l'envoi traîne plus de 2 secondes ; en cas d'échec, Réessayer / Supprimer. */
 export function PendingLine({ p, replyName }: { p: Pending; replyName: (uid: string | null) => string }) {
-  const [slow, setSlow] = useState(() => !navigator.onLine || Date.now() - Date.parse(p.created_at) > 2000)
-  useEffect(() => {
-    if (slow) return
-    const t = setTimeout(() => setSlow(true), Math.max(0, 2000 - (Date.now() - Date.parse(p.created_at))))
-    return () => clearTimeout(t)
-  }, [slow, p.created_at])
+  const slow = useSlow(p.created_at)
   return (
     <div className={`line new${p.failed ? ' failed' : slow ? ' slow' : ''}`}>
       {p.reply && <Quote r={p.reply} name={replyName(p.reply.a)} />}
       {p.photo && <Photo photo={p.photo} />}
-      {p.file && <FileCard f={p.file} />}
+      {p.file && (p.file.a ? <VoiceCard f={p.file} /> : <FileCard f={p.file} />)}
       {/* même mise en page que le message envoyé (heure + coche grisée) : rien ne bouge quand il arrive */}
-      {p.content && <div className="bubble-text">{linkify(p.content)}<span className="msg-meta">{hhmm(new Date(p.created_at))}<span className="tick wait" aria-label="Envoi…">✓</span></span></div>}
+      {p.content && <div className="bubble-text">{p.debts ? <DebtCard debts={p.debts} me={p.author_id ?? ''} conv={p.conversation_id} /> : p.todo ? <TodoCard todo={p.todo} conv={p.conversation_id} /> : linkify(p.content)}<span className="msg-meta">{hhmm(new Date(p.created_at))}<span className="tick wait" aria-label="Envoi…">✓</span></span></div>}
       {p.failed ? <>
         <div className="line-status">⚠️ Non envoyé</div>
         <div className="pending-actions">
           <button onClick={() => retryPending(p.client_id)}>Réessayer</button>
-          <button onClick={() => dropPending(p.client_id)}>Supprimer</button>
+          <button onClick={() => cancelPending(p.client_id)}>Supprimer</button>
         </div>
-      </> : slow && <div className="line-status"><span className="spinner" aria-hidden /> En attente de réseau</div>}
+      </> : slow && <div className="line-status">
+        <span className="spinner" aria-hidden /> {navigator.onLine ? 'Envoi…' : 'En attente de réseau'}
+        <button className="pending-cancel" onClick={() => cancelPending(p.client_id)}>Annuler</button>
+      </div>}
     </div>
   )
 }

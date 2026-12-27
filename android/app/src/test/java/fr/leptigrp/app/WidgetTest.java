@@ -1,0 +1,149 @@
+package fr.leptigrp.app;
+
+import static org.junit.Assert.*;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.net.Uri;
+import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.RemoteViews;
+
+import androidx.test.core.app.ApplicationProvider;
+
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.Shadows;
+import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.time.LocalDate;
+
+/** Pose les vrais widgets dans une vue, les touche, et enregistre des images dans build/widgets/ */
+@RunWith(RobolectricTestRunner.class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = 35, qualifiers = "fr-w411dp-h891dp-xxhdpi")
+public class WidgetTest {
+    private Context c;
+    private Store s;
+    private static final String TOKEN = "ab".repeat(32);
+
+    @Before public void setup() { c = ApplicationProvider.getApplicationContext(); s = new Store(c); s.p.edit().clear().commit(); }
+
+    private static String day(int i) { return LocalDate.now().plusDays(i).toString(); }
+    private static String ev(String id, String title, int day, Integer end, String time, String scope, boolean refused) {
+        return "{\"id\":\"" + id + "\",\"title\":\"" + title + "\",\"day\":\"" + day(day) + "\",\"end_day\":" + (end == null ? "null" : "\"" + day(end) + "\"")
+            + ",\"at_time\":" + (time == null ? "null" : "\"" + time + "\"") + ",\"repeat\":null,\"repeat_until\":null,\"scope\":\"" + scope + "\",\"refused\":" + refused + "}";
+    }
+    private void link(String extra) {
+        Robolectric.buildActivity(LinkActivity.class, new Intent(Intent.ACTION_VIEW, Uri.parse("leptigrp://link?token=" + TOKEN + "&lat=45.19&lon=5.72&city=Grenoble&c1=%231a8cc2&c2=%232f7d5b&c3=%23d4901a&on1=%23ffffff" + extra))).create();
+    }
+    private void data() {
+        StringBuilder t = new StringBuilder(), code = new StringBuilder(), mm = new StringBuilder(), snow = new StringBuilder();
+        String[] days = {"sssssssssssssssrrrrrrrro", "ssssssssssssssssssssssss", "nnnnnnnnnnnnnnnnnnnnnnnn", "nnnnnnnnnnffffffffffffff", "ffffffffffffffnnnnnnnnnn", "nnnnnnnnnnnrrrrrrsssssss", "ssssssssssssssrrssssssss"};
+        for (int d = 0; d < 7; d++) for (int h = 0; h < 24; h++) {
+            char k = days[d].charAt(h);
+            t.append(",\"").append(day(d)).append(String.format("T%02d:00\"", h));
+            code.append(',').append(k == 's' ? 0 : k == 'n' ? 3 : k == 'r' ? 61 : k == 'f' ? 73 : 95);
+            mm.append(',').append(k == 's' || k == 'n' ? 0 : 1); snow.append(',').append(k == 'f' ? .7 : 0);
+        }
+        StringBuilder dd = new StringBuilder();
+        for (int d = 0; d < 7; d++) dd.append(",\"").append(day(d)).append('"');
+        String w = "{\"daily\":{\"time\":[" + dd.substring(1) + "],\"weather_code\":[2,0,3,73,73,61,80],\"temperature_2m_max\":[9,8,6,2,1,5,7],\"temperature_2m_min\":[2,0,1,-2,-3,1,2],\"precipitation_sum\":[0,0,0,8,8,8,2],\"snowfall_sum\":[0,0,0,5.6,5.6,0,0]},"
+            + "\"hourly\":{\"time\":[" + t.substring(1) + "],\"weather_code\":[" + code.substring(1) + "],\"precipitation\":[" + mm.substring(1) + "],\"snowfall\":[" + snow.substring(1) + "]}}";
+        s.p.edit().putString("weather", w).putLong("weather_at", System.currentTimeMillis()).putString("events", "[" + String.join(",",
+            ev("e1", "Raclette", 0, null, "19:30", "conv", false), ev("e2", "Cinéma", 1, null, "16:00", "solo", false),
+            ev("e3", "Week-end ski", 2, 4, null, "friends", false), ev("e4", "Dentiste", 3, null, "09:15", "solo", false),
+            ev("e5", "Courses du réveillon avec toute la bande", 5, null, "10:00", "solo", false), ev("e6", "Réveillon", 5, null, "20:00", "conv", false), ev("e7", "Feu d'artifice", 5, null, "23:45", "friends", true)) + "]").commit();
+    }
+
+    private View show(BaseWidget w, int id, int wd, int hd, String name) throws Exception {
+        RemoteViews v = w.views(c, id, wd, hd);
+        float dp = c.getResources().getDisplayMetrics().density;
+        FrameLayout host = new FrameLayout(c);
+        View x = v.apply(c, host);
+        host.addView(x);
+        host.measure(View.MeasureSpec.makeMeasureSpec(Math.round(wd * dp), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(Math.round(hd * dp), View.MeasureSpec.EXACTLY));
+        host.layout(0, 0, host.getMeasuredWidth(), host.getMeasuredHeight());
+        Bitmap b = Bitmap.createBitmap(host.getWidth(), host.getHeight(), Bitmap.Config.ARGB_8888);
+        host.draw(new Canvas(b));
+        File out = new File("build/widgets/" + name + ".png");
+        out.getParentFile().mkdirs();
+        try (FileOutputStream f = new FileOutputStream(out)) { b.compress(Bitmap.CompressFormat.PNG, 100, f); }
+        return x;
+    }
+    private Intent clicked(View root, int zone) {
+        Shadows.shadowOf((android.app.Application) c).clearNextStartedActivities();
+        root.findViewById(zone).performClick();
+        return Shadows.shadowOf((android.app.Application) c).getNextStartedActivity();
+    }
+
+    @Test public void journee() throws Exception {
+        link(""); data();
+        View v = show(new DayWidget(), 1, 380, 166, "jour-clair");
+        assertEquals("https://le-pti-grp.vercel.app/calendar/e1", clicked(v, R.id.e0).getDataString());
+        assertEquals("https://le-pti-grp.vercel.app/meteo/" + day(0), clicked(v, R.id.top).getDataString());
+        assertEquals(View.GONE, v.findViewById(R.id.e1).getVisibility());
+        // toucher le 6e jour : le widget change de jour, rien ne s'ouvre
+        assertNull(clicked(v, R.id.d5));
+        s.select(1, 5);
+        assertEquals(5, s.selected(1)); assertEquals(0, s.selected(2));
+        v = show(new DayWidget(), 1, 380, 166, "jour-choisi");
+        assertEquals("https://le-pti-grp.vercel.app/calendar/e5", clicked(v, R.id.e0).getDataString());
+        assertEquals("https://le-pti-grp.vercel.app/calendar?day=" + day(5), clicked(v, R.id.e1).getDataString());
+        s.select(1, 3); show(new DayWidget(), 1, 380, 166, "jour-neige");
+        s.select(1, 6); show(new DayWidget(), 1, 300, 130, "jour-petit");
+        show(new DayWidget(), 1, 390, 230, "jour-haut");
+    }
+    @Test public void semaine() throws Exception {
+        link(""); data();
+        View v = show(new WeekWidget(), 2, 380, 92, "semaine-clair");
+        assertEquals("https://le-pti-grp.vercel.app/calendar?day=" + day(3), clicked(v, R.id.d3).getDataString());
+        show(new WeekWidget(), 2, 300, 62, "semaine-petit");
+    }
+    @Test public void sombre() throws Exception {
+        link("&theme=dark"); data();
+        show(new DayWidget(), 1, 380, 166, "jour-sombre"); show(new WeekWidget(), 2, 380, 92, "semaine-sombre");
+    }
+    @Test @Config(qualifiers = "+night") public void autoSuitLeTelephone() throws Exception {
+        link("&theme=auto"); data();
+        View v = show(new DayWidget(), 1, 380, 166, "jour-auto-nuit");
+        assertEquals(View.GONE, v.findViewById(R.id.img_light).getVisibility());
+        assertEquals(View.VISIBLE, v.findViewById(R.id.img_dark).getVisibility());
+    }
+    @Test public void pasRelie() throws Exception {
+        View v = show(new DayWidget(), 1, 380, 166, "jour-pas-relie");
+        assertEquals("https://le-pti-grp.vercel.app/widget?new=1", clicked(v, R.id.e0).getDataString());
+        show(new WeekWidget(), 2, 380, 92, "semaine-pas-relie");
+    }
+    @Test public void lienVerifie() {
+        link("&theme=dark");
+        assertEquals(TOKEN, s.token()); assertTrue(s.hasCity()); assertEquals("dark", s.theme());
+        // mise à jour sans jeton ni ville : le jeton reste, la météo s'arrête
+        Robolectric.buildActivity(LinkActivity.class, new Intent(Intent.ACTION_VIEW, Uri.parse("leptigrp://link?theme=light"))).create();
+        assertEquals(TOKEN, s.token()); assertFalse(s.hasCity()); assertEquals("light", s.theme());
+        Robolectric.buildActivity(LinkActivity.class, new Intent(Intent.ACTION_VIEW, Uri.parse("leptigrp://link?token=x%22&c1=rouge&lat=a&lon=b&theme=zz"))).create();
+        assertEquals(TOKEN, s.token()); assertFalse(s.hasCity()); assertEquals("light", s.theme());
+    }
+
+    @Test public void ajoutDirect() {
+        org.robolectric.shadows.ShadowAppWidgetManager m = Shadows.shadowOf(android.appwidget.AppWidgetManager.getInstance(c));
+        m.setRequestPinAppWidgetSupported(true);
+        Activity a = Robolectric.buildActivity(LinkActivity.class, new Intent(Intent.ACTION_VIEW, Uri.parse("leptigrp://link?token=" + TOKEN + "&add=week"))).setup().get();
+        assertEquals(TOKEN, s.token());
+        assertFalse(a.isFinishing());  // reste au premier plan pendant la demande
+        assertEquals(1, android.appwidget.AppWidgetManager.getInstance(c).getAppWidgetIds(new android.content.ComponentName(c, WeekWidget.class)).length);
+        m.setRequestPinAppWidgetSupported(false);
+        a = Robolectric.buildActivity(LinkActivity.class, new Intent(Intent.ACTION_VIEW, Uri.parse("leptigrp://link?token=" + TOKEN + "&add=day"))).setup().get();
+        assertTrue(a.isFinishing());
+        assertTrue(org.robolectric.shadows.ShadowToast.getTextOfLatestToast().contains("Widgets > LePtiGrp"));
+    }
+}
