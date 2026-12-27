@@ -38,6 +38,8 @@ const pages = {
   CalendarPage: () => import('./pages/CalendarPage'),
   CalendarSettings: () => import('./pages/CalendarSettings'),
   AdminPage: () => import('./pages/AdminPage'),
+  AnnouncementsPage: () => import('./pages/AnnouncementsPage'),
+  NewAnnouncement: () => import('./pages/NewAnnouncement'),
   EventPage: () => import('./pages/EventPage'),
   SantaPage: () => import('./pages/SantaPage'),
   Confirmed: () => import('./pages/Confirmed'),
@@ -63,6 +65,8 @@ const PollPage = lazy(pages.PollPage)
 const CalendarPage = lazy(pages.CalendarPage)
 const CalendarSettings = lazy(pages.CalendarSettings)
 const AdminPage = lazy(pages.AdminPage)
+const AnnouncementsPage = lazy(pages.AnnouncementsPage)
+const NewAnnouncement = lazy(pages.NewAnnouncement)
 const EventPage = lazy(pages.EventPage)
 const SantaPage = lazy(pages.SantaPage)
 const Confirmed = lazy(pages.Confirmed)
@@ -144,6 +148,8 @@ function Routed() {
       <Route path="/polls/new" element={<NewPoll />} />
       <Route path="/polls/:id" element={<PollPage />} />
       <Route path="/admin" element={<AdminPage />} />
+      <Route path="/admin/annonce" element={<NewAnnouncement />} />
+      <Route path="/annonces" element={<AnnouncementsPage />} />
       <Route path="/tableau" element={<Navigate to="/" replace />} />
       <Route path="/calendar" element={<CalendarPage />} />
       <Route path="/meteo" element={<WeatherPage />} />

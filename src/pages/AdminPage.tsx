@@ -8,6 +8,7 @@ import { AdminCrashes } from '../components/AdminCrashes'
 import { AdminComponents } from '../components/AdminComponents'
 import { AdminPushHistory } from '../components/PushHistory'
 import { AdminCleanup } from '../components/AdminCleanup'
+import { AdminAnnouncements } from '../components/AdminAnnouncements'
 import { useIsAdmin } from '../lib/admin'
 
 /** Espace admin de l'appli (icône en haut à droite des Paramètres, visible seulement par les admins) */
@@ -18,6 +19,7 @@ export default function AdminPage() {
       <div className="settings-page">
         <BuildInfo />
         {!admin && <p className="empty">Réservé aux admins de l'appli.</p>}
+        {admin && <AdminAnnouncements />}
         {admin && <AdminStats />}
         {admin && <AdminCrashes />}
         {admin && <AdminPushHistory />}

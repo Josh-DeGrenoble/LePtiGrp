@@ -240,6 +240,12 @@ with c(ordre, fichier, type, a, b) as (values
   (55, 'notifs.sql',        'noexec', 'public.notif_reply(uuid, uuid, integer, uuid, text, timestamp with time zone)', null),
   (56, 'event-birthday.sql', 'col', 'events', 'is_birthday'), (56, 'event-birthday.sql', 'upd', 'events', 'is_birthday'),
 
+  (57, 'announcements.sql', 'table', 'announcements', null), (57, 'announcements.sql', 'table', 'announcement_recipients', null),
+  (57, 'announcements.sql', 'bucket', 'announcements', null), (57, 'announcements.sql', 'fn', 'send_announcement', null),
+  (57, 'announcements.sql', 'fn', 'admin_users', null), (57, 'announcements.sql', 'fn', 'read_announcements', null),
+  (57, 'announcements.sql', 'pub', 'announcement_recipients', null), (57, 'announcements.sql', 'svc', 'announcement_recipients', null),
+  (57, 'announcements.sql', 'noexec', 'public.announcement_unused(jsonb)', null),
+
   -- contrôles généraux (pas un fichier) : toutes les tables protégées par RLS, aucun compte de test (outils/seed.sql)
   (99, 'contrôles généraux', 'rls', 'public', null), (99, 'contrôles généraux', 'notest', null, null),
   (99, 'contrôles généraux', 'conexec', 'public', null)

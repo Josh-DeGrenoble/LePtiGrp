@@ -102,6 +102,20 @@ async function sendNewUser(userId: string, title: string, text: string) {
   return Response.json({ sent: results.filter((r) => r.status === 'fulfilled').length, total: results.length })
 }
 
+// Annonce d'un admin (announcements.sql) : notif à ses destinataires, ouvre la conv officielle
+async function sendAnnouncement(id: string) {
+  const { data: a } = await db.from('announcements').select('id, title, body').eq('id', id).maybeSingle()
+  if (!a) return new Response('no announcement')
+  const { data: to } = await db.from('announcement_recipients').select('user_id').eq('announcement_id', id)
+  const users = (to ?? []).map((r) => r.user_id as string)
+  const { data: subs } = await db.from('push_subscriptions').select('*').in('user_id', users)
+  const text = String(a.body).replace(/\s+/g, ' ')
+  const payload = JSON.stringify({ title: '📣 Annonce LePtiGrp', body: short(text ? `${a.title}\n${text}` : a.title, 200), url: '/annonces', tag: `announcement-${a.id}` })
+  const results = await sendAll(subs ?? [], payload)
+  await writeLog(logRows({ event: 'announcement' }, users, subs ?? [], results))
+  return Response.json({ sent: results.filter((r) => r.status === 'fulfilled').length, total: results.length })
+}
+
 // Conversation supprimée : efface ses photos (dossier media/<conv>/), par paquets
 async function purgeMedia(conv: string) {
   if (!/^[0-9a-f-]{36}$/.test(conv)) return new Response('bad conv', { status: 400 })
@@ -397,7 +411,7 @@ Deno.serve(async (req) => {
     return b?.event === 'notif_reply' || b?.event === 'notif_read' ? notifAction(b) : sendTest(req)
   }
   if (req.headers.get('x-push-secret') !== Deno.env.get('PUSH_SECRET')) return new Response('forbidden', { status: 403 })
-  const body = await req.json() as { event: 'message' | 'pin' | 'reminders' | 'usage' | 'purge' | 'purge_file' | 'purge_event_file' | 'purge_paths' | 'invite' | 'santa' | 'santa_mails' | 'shared' | 'deleted' | 'cancelled' | 'new_user' | 'reaction'; emoji?: string; message_id: number; at?: string; user_id?: string; title?: string; body?: string; event_id?: string; santa_id?: string; actor?: string; kind?: string; tool_id?: string; to?: string[]; pct?: number; conv?: string; file?: string; bucket?: string; paths?: unknown }
+  const body = await req.json() as { event: 'message' | 'pin' | 'reminders' | 'usage' | 'purge' | 'purge_file' | 'purge_event_file' | 'purge_paths' | 'invite' | 'santa' | 'santa_mails' | 'shared' | 'deleted' | 'cancelled' | 'new_user' | 'reaction' | 'announcement'; announcement_id?: string; emoji?: string; message_id: number; at?: string; user_id?: string; title?: string; body?: string; event_id?: string; santa_id?: string; actor?: string; kind?: string; tool_id?: string; to?: string[]; pct?: number; conv?: string; file?: string; bucket?: string; paths?: unknown }
   const { event, message_id } = body
   if (event === 'pin') return new Response('ignored')  // plus de notif d'épinglage (base dont push.sql n'a pas été relancé)
   if (event === 'reminders') return sendReminders()
@@ -411,6 +425,7 @@ Deno.serve(async (req) => {
   if (event === 'cancelled') return sendCancelled(message_id, body.conv ?? '', body.actor ?? '', body.at ?? '')
   if (event === 'new_user') return sendNewUser(body.user_id ?? '', body.title ?? '👤 Nouveau compte', body.body ?? '')
   if (event === 'reaction') return sendReaction(message_id, body.actor ?? '', body.emoji ?? '')
+  if (event === 'announcement') return sendAnnouncement(body.announcement_id ?? '')
   if (event === 'santa') return sendSanta(body.santa_id ?? '', body.actor)
   if (event === 'santa_mails') return sendSantaMails(body.santa_id ?? '')
   if (event === 'shared') return sendShared(body.kind ?? '', body.tool_id ?? '', body.actor ?? '', body.to ?? [])
