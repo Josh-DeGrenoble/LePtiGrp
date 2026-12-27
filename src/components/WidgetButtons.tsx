@@ -23,13 +23,14 @@ const WIDGETS: { kind: WidgetKind; size: string; name: string; sub: string }[] =
 const preview = (kind: WidgetKind, glass: Glass) =>
   `/widgets/${kind}-${glass !== 'theme' ? glass : document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'}.webp`
 
-/** Les widgets avec leur aperçu et « Ajouter » : liaison du compte et fenêtre d'ajout d'Android dans le même geste.
+/** « Ajouter un widget » ouvre les aperçus et le choix du fond ; « Ajouter » = liaison du compte et fenêtre d'ajout d'Android dans le même geste.
  *  `pick` : numéro d'un widget pense-bête déjà posé, qui attend qu'on lui choisisse une liste. */
 export function WidgetButtons({ more, fresh, pick: waiting }: { more?: boolean; fresh?: boolean; pick?: string }) {
   const nav = useNavigate()
   const [busy, setBusy] = useState(false)
   const [url, setUrl] = useState('')
   const [glass, pick] = useState(getGlass)
+  const [open, setOpen] = useState(false)
   const [zoom, setZoom] = useState<typeof WIDGETS[number] | null>(null)
   const [listFor, setListFor] = useState<'new' | 'waiting' | null>(waiting ? 'waiting' : null)
   const add = async (kind?: WidgetKind, list?: WidgetList) => {
@@ -38,26 +39,28 @@ export function WidgetButtons({ more, fresh, pick: waiting }: { more?: boolean; 
     try { const u = await linkWidget(kind, fresh, list); setUrl(u); location.href = u } catch (e) { notify(errMsg(e)) }
     setBusy(false)
   }
-  const start = (kind: WidgetKind) => { setZoom(null); if (kind === 'list') setListFor('new'); else add(kind) }
+  const start = (kind: WidgetKind) => { setZoom(null); setOpen(false); if (kind === 'list') setListFor('new'); else add(kind) }
   // déjà relié : le nouveau fond part tout de suite vers les widgets posés
   const choose = (g: Glass) => { pick(g); setGlass(g); if (isWidgetLinked() && !fresh) add() }
   return (
     <>
-      <SGroup title="Widgets" note={url ? <a href={url}>Rien ne s'est passé ? Touche ici</a> : "Touche un aperçu pour l'agrandir. Le widget arrive sur ton écran d'accueil, déjà relié à ton compte."}>
+      <SGroup title="Widgets" note={url && <a href={url}>Rien ne s'est passé ? Touche ici</a>}>
+        <SRow icon={<IconPlus size={22} />} label="Ajouter un widget" sub="Aperçus et choix du fond" onClick={() => setOpen(true)} />
+        {more && <SRow icon={<IconCheck />} label="Mettre à jour ou délier" sub="Ville, thème ou couleur changés" onClick={() => nav('/widget', { state: { from: '/settings' } })} />}
+      </SGroup>
+      <Sheet open={open} onClose={() => setOpen(false)} title="Ajouter un widget" tall>
+        <div className="sheet-section">Fond de tous les widgets</div>
+        <div className="ts-chips widget-glass">
+          {GLASSES.map((g) => <button key={g} className={`pref-chip${glass === g ? ' on' : ''}`} aria-pressed={glass === g} disabled={busy} onClick={() => choose(g)}>{GLASS_LABEL[g]}</button>)}
+        </div>
         {WIDGETS.map((w) => <div key={w.kind} className="widget-row">
-          <button className="widget-thumb" onClick={() => setZoom(w)} aria-label={`Agrandir l'aperçu : ${w.name}`}><img src={preview(w.kind, glass)} alt="" loading="lazy" /></button>
+          <button className="widget-thumb" onClick={() => setZoom(w)} aria-label={`Agrandir l'aperçu : ${w.name}`}><img src={preview(w.kind, glass)} alt="" /></button>
           <div className="widget-info">
             <b>{w.size} {w.name}</b><small className="muted">{w.sub}</small>
             <button className="btn small with-icon" disabled={busy} onClick={() => start(w.kind)}><IconPlus size={16} /> Ajouter</button>
           </div>
         </div>)}
-        {more && <SRow icon={<IconCheck />} label="Mettre à jour ou délier" sub="Ville, thème ou couleur changés" onClick={() => nav('/widget', { state: { from: '/settings' } })} />}
-      </SGroup>
-      <SGroup title="Fond des widgets" note="Noir et blanc sont à moitié transparents, pour voir ta photo derrière.">
-        <div className="ts-chips">
-          {GLASSES.map((g) => <button key={g} className={`pref-chip${glass === g ? ' on' : ''}`} aria-pressed={glass === g} disabled={busy} onClick={() => choose(g)}>{GLASS_LABEL[g]}</button>)}
-        </div>
-      </SGroup>
+      </Sheet>
       {zoom && <PreviewViewer title={`${zoom.size} ${zoom.name}`} src={preview(zoom.kind, glass)} onClose={() => setZoom(null)} onAdd={() => start(zoom.kind)} />}
       {listFor && <ListPicker onClose={() => setListFor(null)}
         onPick={(id) => { setListFor(null); if (listFor === 'waiting') add(undefined, { id, widget: waiting }); else add('list', { id }) }} />}
