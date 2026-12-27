@@ -54,6 +54,8 @@ export default function LedgerPage() {
   const [filter, setFilter] = useState<{ period: Period; payer: string | null; concerned: string | null }>({ period: 'all', payer: null, concerned: null })
   const [filtering, setFiltering] = useState(false)
   const [editingPeople, setEditingPeople] = useState(false)
+  // « Remboursé » : solde une ligne de « qui doit combien à qui »
+  const [settling, setSettling] = useState<{ from: string; to: string; cents: number } | null>(null)
   const [sending, setSending] = useState(false)
   const people = usePeople(ledger)
   const ghosts = useGhosts(people, expenses.flatMap((e) => [e.paid_by, ...e.split]))
@@ -177,6 +179,7 @@ export default function LedgerPage() {
               {t.from === me && ibanOf(t.to) && <button className="iban-chip" onClick={async () => {
                 await copyIban(ibanOf(t.to)!.iban); setCopiedFor(t.to); setTimeout(() => setCopiedFor(null), 2000)
               }}>{copiedFor === t.to ? 'Copié ✓' : 'Copier IBAN'}</button>}
+              {!ro && (t.from === me || t.to === me) && <button className="iban-chip settle-chip" onClick={() => setSettling(t)}>Remboursé</button>}
             </div>
           ))}</div>}
         {canSend && <div className="ledger-block-foot">
@@ -198,11 +201,11 @@ export default function LedgerPage() {
             <div key={e.id} className="expense">
               <button className="expense-main" disabled={ro} onClick={() => setEditing(e)} aria-label={`Modifier la dépense ${e.label}`}>
                 <span className="expense-label">{e.label}</span>
-                <small>{nameOf(e.paid_by)} a payé · {e.split.length === people.length && people.every((p) => e.split.includes(p.id)) ? 'pour tous' : `pour ${e.split.map(nameOf).join(', ')}`} · {when(e.spent_at ?? e.created_at)}
-                  {e.split_mode && ` · ⚖️ ${e.split_mode === 'percent' ? 'en %' : 'montants'}${e.split.includes(me) ? ` (ma part ${euro(parts(e)[e.split.indexOf(me)] / 100)})` : ''}`}
+                <small>{nameOf(e.paid_by)} {Number(e.amount) < 0 ? 'a reçu' : 'a payé'} · {e.split.length === people.length && people.every((p) => e.split.includes(p.id)) ? 'pour tous' : `pour ${e.split.map(nameOf).join(', ')}`} · {when(e.spent_at ?? e.created_at)}
+                  {e.split_mode && ` · ⚖️ ${e.split_mode === 'percent' ? 'en %' : 'montants'}${e.split.includes(me) ? ` (ma part ${euro(Math.abs(parts(e)[e.split.indexOf(me)]) / 100)})` : ''}`}
                   {e.repeat && ` · 🔁 ${REPEAT_LABEL[e.repeat]}${e.repeat_until ? ' (arrêtée)' : ''} · ${occurrences(e).length} fois`}</small>
               </button>
-              <b>{euro(Number(e.amount))}</b>
+              <b className={Number(e.amount) < 0 ? 'expense-refund' : undefined}>{euro(Number(e.amount))}</b>
               {!ro && <button className="icon-btn" onClick={() => remove(e)} aria-label="Supprimer"><IconClose /></button>}
             </div>
           ))}
@@ -244,6 +247,8 @@ export default function LedgerPage() {
           setLedger((l) => { const n = l && { ...l, participants }; if (n) writeCache(`ledger:${id}`, n); return n })
           writeCache('tools:accounts', cachedTools('accounts').map((t) => t.id === id ? { ...t, participants } : t))
         }} />}
+      {settling && <SettleSheet t={settling} ledgerId={id} nameOf={nameOf} onClose={() => setSettling(null)}
+        onSaved={(e) => setExpenses((xs) => [e, ...xs.filter((x) => x.id !== e.id)].sort((a, b) => (b.spent_at ?? b.created_at).localeCompare(a.spent_at ?? a.created_at)))} />}
       {editing && <ExpenseSheet expense={editing === 'new' ? null : editing} onClose={() => setEditing(null)} ledgerId={id}
         people={people.map((p) => ({ id: p.id, name: nameOf(p.id) }))} me={me}
         onSaved={(e) => setExpenses((xs) => [e, ...xs.filter((x) => x.id !== e.id)].sort((a, b) => (b.spent_at ?? b.created_at).localeCompare(a.spent_at ?? a.created_at)))} />}
@@ -255,13 +260,47 @@ const when = (iso: string) => new Date(iso).toLocaleString('fr-FR', { day: 'nume
 // valeur d'un champ datetime-local à l'heure locale
 const localInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60e3).toISOString().slice(0, 16)
 
+/**
+ * « Remboursé » : enregistre que `from` a rendu de l'argent à `to`, sous forme d'une dépense payée par from pour to seul
+ * (from +x, to -x : la dette baisse d'autant). Montant proposé = toute la dette, modifiable (remboursement partiel).
+ */
+function SettleSheet({ t, ledgerId, nameOf, onClose, onSaved }: {
+  t: { from: string; to: string; cents: number }; ledgerId: string; nameOf: (uid: string) => string; onClose: () => void; onSaved: (e: Expense) => void
+}) {
+  const [amount, setAmount] = useState((t.cents / 100).toFixed(2).replace('.', ','))
+  const [busy, setBusy] = useState(false)
+  const cents = Math.round(Number(amount.replace(',', '.')) * 100) || 0
+  const save = async () => {
+    if (busy) return
+    setBusy(true)
+    const fields = { label: '💸 Remboursé', amount: cents / 100, paid_by: t.from, split: [t.to], spent_at: new Date().toISOString() }
+    const temp = tempId()
+    const { data, error } = await dbWrite({ table: 'expenses', op: 'insert', values: { ledger_id: ledgerId, ...fields }, temp })
+    setBusy(false)
+    if (error) return notify(errMsg(error))
+    onSaved((data ?? { id: temp, ledger_id: ledgerId, created_at: new Date().toISOString(), ...fields }) as Expense); onClose()
+  }
+  return (
+    <Sheet open onClose={onClose} title="Remboursé" form>
+      <p className="settle-who"><b>{nameOf(t.from)}</b> a remboursé <b>{nameOf(t.to)}</b></p>
+      <input className="amount-input settle-amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.,]/g, ''))} aria-label="Montant remboursé" />
+      <p className="muted small">{cents > 0 && cents < t.cents ? `Remboursement partiel : il restera ${euro((t.cents - cents) / 100)}.`
+        : cents > t.cents ? `C'est plus que la dette (${euro(t.cents / 100)}).` : 'Ils seront quittes.'}</p>
+      <button className="btn primary wide" disabled={cents <= 0 || busy} onClick={save}>{busy ? 'Enregistrement…' : 'Enregistrer'}</button>
+    </Sheet>
+  )
+}
+
 /** Ajout ou modification d'une dépense */
 export function ExpenseSheet({ expense, onClose, ledgerId, people, me, onSaved, defaultLabel = '' }: {
   expense: Expense | null; onClose: () => void; ledgerId: string; people: { id: string; name: string }[]; me: string; onSaved: (e: Expense) => void
   defaultLabel?: string
 }) {
   const [label, setLabel] = useState(expense?.label ?? defaultLabel)
-  const [amount, setAmount] = useState(expense ? String(expense.amount).replace('.', ',') : '')
+  // remboursement = montant négatif en base (argent reçu, à partager) ; le champ reste positif
+  const [refund, setRefund] = useState(!!expense && Number(expense.amount) < 0)
+  const sign = refund ? -1 : 1
+  const [amount, setAmount] = useState(expense ? String(Math.abs(Number(expense.amount))).replace('.', ',') : '')
   const [paidBy, setPaidBy] = useState(expense?.paid_by ?? me)
   const [split, setSplit] = useState<string[] | null>(expense?.split ?? null)  // null = tout le monde
   const [at, setAt] = useState(() => localInput(expense ? new Date(expense.spent_at ?? expense.created_at) : new Date()))
@@ -272,7 +311,7 @@ export function ExpenseSheet({ expense, onClose, ledgerId, people, me, onSaved, 
   // répartition : parts égales, un montant ou un % par personne (cases vides = se partagent le reste)
   const [mode, setMode] = useState<'equal' | 'amount' | 'percent'>(expense?.split_mode ?? 'equal')
   const [typed, setTyped] = useState<Record<string, string>>(() => Object.fromEntries(
-    expense?.split_mode && expense.shares ? expense.split.map((id, i) => [id, String(expense.shares![i]).replace('.', ',')]) : []))
+    expense?.split_mode && expense.shares ? expense.split.map((id, i) => [id, String(Math.abs(Number(expense.shares![i]))).replace('.', ',')]) : []))
   const num = (t?: string) => (t && t.trim() !== '' && !isNaN(Number(t.replace(',', '.'))) ? Number(t.replace(',', '.')) : null)
   const typedOf = forWhom.map((id) => num(typed[id]))
   const filled = mode === 'equal' ? null : fillShares(mode, cents, typedOf)
@@ -283,9 +322,9 @@ export function ExpenseSheet({ expense, onClose, ledgerId, people, me, onSaved, 
 
   const toggle = (id: string) => setSplit(forWhom.includes(id) ? forWhom.filter((x) => x !== id) : [...forWhom, id])
   const save = async () => {
-    const fields = { label: label.trim(), amount: Math.round(value * 100) / 100, paid_by: paidBy, split: forWhom, spent_at: new Date(at).toISOString(),
+    const fields = { label: label.trim(), amount: sign * Math.round(value * 100) / 100, paid_by: paidBy, split: forWhom, spent_at: new Date(at).toISOString(),
       // envoyé seulement si utilisé (l'appli marche encore si expense_shares.sql n'est pas lancé)
-      ...((mode !== 'equal' || expense?.split_mode) && { split_mode: mode === 'equal' ? null : mode, shares: mode === 'equal' ? null : filled }),
+      ...((mode !== 'equal' || expense?.split_mode) && { split_mode: mode === 'equal' ? null : mode, shares: mode === 'equal' ? null : mode === 'amount' ? filled!.map((v) => sign * v) : filled }),
       ...((repeat || expense?.repeat) && { repeat: repeat ?? null, repeat_until: repeat ? expense?.repeat_until ?? null : null }) }
     const temp = tempId()
     const { data, error } = expense
@@ -297,9 +336,14 @@ export function ExpenseSheet({ expense, onClose, ledgerId, people, me, onSaved, 
   }
 
   return (
-    <Sheet open onClose={onClose} title={expense ? 'Modifier la dépense' : 'Nouvelle dépense'} form autoFocus={!expense}>
+    <Sheet open onClose={onClose} title={expense ? (refund ? 'Modifier le remboursement' : 'Modifier la dépense') : (refund ? 'Nouveau remboursement' : 'Nouvelle dépense')} form autoFocus={!expense}>
+      <div className="segmented expense-kind" role="group" aria-label="Type">
+        <button className={refund ? '' : 'on'} onClick={() => setRefund(false)}>Dépense</button>
+        <button className={refund ? 'on' : ''} onClick={() => setRefund(true)}>Remboursement</button>
+      </div>
+      {refund && <p className="muted small expense-kind-hint">De l'argent reçu (ex. : régularisation du gaz) : il est déduit et partagé entre les personnes choisies.</p>}
       <div className="inline-form">
-        <LimitedInput max={60} placeholder="Quoi ? (ex. : Courses)" value={label} onChange={(e) => setLabel(e.target.value)} />
+        <LimitedInput max={60} placeholder={refund ? 'Quoi ? (ex. : Remboursement gaz)' : 'Quoi ? (ex. : Courses)'} value={label} onChange={(e) => setLabel(e.target.value)} />
         <input className="amount-input" inputMode="decimal" placeholder="0,00 €" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.,]/g, ''))} aria-label="Montant" />
       </div>
       <div className="inline-form">
@@ -314,7 +358,7 @@ export function ExpenseSheet({ expense, onClose, ledgerId, people, me, onSaved, 
         if (error) return notify(errMsg(error))
         onSaved({ ...expense, repeat_until }); onClose()
       }}>Arrêter la récurrence (garder ce qui a déjà eu lieu)</button>}
-      <div className="sheet-section">Payé par</div>
+      <div className="sheet-section">{refund ? 'Reçu par' : 'Payé par'}</div>
       <div className="chip-row">
         {people.map((p) => <button key={p.id} className={`chip quick${paidBy === p.id ? ' on' : ''}`} onClick={() => setPaidBy(p.id)}>{p.name}</button>)}
       </div>

@@ -60,7 +60,8 @@ function startsOn(e: Occ, day: string) {
     case 'day': return true
     case 'week': return Math.round((+b - +a) / 864e5) % 7 === 0
     case 'month': return a.getDate() === b.getDate()
-    case 'year': return a.getDate() === b.getDate() && a.getMonth() === b.getMonth()
+    // né un 29 février : le 28 les années non bissextiles
+    case 'year': return a.getMonth() === b.getMonth() && Math.min(a.getDate(), new Date(b.getFullYear(), b.getMonth() + 1, 0).getDate()) === b.getDate()
   }
 }
 /** 1er jour de l'occurrence qui couvre ce jour-là (plusieurs jours compris), ou null */

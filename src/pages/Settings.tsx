@@ -23,7 +23,7 @@ import { TEXT_SCALES, getTextScale, setTextScale } from '../lib/textScale'
 import { ACCENTS, appColor, getAccent, setAccent } from '../lib/accent'
 import { THEMES, getTheme, setTheme } from '../lib/theme'
 import { Link } from 'react-router-dom'
-import { WeatherSettings } from '../components/WeatherSettings'
+import { HomeSettings } from '../components/HomeSettings'
 import { MySafetyRow } from '../components/SafetyCode'
 import { isAndroidApp } from '../lib/widget'
 import { WidgetButtons } from '../components/WidgetButtons'
@@ -79,7 +79,7 @@ export default function Settings() {
             <Avatar name={profile.display_name} url={profile.avatar_url} size={56} />
             <div className="me-info">
               <div className="me-name">{profile.display_name}</div>
-              <div className="muted small">Nom, photo et IBAN</div>
+              <div className="muted small">Nom, photo, anniversaire et IBAN</div>
             </div>
             <span className="srow-chev"><IconNext /></span>
           </button>
@@ -125,7 +125,7 @@ export default function Settings() {
 
         <TextSize />
 
-        <WeatherSettings />
+        <HomeSettings />
 
         {isAndroidApp() && <WidgetButtons more />}
 

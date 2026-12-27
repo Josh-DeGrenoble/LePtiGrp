@@ -5228,6 +5228,13 @@ create trigger zzz_on_event_autopin after insert or update of conversation_id, d
 -- Montants : leur somme = le montant de la dépense. % : leur somme = 100 ; part = arrondi inférieur au centime,
 -- les centimes restants vont aux premières personnes de split (même règle que les parts égales).
 -- Même calcul dans l'appli : parts() de src/lib/ledger.ts. Relançable. À lancer après ledger_members.sql.
+-- Montant négatif = remboursement / argent reçu (ex. régularisation du gaz) : payé par = qui a reçu l'argent,
+-- les parts (montants) sont alors négatives aussi ; arrondi inférieur partout (floor), comme Math.floor dans l'appli.
+
+-- montant négatif permis (tools.sql avait amount > 0), mais jamais 0
+alter table public.expenses drop constraint if exists expenses_amount_check;
+alter table public.expenses drop constraint if exists expenses_amount_nonzero;
+alter table public.expenses add constraint expenses_amount_nonzero check (amount <> 0);
 
 alter table public.expenses add column if not exists split_mode text;
 alter table public.expenses add column if not exists shares numeric(12, 2)[];
@@ -5237,7 +5244,7 @@ returns boolean language sql immutable set search_path = public as $$
   select case
     when mode is null then shares is null
     when mode not in ('amount', 'percent') or shares is null or cardinality(shares) <> cardinality(split) then false
-    else (select bool_and(v is not null and v >= 0)
+    else (select bool_and(v is not null and (case mode when 'amount' then v * sign(amount) else v end) >= 0)
             and sum(round(v * 100)) = case mode when 'amount' then round(amount * 100) else 10000 end
           from unnest(shares) v)
   end
@@ -5257,7 +5264,7 @@ returns bigint language sql immutable set search_path = public as $$
     select s.id, s.i, case e.split_mode
         when 'amount' then round(e.shares[s.i::int] * 100)::bigint
         when 'percent' then floor(x.c * round(e.shares[s.i::int] * 100) / 10000)::bigint
-        else x.c / x.n end b
+        else floor(x.c::numeric / x.n)::bigint end b
     from unnest(e.split) with ordinality s(id, i), x
   ),
   r as (select (select c from x) - sum(b) rem from s)
@@ -5285,15 +5292,113 @@ create trigger on_expense_activity after insert or delete or update of label, am
 
 
 -- #####################################################################
+-- list_photos.sql
+-- #####################################################################
+-- LePtiGrp - Photos des pense-bêtes : sur un élément (item_id) ou sur tout le pense-bête (item_id nul)
+-- À lancer après tools.sql, tool_rights.sql et media.sql, AVANT housekeeping.sql : son orphan_files() doit
+-- connaître cette table, sinon le ménage de la nuit prendrait ces photos pour des fichiers orphelins.
+-- Relançable sans risque.
+--
+-- Fichier chiffré sur le téléphone, rangé dans le bucket privé « media » : <list_id>/<id de la photo>.
+-- Sa clé est dans la ligne list_photos, lisible par les participants du pense-bête (RLS).
+-- L'appli envoie d'abord le fichier, puis la ligne (jamais de photo visible sans son fichier).
+
+create table if not exists public.list_photos (
+  id         uuid primary key default gen_random_uuid(),
+  list_id    uuid not null references public.lists on delete cascade,
+  item_id    bigint references public.list_items on delete cascade,
+  owner_id   uuid default auth.uid() references public.profiles on delete set null,
+  k          text not null check (char_length(k) <= 200),   -- clé du fichier
+  w          int  not null check (w between 1 and 10000),
+  h          int  not null check (h between 1 and 10000),
+  t          text check (t = 'webp'),                       -- absent = JPEG
+  th         text not null check (char_length(th) <= 6000 and th like 'data:image/%'),  -- miniature floue
+  created_at timestamptz not null default now()
+);
+create index if not exists list_photos_list_idx on public.list_photos (list_id);
+create index if not exists list_photos_item_idx on public.list_photos (item_id);
+
+alter table public.list_photos enable row level security;
+drop policy if exists "list photos read" on public.list_photos;
+create policy "list photos read" on public.list_photos for select to authenticated using (public.can_access_list(list_id));
+drop policy if exists "list photos add" on public.list_photos;
+create policy "list photos add" on public.list_photos for insert to authenticated
+  with check (owner_id = auth.uid() and public.can_access_list(list_id));
+drop policy if exists "list photos delete" on public.list_photos;
+create policy "list photos delete" on public.list_photos for delete to authenticated using (public.can_access_list(list_id));
+revoke all on public.list_photos from anon, authenticated;
+grant select, insert, delete on public.list_photos to authenticated;
+grant all on public.list_photos to service_role;
+
+-- Mêmes droits que le reste du contenu (réglage « pense-bêtes » du groupe) ; 40 photos au plus par pense-bête
+create or replace function public.list_photos_guard()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare r list_photos := coalesce(new, old);
+begin
+  if pg_trigger_depth() > 1 or auth.uid() is null then return r; end if;
+  if not tool_right((select conversation_id from lists where id = r.list_id), 'list') then
+    raise exception 'Seuls les admins de ce groupe peuvent modifier ça';
+  end if;
+  if tg_op = 'INSERT' then
+    if new.item_id is not null and not exists (select 1 from list_items where id = new.item_id and list_id = new.list_id) then
+      raise exception 'Cet élément n''est pas dans ce pense-bête';
+    end if;
+    perform pg_advisory_xact_lock(hashtext('list_photos' || new.list_id::text));
+    if (select count(*) from list_photos where list_id = new.list_id) >= 40 then
+      raise exception 'Maximum 40 photos par pense-bête';
+    end if;
+  end if;
+  return r;
+end $$;
+revoke all on function public.list_photos_guard() from public, anon, authenticated;
+drop trigger if exists list_photos_guard on public.list_photos;
+create trigger list_photos_guard before insert or delete on public.list_photos
+  for each row execute function public.list_photos_guard();
+
+-- Fichiers : le 1er dossier est un pense-bête auquel j'ai accès (les règles des conversations restent à côté)
+drop policy if exists "list photos file read" on storage.objects;
+create policy "list photos file read" on storage.objects for select to authenticated
+  using (bucket_id = 'media' and public.can_access_list(public.media_conv(name)));
+drop policy if exists "list photos file add" on storage.objects;
+create policy "list photos file add" on storage.objects for insert to authenticated
+  with check (bucket_id = 'media' and public.can_access_list(public.media_conv(name)));
+
+-- Photo supprimée (à la main, avec son élément ou avec le pense-bête) : fichier effacé par la fonction push
+create or replace function public.purge_list_photos()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare secret text; paths jsonb;
+begin
+  select jsonb_agg(list_id || '/' || id) into paths from gone;
+  if paths is null then return null; end if;
+  select decrypted_secret into secret from vault.decrypted_secrets where name = 'push_secret';
+  if secret is null then return null; end if;
+  perform net.http_post(
+    url := 'https://jsxwhyhriyeizlnmiknf.supabase.co/functions/v1/push',
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-push-secret', secret),
+    body := jsonb_build_object('event', 'purge_paths', 'bucket', 'media', 'paths', paths));
+  return null;
+end $$;
+revoke all on function public.purge_list_photos() from public, anon, authenticated;
+drop trigger if exists on_list_photos_deleted on public.list_photos;
+create trigger on_list_photos_deleted after delete on public.list_photos
+  referencing old table as gone for each statement execute function public.purge_list_photos();
+
+do $$ begin
+  alter publication supabase_realtime add table public.list_photos;
+exception when duplicate_object then null; end $$;
+
+
+-- #####################################################################
 -- housekeeping.sql
 -- #####################################################################
 -- =====================================================================
 -- LePtiGrp - ménage automatique de la nuit (4 h 50) : tout ce qui prend de la place pour rien.
--- À lancer après orphans.sql, snap.sql, event_files.sql et media-ttl.sql. Relançable sans risque.
+-- À lancer après orphans.sql, snap.sql, list_photos.sql, event_files.sql et media-ttl.sql. Relançable sans risque.
 -- Fonction push à redéployer (event 'purge_paths').
 --
 --   1. Fichiers orphelins du stockage (plus de 7 jours, pour laisser le temps à un envoi hors ligne) :
 --        media/<conv>/<client_id>   sans message vivant qui a encore son fichier (has_media)
+--        media/<pense-bête>/<id>    sans ligne list_photos
 --        event-files/<event>/<id>   sans ligne event_files
 --        avatars/<user>/<date>.jpg  photo de profil ou de groupe remplacée (plus utilisée nulle part)
 --      Effacés par la fonction push (seule à pouvoir supprimer du stockage), 100 par appel.
@@ -5330,6 +5435,9 @@ language sql stable security definer set search_path = public, storage as $$
           where m.conversation_id::text = split_part(o.name, '/', 1)
             and m.client_id::text = split_part(o.name, '/', 2)
             and m.has_media)
+         and not exists (
+         select 1 from public.list_photos p
+          where p.list_id::text = split_part(o.name, '/', 1) and p.id::text = split_part(o.name, '/', 2))
        when 'event-files' then not exists (
          select 1 from public.event_files f
           where f.event_id::text = split_part(o.name, '/', 1) and f.id::text = split_part(o.name, '/', 2))
@@ -5738,6 +5846,133 @@ grant execute on function public.widget_unlink() to authenticated;
 -- Seule fonction appelable sans être connecté : le jeton (244 bits au hasard) fait office de clé
 revoke execute on function public.widget_events(text, date) from public;
 grant execute on function public.widget_events(text, date) to anon, authenticated;
+
+
+-- #####################################################################
+-- birthdays.sql
+-- #####################################################################
+-- =====================================================================
+-- LePtiGrp - anniversaires (profil), affichés dans le calendrier des amis. Relançable sans risque.
+-- À lancer après schema.sql (is_friend).
+--
+-- Table à part (et pas une colonne de profiles) : un profil est lisible par tous les membres de mes groupes,
+-- un anniversaire seulement par mes amis, et seulement si j'ai coché « Visible par mes amis ».
+-- Compte supprimé : la ligne part avec auth.users (on delete cascade).
+-- =====================================================================
+create table if not exists public.birthdays (
+  user_id    uuid primary key default auth.uid() references auth.users on delete cascade,
+  day        smallint not null,
+  month      smallint not null,
+  year       smallint,                          -- facultative : sans elle, l'âge n'est pas affiché
+  visible    boolean not null default false     -- visible par mes amis
+);
+-- lien vers profiles : permet de lire le nom avec l'anniversaire
+alter table public.birthdays drop constraint if exists birthdays_profile_fkey;
+alter table public.birthdays add constraint birthdays_profile_fkey foreign key (user_id) references public.profiles on delete cascade;
+-- date qui existe vraiment (29 février accepté sans année)
+alter table public.birthdays drop constraint if exists birthdays_date_check;
+alter table public.birthdays add constraint birthdays_date_check check (
+  month between 1 and 12 and day between 1 and 31 and (year is null or year between 1900 and 2100)
+  and make_date(coalesce(year, 2000)::int, month::int, day::int) is not null);
+
+alter table public.birthdays enable row level security;
+drop policy if exists "birthday mine" on public.birthdays;
+create policy "birthday mine" on public.birthdays for all to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+drop policy if exists "birthday friends read" on public.birthdays;
+create policy "birthday friends read" on public.birthdays for select to authenticated
+  using (visible and public.is_friend(user_id));
+
+revoke all on public.birthdays from anon;
+grant select, insert, update, delete on public.birthdays to authenticated;
+grant all on public.birthdays to service_role;
+
+
+-- #####################################################################
+-- event-reminders.sql
+-- #####################################################################
+-- LePtiGrp - Rappels d'événement : chacun règle le sien (à l'heure de l'événement et / ou un délai avant)
+-- À lancer après event-notes.sql (relançable sans risque).
+--
+-- remind = minutes avant le début (0 = à l'heure de l'événement). Événement sans heure (ou « heures libres ») : 9 h.
+-- Chaque minute, les rappels échus deviennent des lignes de `reminders`, envoyées par la fonction push comme les autres rappels.
+
+create table if not exists public.event_reminders (
+  event_id uuid not null references public.events on delete cascade,
+  user_id  uuid not null default auth.uid() references public.profiles on delete cascade,
+  remind   int[] not null,
+  set_at   timestamptz not null default now(),
+  primary key (event_id, user_id)
+);
+alter table public.event_reminders drop constraint if exists event_reminders_remind_check;
+alter table public.event_reminders add constraint event_reminders_remind_check
+  check (cardinality(remind) between 1 and 4 and array_position(remind, null) is null and 0 <= all (remind) and 525600 >= all (remind));
+alter table public.event_reminders enable row level security;
+drop policy if exists "event reminders own" on public.event_reminders;
+create policy "event reminders own" on public.event_reminders for all to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid() and public.can_access_event(event_id));
+revoke all on public.event_reminders from public, anon, authenticated;
+grant select, insert, update, delete on public.event_reminders to authenticated;
+
+-- set_at suit chaque changement : un rappel dont l'heure est déjà passée au moment du réglage n'est pas envoyé
+create or replace function public.event_reminder_touch()
+returns trigger language plpgsql set search_path = public as $$ begin new.set_at := now(); return new; end $$;
+revoke all on function public.event_reminder_touch() from public, anon, authenticated;
+drop trigger if exists on_event_reminder_touch on public.event_reminders;
+create trigger on_event_reminder_touch before insert or update on public.event_reminders
+  for each row execute function public.event_reminder_touch();
+
+-- La notification ouvre l'événement
+alter table public.reminders add column if not exists event_id uuid references public.events on delete cascade;
+
+-- Une occurrence commence-t-elle ce jour-là ? (mêmes règles que startsOn dans src/lib/tools.ts)
+create or replace function public.event_starts_on(p_day date, p_repeat text, p_until date, d date)
+returns boolean language sql immutable as $$
+  select d >= p_day and (p_until is null or d <= p_until) and case p_repeat
+    when 'day' then true
+    when 'week' then (d - p_day) % 7 = 0
+    when 'month' then extract(day from d) = extract(day from p_day)
+    when 'year' then to_char(d, 'MMDD') = to_char(p_day, 'MMDD')
+    else d = p_day end
+$$;
+
+create or replace function public.queue_event_reminders(p_now timestamptz default now())
+returns int language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  insert into reminders (user_id, event_id, message, remind_at, client_id)
+  select x.user_id, x.event_id,
+    left(x.title || ' : ' || case
+      when x.m = 0 and x.timed then 'c''est maintenant'
+      else case x.d - (p_now at time zone 'Europe/Paris')::date when 0 then 'aujourd''hui' when 1 then 'demain' else 'le ' || to_char(x.d, 'DD/MM') end
+        || case when x.timed then ' à ' || fmt_hm(x.t) else '' end end
+      || case when x.place is null then '' else ' · ' || x.place end, 200),
+    x.due, md5(x.event_id::text || x.user_id::text || extract(epoch from x.due)::bigint::text || ':' || x.m)::uuid
+  from (
+    select r.user_id, r.set_at, r.event_id, e.title, e.place, m, c.d, s.t, s.timed,
+      -- jours entiers retirés sur la date : « 1 jour avant » garde la même heure au changement d'heure
+      ((c.d - m / 1440) + s.t) at time zone 'Europe/Paris' - make_interval(mins => m % 1440) as due
+    from event_reminders r
+    join events e on e.id = r.event_id
+    cross join lateral unnest(r.remind) m
+    cross join lateral (select case when e.at_time is null or e.flex then time '09:00' else e.at_time end as t, e.at_time is not null and not e.flex as timed) s
+    cross join lateral (select ((p_now + make_interval(mins => m)) at time zone 'Europe/Paris')::date + k as d from generate_series(-1, 1) k) c
+    where event_starts_on(e.day, e.repeat, e.repeat_until, c.d)
+      -- toujours dans l'événement, et je n'ai pas répondu « je ne viens pas »
+      and case when e.conversation_id is null then r.user_id = any (e.participants)
+               else exists (select 1 from members where conversation_id = e.conversation_id and user_id = r.user_id) end
+      and not exists (select 1 from event_replies v where v.event_id = e.id and v.user_id = r.user_id and not v.going)
+  ) x
+  where x.due <= p_now and x.due > p_now - interval '10 minutes' and x.due >= date_trunc('minute', x.set_at)
+  on conflict (client_id) do nothing;
+  get diagnostics n = row_count;
+  if n > 0 then perform send_due_reminders(); end if;
+  return n;
+end $$;
+revoke all on function public.queue_event_reminders(timestamptz) from public, anon, authenticated;
+
+select cron.unschedule('event-reminders') where exists (select 1 from cron.job where jobname = 'event-reminders');
+select cron.schedule('event-reminders', '* * * * *', 'select public.queue_event_reminders()');
 
 
 -- #####################################################################

@@ -1,10 +1,11 @@
 -- =====================================================================
 -- LePtiGrp - ménage automatique de la nuit (4 h 50) : tout ce qui prend de la place pour rien.
--- À lancer après orphans.sql, snap.sql, event_files.sql et media-ttl.sql. Relançable sans risque.
+-- À lancer après orphans.sql, snap.sql, list_photos.sql, event_files.sql et media-ttl.sql. Relançable sans risque.
 -- Fonction push à redéployer (event 'purge_paths').
 --
 --   1. Fichiers orphelins du stockage (plus de 7 jours, pour laisser le temps à un envoi hors ligne) :
 --        media/<conv>/<client_id>   sans message vivant qui a encore son fichier (has_media)
+--        media/<pense-bête>/<id>    sans ligne list_photos
 --        event-files/<event>/<id>   sans ligne event_files
 --        avatars/<user>/<date>.jpg  photo de profil ou de groupe remplacée (plus utilisée nulle part)
 --      Effacés par la fonction push (seule à pouvoir supprimer du stockage), 100 par appel.
@@ -41,6 +42,9 @@ language sql stable security definer set search_path = public, storage as $$
           where m.conversation_id::text = split_part(o.name, '/', 1)
             and m.client_id::text = split_part(o.name, '/', 2)
             and m.has_media)
+         and not exists (
+         select 1 from public.list_photos p
+          where p.list_id::text = split_part(o.name, '/', 1) and p.id::text = split_part(o.name, '/', 2))
        when 'event-files' then not exists (
          select 1 from public.event_files f
           where f.event_id::text = split_part(o.name, '/', 1) and f.id::text = split_part(o.name, '/', 2))

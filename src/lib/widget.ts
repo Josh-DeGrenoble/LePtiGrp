@@ -1,4 +1,5 @@
-import { getAccent, palette, textOn } from './accent'
+import { appColor, getAccent, textOn } from './accent'
+import { getCalColors, kindColor } from './calColors'
 import { supabase } from './supabase'
 import { getTheme } from './theme'
 import { ymdOf } from './tools'
@@ -24,7 +25,7 @@ export const isWidgetLinked = () => saved().length === 2
 
 /** Lien qui transmet le jeton et les réglages à l'appli Android ; `add` = elle propose aussitôt de poser ce widget */
 export function widgetIntent(token: string, add?: WidgetKind, origin = location.origin) {
-  const accent = getAccent(), [c1, c2, c3] = palette(accent), { on, city } = getWeatherSettings()
+  const accent = getAccent(), c1 = appColor(accent), cal = getCalColors(), c2 = kindColor(cal, 'conv'), c3 = kindColor(cal, 'friends'), { on, city } = getWeatherSettings()
   const q = new URLSearchParams({ theme: getTheme(), c1, c2, c3, on1: textOn(c1) === '#fff' ? '#ffffff' : '#111111', token })
   if (add) q.set('add', add)
   if (on && city) { q.set('lat', String(city.lat)); q.set('lon', String(city.lon)); q.set('city', city.name) }

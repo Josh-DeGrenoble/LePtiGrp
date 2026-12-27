@@ -208,6 +208,7 @@ with c(ordre, fichier, type, a, b) as (values
   (44, 'event-notes.sql',   'src',    'fmt_span', 'jusqu'),
   (45, 'expense_shares.sql', 'col', 'expenses', 'split_mode'), (45, 'expense_shares.sql', 'col', 'expenses', 'shares'),
   (45, 'expense_shares.sql', 'fn', 'expense_part', null), (45, 'expense_shares.sql', 'src', 'ledger_balance', 'expense_part'),
+  (45, 'expense_shares.sql', 'con', 'expenses_amount_nonzero', '<>'),
   (46, 'housekeeping.sql',  'table',  'housekeeping_log', null), (46, 'housekeeping.sql', 'fn', 'orphan_files', null),
   (46, 'housekeeping.sql',  'fn',     'run_housekeeping', null), (46, 'housekeeping.sql', 'cron', 'housekeeping', null),
   (46, 'housekeeping.sql',  'noexec', 'public.run_housekeeping()', null),
@@ -223,6 +224,14 @@ with c(ordre, fichier, type, a, b) as (values
   (50, 'list_members.sql',  'fn',     'edit_list_participants', null),
   (51, 'widget.sql',        'table',  'widget_tokens', null), (51, 'widget.sql', 'fn', 'widget_link', null),
   (51, 'widget.sql',        'fn',     'widget_unlink', null), (51, 'widget.sql', 'anonexec', 'public.widget_events(text, date)', null),
+  (52, 'birthdays.sql',     'table',  'birthdays', null), (52, 'birthdays.sql', 'con', 'birthdays_date_check', 'make_date'),
+  (52, 'birthdays.sql',     'svc',    'birthdays', null),
+  (53, 'list_photos.sql',   'table',  'list_photos', null), (53, 'list_photos.sql', 'svc', 'list_photos', null),
+  (53, 'list_photos.sql',   'trg',    'list_photos_guard', null), (53, 'list_photos.sql', 'trg', 'on_list_photos_deleted', null),
+  (53, 'list_photos.sql',   'pub',    'list_photos', null), (53, 'list_photos.sql', 'src', 'orphan_files', 'list_photos'),
+  (54, 'event-reminders.sql', 'table', 'event_reminders', null), (54, 'event-reminders.sql', 'col', 'reminders', 'event_id'),
+  (54, 'event-reminders.sql', 'fn', 'queue_event_reminders', null), (54, 'event-reminders.sql', 'cron', 'event-reminders', null),
+  (54, 'event-reminders.sql', 'noexec', 'public.queue_event_reminders(timestamp with time zone)', null),
 
   -- contrôles généraux (pas un fichier) : toutes les tables protégées par RLS, aucun compte de test (outils/seed.sql)
   (99, 'contrôles généraux', 'rls', 'public', null), (99, 'contrôles généraux', 'notest', null, null),
