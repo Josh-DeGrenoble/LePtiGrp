@@ -228,6 +228,9 @@ with c(ordre, fichier, type, a, b) as (values
   (53, 'list_photos.sql',   'table',  'list_photos', null), (53, 'list_photos.sql', 'svc', 'list_photos', null),
   (53, 'list_photos.sql',   'trg',    'list_photos_guard', null), (53, 'list_photos.sql', 'trg', 'on_list_photos_deleted', null),
   (53, 'list_photos.sql',   'pub',    'list_photos', null), (53, 'list_photos.sql', 'src', 'orphan_files', 'list_photos'),
+  (54, 'event-reminders.sql', 'table', 'event_reminders', null), (54, 'event-reminders.sql', 'col', 'reminders', 'event_id'),
+  (54, 'event-reminders.sql', 'fn', 'queue_event_reminders', null), (54, 'event-reminders.sql', 'cron', 'event-reminders', null),
+  (54, 'event-reminders.sql', 'noexec', 'public.queue_event_reminders(timestamp with time zone)', null),
 
   -- contrôles généraux (pas un fichier) : toutes les tables protégées par RLS, aucun compte de test (outils/seed.sql)
   (99, 'contrôles généraux', 'rls', 'public', null), (99, 'contrôles généraux', 'notest', null, null),
