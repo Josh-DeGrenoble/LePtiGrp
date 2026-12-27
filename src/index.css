@@ -1964,9 +1964,9 @@ button.chip { font: inherit; font-size: 12px; font-weight: 600; line-height: inh
 .np-ok { display: block; overflow: hidden; text-overflow: ellipsis; }
 
 /* Widgets Android : aperçus sur un « fond d'écran », pour voir aussi les fonds transparents */
-.widget-row { display: flex; align-items: center; gap: 14px; padding: 12px 14px; }
-.widget-row + .widget-row, .widget-row + .srow { border-top: 1px solid var(--border); }
-.widget-row + .srow::before { display: none; }
+.widget-row { display: flex; align-items: center; gap: 14px; padding: 12px 0; }
+.widget-row + .widget-row { border-top: 1px solid var(--border); }
+.widget-glass { padding: 0 0 6px; }
 .widget-thumb, .widget-viewer .avatar-viewer-photo { background: linear-gradient(160deg, #5b8fd6, #8fb7d8 45%, #d9a679 75%, #6d5a55); }
 .widget-thumb { flex: none; width: 138px; height: 100px; padding: 8px; border-radius: 14px; display: grid; place-items: center; }
 .widget-thumb img { width: 100%; display: block; }
