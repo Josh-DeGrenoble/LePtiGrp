@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties } from 'react'
+import { Fragment, useRef, useState, type CSSProperties } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { IconBell, IconDown, IconPlus, IconSun } from './Icons'
 import { ReminderSheet } from './ReminderSheet'
@@ -6,10 +6,10 @@ import { ToolIcon } from './ToolIcon'
 import { useBackClose } from '../lib/backClose'
 import { TOOLS, cachedTools, loadTools, ymdOf, type ToolItem, type ToolKind } from '../lib/tools'
 
-const KINDS: ToolKind[] = ['notes', 'accounts', 'polls', 'calendar', 'santa']
+const KINDS: ToolKind[] = ['calendar', 'notes', 'accounts', 'polls', 'santa']  // ordre du menu ; la météo vient juste après le calendrier
 
 /**
- * Flèche ▽ de l'en-tête : menu des outils (pense-bête, comptes, sondage, météo, rappel).
+ * Flèche ▽ de l'en-tête : menu des outils (calendrier, météo, pense-bête, comptes, sondage, rappel).
  * Dans une conversation (`convId`), chaque outil liste aussi ses éléments liés à la conv, et « Nouveau » ouvre la création déjà liée à la conv.
  */
 export function HeaderMenu({ convId }: { convId?: string }) {
@@ -54,7 +54,7 @@ export function HeaderMenu({ convId }: { convId?: string }) {
     {pos && <>
       <div className="hmenu-backdrop" onClick={close} />
       <div className="hmenu" style={pos} role="menu">
-        {KINDS.map((k) => <div key={k} className="hmenu-group">
+        {KINDS.map((k) => <Fragment key={k}><div className="hmenu-group">
           <button className="hmenu-item" onClick={() => go(`/${k}`)}><ToolIcon kind={k} /><span>{TOOLS[k].label}</span></button>
           {convId && <div className="hmenu-sub">
             {(linked[k] ?? []).map((i) => (
@@ -62,8 +62,9 @@ export function HeaderMenu({ convId }: { convId?: string }) {
             ))}
             <button className="hmenu-subitem hmenu-new" onClick={() => go(`/${k}/new?conv=${convId}`)}><IconPlus size={18} /><span>Nouveau</span></button>
           </div>}
-        </div>)}
-        <div className="hmenu-group"><button className="hmenu-item" onClick={() => go('/meteo')}><IconSun size={22} /><span>Météo</span></button></div>
+        </div>
+        {k === 'calendar' && <div className="hmenu-group"><button className="hmenu-item" onClick={() => go('/meteo')}><IconSun size={22} /><span>Météo</span></button></div>}
+        </Fragment>)}
         <button className="hmenu-item" onClick={() => { close(); setReminder(true) }}><IconBell /><span>Rappel</span></button>
       </div>
     </>}
