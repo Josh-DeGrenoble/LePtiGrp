@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { LimitedInput } from './LimitedInput'
-import { IconClose, IconDown, IconPlus, IconTrash } from './Icons'
+import { IconCamera, IconClose, IconDown, IconPlus, IconTrash } from './Icons'
 import { between, sections } from '../lib/notes'
 import { autoEmoji } from '../lib/itemEmoji'
 import type { List, ListItem } from '../lib/supabase'
@@ -21,7 +21,11 @@ export type EditorActions = {
 }
 
 /** Mode édition d'un pense-bête : éléments et catégories, tri par glisser-déposer avec la poignée ⠿ */
-export function NoteEditor({ list, items, act }: { list: List | null; items: ListItem[]; act: EditorActions }) {
+export function NoteEditor({ list, items, act, photoCount, onPhotos }: {
+  list: List | null; items: ListItem[]; act: EditorActions
+  /** absent : photos pas disponibles, pas de bouton */
+  photoCount?: (item: ListItem) => number; onPhotos: (item: ListItem) => void
+}) {
   const flat = (): Row[] => sections(list, items).flatMap((s) => [
     { key: `c:${s.cat ?? ''}`, cat: s.cat },
     ...s.items.map((i) => ({ key: `i:${i.id}`, cat: s.cat, item: i })),
@@ -131,6 +135,9 @@ export function NoteEditor({ list, items, act }: { list: List | null; items: Lis
             <input className="qty-input" maxLength={8} placeholder="Qté" defaultValue={i.qty_kind === 'left' ? '' : i.quantity ?? ''} key={`q${i.quantity}`} aria-label="Quantité"
               onBlur={(e) => { const v = e.target.value.trim() || null; if (v !== i.quantity || i.qty_kind === 'left') act.update(i, { quantity: v, qty_kind: 'take', level: null }) }}
               onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+            {photoCount && <button className={`icon-btn edit-photo${photoCount(i) ? ' has' : ''}`} onClick={() => onPhotos(i)} aria-label={`Photos (${photoCount(i)})`}>
+              <IconCamera size={20} />{photoCount(i) > 0 && <small>{photoCount(i)}</small>}
+            </button>}
             <button className="icon-btn" onClick={() => act.remove(i)} aria-label="Supprimer"><IconClose /></button>
           </div>,
           add,
