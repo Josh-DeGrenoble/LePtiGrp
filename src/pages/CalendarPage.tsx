@@ -8,7 +8,7 @@ import { IconBack, IconPlus, IconUser, IconUsers, IconUserPlus, IconCalendar, Ic
 import { Sheet, SheetAction } from '../components/Sheet'
 import { ShareChooser } from '../components/ShareChooser'
 import { EventForm, type EventFields } from '../components/EventForm'
-import { notify } from '../components/Dialog'
+import { ask, notify } from '../components/Dialog'
 import { errMsg } from '../lib/supabase'
 import { supabase, type CalEvent, type ConvSummary } from '../lib/supabase'
 import { readCache, useOnResume, writeCache } from '../lib/network'
@@ -61,6 +61,11 @@ export default function CalendarPage() {
   }
   useEffect(() => { if (isNew) startNew(params.get('day') ?? today, params.get('q') ?? '', params.get('conv')) }, [isNew]) // eslint-disable-line react-hooks/exhaustive-deps
   const closeNew = () => { setForm(null); if (isNew) { if (st?.from) goBack(nav, st.from); else nav('/calendar', { replace: true, state: st }) } }
+  // une saisie commencée n'est pas perdue par erreur
+  const askClose = async () => {
+    if (form && (form.title.trim() || form.place.trim() || form.notes.trim()) && !(await ask('Fermer sans créer l\'événement ?'))) return
+    closeNew()
+  }
   const create = async () => {
     if (!form?.day) return
     setBusy(true)
@@ -225,7 +230,7 @@ export default function CalendarPage() {
       ))}
       <button className="fab" onClick={() => startNew(picked ?? today)} aria-label="Nouvel événement"><IconPlus size={32} /></button>
 
-      <Sheet open={!!form} onClose={closeNew} title="Nouvel événement" form autoFocus>
+      <Sheet open={!!form} onClose={askClose} title="Nouvel événement" form autoFocus>
         {form && <>
           <EventForm value={form} onChange={setForm} />
           <div className="section-title">Partagé avec</div>

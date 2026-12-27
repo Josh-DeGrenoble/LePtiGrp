@@ -15,8 +15,12 @@ export function useBackClose(active: boolean, onClose: () => void) {
     const CW = (window as { CloseWatcher?: new () => CW }).CloseWatcher
     if (!active || !CW) return
     let w: CW | null = null
-    try { w = new CW() } catch { return }
-    w.onclose = () => { w = null; cb.current() }
+    // réarmé après chaque retour : si la pop-up reste ouverte (« Fermer sans enregistrer ? » → Annuler), le retour suivant agit encore sur elle
+    const arm = () => {
+      try { w = new CW() } catch { w = null; return }
+      w.onclose = () => { arm(); cb.current() }
+    }
+    arm()
     return () => { w?.destroy() }
   }, [active])
 }

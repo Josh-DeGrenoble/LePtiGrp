@@ -96,10 +96,14 @@ export default function EventPage() {
     if (error) { setReplies(prev); notify(errMsg(error)) }
   }
 
+  const fieldsOf = (e: NonNullable<typeof ev>): EventFields => ({ title: e.title, day: new Date(`${e.day}T00:00:00`), end: e.end_day ? new Date(`${e.end_day}T00:00:00`) : null, time: e.at_time?.slice(0, 5) ?? '', place: e.place ?? '', repeat: e.repeat ?? null, until: e.repeat_until ?? null, notes: e.notes ?? '', flex: !!e.flex })
   const startEdit = () => {
     if (!ev) return
-    setForm({ title: ev.title, day: new Date(`${ev.day}T00:00:00`), end: ev.end_day ? new Date(`${ev.end_day}T00:00:00`) : null, time: ev.at_time?.slice(0, 5) ?? '', place: ev.place ?? '', repeat: ev.repeat ?? null, until: ev.repeat_until ?? null, notes: ev.notes ?? '', flex: !!ev.flex })
+    setForm(fieldsOf(ev))
     setEditing(true)
+  }
+  const stopEdit = async () => {
+    if (!ev || JSON.stringify(form) === JSON.stringify(fieldsOf(ev)) || await ask('Abandonner tes modifications ?')) setEditing(false)
   }
   const save = async () => {
     const patch = { title: form.title.trim(), day: ymd(form.day!), ...((form.end || ev?.end_day) && { end_day: form.end ? ymd(form.end) : null }), at_time: form.time || null, place: form.place.trim() || null, repeat: form.repeat, repeat_until: form.repeat ? form.until : null,
@@ -189,7 +193,7 @@ export default function EventPage() {
         </>}
       </Sheet>
 
-      <Sheet open={editing} onClose={() => setEditing(false)} title="Modifier l'événement" form>
+      <Sheet open={editing} onClose={stopEdit} title="Modifier l'événement" form>
         <EventForm value={form} onChange={setForm} />
         <SheetAction disabled={!form.title.trim() || !form.day} onClick={save}>Enregistrer</SheetAction>
       </Sheet>
