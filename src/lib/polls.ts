@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from 'react'
-import type { Poll, PollKind, VoteMode } from './supabase'
+import type { Poll, PollKind } from './supabase'
 
 /** Types de réponses ('dates' = choix dont les réponses sont des jours). Étoiles, note, % et nombre : retirés de la création
- *  (22/12), gardés pour afficher les sondages déjà créés ; noter se fait maintenant avec VOTE_MODES. */
+ *  (22/12), gardés pour afficher les sondages déjà créés ; noter se fait maintenant avec vote_mode. */
 export type PollType = PollKind | 'dates'
 export const POLL_TYPES: { key: PollType; emoji: string; label: string; hint: string }[] = [
   { key: 'choice',  emoji: '☑️', label: 'Choix',       hint: 'Les réponses que tu proposes, à cocher.' },
@@ -14,15 +14,11 @@ export const POLL_TYPES: { key: PollType; emoji: string; label: string; hint: st
   { key: 'text',    emoji: '✍️', label: 'Texte',       hint: 'Chacun écrit sa réponse.' },
 ]
 
-/** Types proposés à la création */
-export const NEW_POLL_TYPES = POLL_TYPES.filter((t) => t.key === 'choice' || t.key === 'dates' || t.key === 'text')
-
-/** Façons de voter : directement (choix) ou une fois les réponses clôturées (texte) */
-export const VOTE_MODES: { key: VoteMode; label: string; hint: string }[] = [
-  { key: 'votes',   label: 'Vote simple', hint: '' },
-  { key: 'scale',   label: 'Note /10',    hint: 'Chacun note chaque réponse de 1 à 10, la meilleure moyenne gagne.' },
-  { key: 'percent', label: 'Pourcentage', hint: 'Chacun donne de 0 à 100 % à chaque réponse, la meilleure moyenne gagne.' },
-]
+/** Votes par personne : 10 au plus (contrainte polls_votes_per_person_check) */
+export const MAX_VOTES = 10
+/** Choix à cocher avec un nombre de votes limité par personne : ce nombre, sinon null (1 = valeur par défaut = sans limite) */
+export const voteLimit = (p: Pick<Poll, 'kind' | 'multiple' | 'vote_mode' | 'votes_per_person'>): number | null =>
+  (!p.kind || p.kind === 'choice') && p.multiple && !isRatedChoice(p) && (p.votes_per_person ?? 1) > 1 ? p.votes_per_person! : null
 /** Sondage à choix où l'on note chaque réponse au lieu de cocher */
 export const isRatedChoice = (p: Pick<Poll, 'kind' | 'vote_mode'>) => (!p.kind || p.kind === 'choice') && !!p.vote_mode && p.vote_mode !== 'votes'
 /** « 3 votes chacun », « note sur 10 », « en pourcentage » */

@@ -32,6 +32,7 @@ const pages = {
   NoteList: () => import('./pages/NoteList'),
   ToolIndex: () => import('./pages/ToolIndex'),
   NewTool: () => import('./pages/NewTool'),
+  NewPoll: () => import('./pages/NewPoll'),
   LedgerPage: () => import('./pages/LedgerPage'),
   PollPage: () => import('./pages/PollPage'),
   CalendarPage: () => import('./pages/CalendarPage'),
@@ -56,6 +57,7 @@ const MediaGallery = lazy(pages.MediaGallery)
 const NoteList = lazy(pages.NoteList)
 const ToolIndex = lazy(pages.ToolIndex)
 const NewTool = lazy(pages.NewTool)
+const NewPoll = lazy(pages.NewPoll)
 const LedgerPage = lazy(pages.LedgerPage)
 const PollPage = lazy(pages.PollPage)
 const CalendarPage = lazy(pages.CalendarPage)
@@ -139,7 +141,7 @@ function Routed() {
       <Route path="/accounts/new" element={<NewTool key="accounts" kind="accounts" />} />
       <Route path="/accounts/:id" element={<LedgerPage />} />
       <Route path="/polls" element={<ToolIndex key="polls" kind="polls" />} />
-      <Route path="/polls/new" element={<NewTool key="polls" kind="polls" />} />
+      <Route path="/polls/new" element={<NewPoll />} />
       <Route path="/polls/:id" element={<PollPage />} />
       <Route path="/admin" element={<AdminPage />} />
       <Route path="/tableau" element={<Navigate to="/" replace />} />

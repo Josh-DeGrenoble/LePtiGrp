@@ -1593,11 +1593,6 @@ button.section-title { display: flex; }
 .tool-fam .section-title { margin: 10px 6px 0; }
 
 /* ---------- Sondages : types de réponses (étoiles, note, %, nombre, texte) ---------- */
-.poll-types { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 0 0 6px; }
-.poll-types button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px; border-radius: 12px; border: 1.5px solid var(--surface2); background: var(--surface); color: var(--text); font-size: 12px; font-weight: 600; }
-.poll-types button span { font-size: 20px; line-height: 1.2; }
-.poll-types button.on { border-color: var(--primary); color: var(--primary); background: color-mix(in srgb, var(--primary) 10%, var(--surface)); }
-.poll-type-hint { margin: 0 4px 10px; }
 .poll-input { display: flex; flex-direction: column; gap: 6px; }
 .poll-stars { display: flex; justify-content: center; gap: 4px; }
 .poll-stars button { font-size: 34px; line-height: 1; padding: 2px; color: inherit; opacity: .25; background: none; transition: transform .1s; }
@@ -1627,24 +1622,13 @@ button.section-title { display: flex; }
 
 /* Bande de couleur à gauche, fine et qui s'efface vers le bas (même style partout : outils, tags, refus du calendrier) */
 .fade-bar, .tool-fam, .event-row.refused, .tag-settings { background-image: linear-gradient(var(--bar, var(--primary)), color-mix(in srgb, var(--bar, var(--primary)) 0%, transparent)); background-size: 3px 100%; background-repeat: no-repeat; }
-.poll-types button.poll-adv { position: relative; border-style: dashed; color: var(--muted); }
-.poll-types button.poll-adv.on { border-style: solid; color: var(--primary); }
-.poll-adv i { position: absolute; top: 4px; right: 6px; min-width: 16px; height: 16px; border-radius: 8px; background: var(--primary); color: var(--primary-text); font-size: 10px; font-style: normal; line-height: 16px; }
-.poll-stepper { display: flex; align-items: center; gap: 10px; padding: 6px 2px; }
-.poll-stepper span { flex: 1; font-weight: 600; }
-.poll-stepper .icon-btn { width: 36px; height: 36px; border-radius: 50%; background: var(--surface); font-size: 20px; font-weight: 700; }
-.poll-stepper b { min-width: 20px; text-align: center; font-size: 18px; }
 .poll-left { margin: 2px 2px 0; font-size: 12px; font-weight: 700; opacity: .8; }
 .poll-text { position: relative; }
 .poll-text-del { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; opacity: .7; }
 /* Rond « ! » : appui long = explication */
 .info-dot { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid currentColor; font-size: 11px; font-weight: 800; line-height: 1; opacity: .55; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
-.poll-types button { position: relative; }
-.poll-types .info-dot { position: absolute; top: 4px; right: 4px; width: 16px; height: 16px; font-size: 10px; }
 .info-tip { position: fixed; z-index: 1000; transform: translateX(-50%); max-width: 220px; padding: 8px 11px; border-radius: 10px; background: var(--text); color: var(--bg); font-size: 13px; font-weight: 500; line-height: 1.35; box-shadow: 0 4px 16px #0004; pointer-events: none; animation: info-tip .15s ease-out; }
 @keyframes info-tip { from { opacity: 0; transform: translate(-50%, -4px); } }
-.toggle-info { display: flex; align-items: center; gap: 8px; }
-.toggle-info .toggle-row { flex: 1; }
 .mm-emo { font-size: 18px; letter-spacing: 1px; }
 .mm-reacts { gap: 8px; }
 .mm-reacts > span { display: flex; align-items: center; gap: 8px; font-size: 15px; }
@@ -1874,8 +1858,6 @@ button.chip { font: inherit; font-size: 12px; font-weight: 600; line-height: inh
 .chat-screen .bubble.has-poll { --bw: 100%; flex: 1; width: auto; max-width: 100%; min-width: 0; }
 
 /* Vote après clôture : façon de voter (création) et notes sous chaque réponse */
-.poll-modes { margin: 4px 0 6px; }
-.poll-modes button { flex: 1; font-size: 13px; padding: 8px 4px; }
 .poll-rate { position: relative; grid-column: 1 / -1; margin-top: 6px; }
 .poll-percent input.unset { opacity: .5; }
 /* ma bulle est déjà de la couleur principale : note choisie, curseur et « Retirer » en contraste */
@@ -1957,3 +1939,24 @@ button.chip { font: inherit; font-size: 12px; font-weight: 600; line-height: inh
 .ef-file-head .event-file-text { flex: 1; }
 .ef-file .toggle-row { padding: 6px 0; }
 .ef-file + .ef-hint { border-top: 1px solid var(--border); margin: 0; padding: 10px 2px; }
+
+/* Nouveau sondage (NewPoll) : mêmes blocs que l'événement */
+.new-poll .topbar h1 { font-size: 19px; }
+.new-poll .content { padding: 12px; }
+.np-types { display: flex; gap: 2px; padding: 4px; border-radius: 14px; background: var(--surface); }
+.np-types button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 7px; padding: 9px 2px; border-radius: 11px; font-size: 14.5px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.np-types button.on { background: var(--bg); color: var(--primary); box-shadow: 0 1px 3px #0002; }
+.np-types svg { flex: none; }
+.np-answers { padding-top: 12px; padding-bottom: 4px; }
+.np-answer { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; }
+.np-answer > :first-child { flex: 1; min-width: 0; }
+.np-answer input { background: var(--bg); }
+.np-answer .icon-btn { width: 32px; color: var(--muted); }
+.np-choices { display: flex; gap: 6px; margin-bottom: 10px; }
+.np-choices button { flex: 1 1 0; padding: 9px 2px; border-radius: 11px; border: 1.5px solid var(--border); background: var(--bg); color: var(--muted); font-size: clamp(12px, 3.5vw, 13.5px); font-weight: 600; white-space: nowrap; }
+.np-choices button.on { background: var(--primary); border-color: var(--primary); color: var(--primary-text); }
+.np-stepper .icon-btn { width: 34px; height: 34px; background: var(--surface2); font-size: 19px; font-weight: 700; }
+.np-stepper b { min-width: 22px; text-align: center; }
+.np-dates { padding: 10px 12px 2px; }
+.np-dates .segmented { background: var(--surface2); }
+.np-ok { display: block; overflow: hidden; text-overflow: ellipsis; }

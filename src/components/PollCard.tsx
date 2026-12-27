@@ -8,7 +8,7 @@ import { notify } from './Dialog'
 import { IconCheck, IconPencil } from './Icons'
 import { PollAnswers } from './PollAnswers'
 import { PollVote } from './PollVote'
-import { isDatePoll, isRatedChoice, notePoll, voteModeLabel } from '../lib/polls'
+import { isDatePoll, isRatedChoice, notePoll, voteLimit, voteModeLabel } from '../lib/polls'
 import { PollDates } from './PollDates'
 
 const MAX = 5
@@ -63,6 +63,8 @@ export function PollCard({ pollId, compact, version = 0 }: { pollId: string; com
   const voters = new Set(votes.map((v) => v.user_id)).size
   // sondage de dates : on vote depuis le menu d'une date (geste voulu), pas besoin de déverrouiller
   const dates = isDatePoll(poll)
+  const limit = voteLimit(poll)
+  const left = limit && limit - mine.length
   const count = (i: number) => votes.filter((v) => v.option === i).length
   const locked = !!compact && !closed && !unlocked
   // choix à noter (/10 ou %) : on vote directement avec des notes au lieu de cocher
@@ -71,10 +73,12 @@ export function PollCard({ pollId, compact, version = 0 }: { pollId: string; com
   const vote = async (option: number) => {
     if (closed) return notify('Ce sondage est clôturé.')
     if (locked && !dates) return
+    if (left !== null && left <= 0 && !mine.includes(option)) return notify(`Tu as déjà utilisé tes ${limit} votes : retire-en un d'abord.`)
     // choix unique dans le chat : un vote fait = verrouillé de nouveau
     lastLocal.current = Date.now()
     if (compact && !poll.multiple) setUnlocked(false)
     const had = mine.includes(option)
+    if (compact && !had && left === 1) setUnlocked(false)  // dernier vote utilisé : on referme
     // choix unique : voter ailleurs remplace mon vote
     const drop = had ? [option] : poll.multiple ? [] : mine
     setVotes((vs) => {
@@ -92,10 +96,11 @@ export function PollCard({ pollId, compact, version = 0 }: { pollId: string; com
   return (
     <div className={`poll${compact ? ' compact' : ''}`} onClick={(e) => e.stopPropagation()}>
       {!compact && <div className="poll-question">{poll.question}</div>}
-      <div className="poll-meta">{poll.multiple ? 'Plusieurs réponses possibles' : 'Une seule réponse'} · {voters} votant{voters > 1 ? 's' : ''}
+      <div className="poll-meta">{limit ? `${limit} votes max par personne` : poll.multiple ? 'Plusieurs réponses possibles' : 'Une seule réponse'} · {voters} votant{voters > 1 ? 's' : ''}
         {closed ? <b className="poll-closed"> · 🔒 Clôturé</b> : closesLabel && <span> · clôture {closesLabel}</span>}
         {(compact || dates) && !closed && <button className="poll-edit" onClick={() => { setOpen(!unlocked); setUnlocked(!unlocked) }}>
           {unlocked ? <><IconCheck size={13} /> Terminer</> : <><IconPencil size={13} /> {mine.length ? 'Modifier' : 'Voter'}</>}</button>}</div>
+      {left !== null && !closed && !locked && <p className="poll-left">{left > 0 ? `Il te reste ${left} vote${left > 1 ? 's' : ''} sur ${limit}` : 'Tous tes votes sont utilisés · touche un vote pour le retirer'}</p>}
       {dates ? <>
         <PollDates poll={poll} count={count} mine={mine} disabled={closed} editing={unlocked && !closed} onVote={vote} people={people} me={me}
           who={(i) => votes.filter((v) => v.option === i).map((v) => v.user_id)} />

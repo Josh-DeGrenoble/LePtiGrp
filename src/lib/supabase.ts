@@ -129,7 +129,8 @@ export type PollKind = 'choice' | 'stars' | 'scale' | 'percent' | 'number' | 'te
 /** Façon de voter (poll_vote_modes.sql) : votes simples, note de 1 à 10, ou 0 à 100 % */
 export type VoteMode = 'votes' | 'scale' | 'percent'
 export type Poll = Shared & { question: string; options: string[]; multiple: boolean; closes_at?: string | null; dates?: string[] | null; kind?: PollKind
-  /** vote_mode : choix = on vote directement ainsi ; texte avec vote_after = une fois les réponses clôturées, jusqu'à vote_closes_at */
+  /** vote_mode : choix = on vote directement ainsi ; texte avec vote_after = une fois les réponses clôturées, jusqu'à vote_closes_at.
+   *  votes_per_person : votes pour départager les textes ; choix à cocher (multiple) : votes max, 1 = sans limite (voir voteLimit) */
   vote_after?: boolean; vote_mode?: VoteMode; votes_per_person?: number; vote_closes_at?: string | null }
 /** `n` : numéro de la réponse (texte avec plusieurs réponses possibles), 0 sinon */
 export type Answer = { poll_id: string; user_id: string; n: number; value: number | null; body: string | null; updated_at?: string }
