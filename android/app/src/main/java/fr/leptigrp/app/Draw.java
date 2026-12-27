@@ -124,12 +124,13 @@ final class Draw {
         calendar(m, y2 + (y3 - y2 - 60) / 2);
 
         float line = 25 * unit, room = h - 6 - y3, ey = y3 + room / 2 - line / 2, half = w / 2;
-        List<Model.Next> evs = m.next();
+        List<Days.Event> evs = Days.on(m.events, d);
         if (!m.linked) put("Touche ici pour relier ton compte", half, y3 + room / 2 + 5, 14, Typeface.DEFAULT_BOLD, text, Paint.Align.CENTER);
         else if (evs.isEmpty()) put("Rien de prévu", 16, y3 + room / 2 + 5, 14, Typeface.DEFAULT, muted, Paint.Align.LEFT);
-        else if (evs.size() <= 2) for (int i = 0; i < evs.size(); i++) event(evs.get(i).e, evs.get(i).day, 16, w - 16, ey + line * i, "", evs.get(i).day.equals(d) ? "" : dayName(evs.get(i).day));
+        else if (evs.size() == 1) event(evs.get(0), d, 16, w - 16, y3 + room / 2, "");
+        else if (evs.size() == 2) for (int i = 0; i < 2; i++) event(evs.get(i), d, 16, w - 16, ey + line * i, "");
         else for (int i = 0; i < Math.min(4, evs.size()); i++)  // journée chargée : 2 colonnes
-            event(evs.get(i).e, d, i % 2 == 0 ? 16 : half + 7, i % 2 == 0 ? half - 7 : w - 16, ey + line * (i / 2), i == 3 && evs.size() > 4 ? "+" + (evs.size() - 4) : "", "");
+            event(evs.get(i), d, i % 2 == 0 ? 16 : half + 7, i % 2 == 0 ? half - 7 : w - 16, ey + line * (i / 2), i == 3 && evs.size() > 4 ? "+" + (evs.size() - 4) : "");
     }
     /** Sur la barre météo : un curseur à l'heure actuelle et un point par événement du jour choisi */
     private void onBar(Model m, LocalDate d, LocalTime now, List<Wx.Seg> segs, float x0, float x1, float mid) {
@@ -151,12 +152,6 @@ final class Draw {
             last = x;
         }
     }
-    /** « Lun. 28 » */
-    private static String dayName(LocalDate d) {
-        String s = d.getDayOfWeek().getDisplayName(TextStyle.SHORT, Locale.FRANCE);
-        return s.substring(0, 1).toUpperCase(Locale.FRANCE) + s.substring(1) + " " + d.getDayOfMonth();
-    }
-
     /** Les 7 jours : le jour choisi est plein, aujourd'hui est entouré */
     private void calendar(Model m, float y) {
         float cw = (w - 20) / 7;
@@ -176,13 +171,11 @@ final class Draw {
         marks(m, 10, cw, y + 49);
     }
 
-    private void event(Days.Event e, LocalDate d, float x, float right, float y, String more) { event(e, d, x, right, y, more, ""); }
-    private void event(Days.Event e, LocalDate d, float x, float right, float y, String more, String day) {
+    private void event(Days.Event e, LocalDate d, float x, float right, float y, String more) {
         p.setColor(color(e));
         c.drawRoundRect(x, y - 9, x + 3, y + 9, 1.5f, 1.5f, p);
         if (!more.isEmpty()) right -= put(more, right, y + 5, 12, Typeface.DEFAULT_BOLD, today, Paint.Align.RIGHT) + 6;
         String when = Days.when(e, d);
-        if (!day.isEmpty() && e.end == null) when = when.isEmpty() ? day : day + " · " + when;
         if (!when.isEmpty()) right -= put(when, right, y + 5, 12, Typeface.DEFAULT, muted, Paint.Align.RIGHT) + 6;
         t.setTypeface(Typeface.DEFAULT_BOLD); t.setTextSize(14);
         String s = TextUtils.ellipsize(e.title, t, Math.max(0, right - x - 10), TextUtils.TruncateAt.END).toString();
