@@ -145,6 +145,7 @@ with c(ordre, fichier, type, a, b) as (values
   (30, 'security.sql',      'table',  'friend_code_attempts', null), (30, 'security.sql', 'fn', 'check_vote', null),
   (30, 'security.sql',      'trg',    'on_vote_check', null), (30, 'security.sql', 'trg', 'on_member_hidden_at', null),
   (30, 'security.sql',      'src',    'add_friend_by_code', 'friend_code_attempts'),
+  (30, 'security.sql',      'src',    'check_vote', 'votes_per_person'),
   (30, 'security.sql',      'src',    'set_member_role', 'me_role is null'),
   (30, 'security.sql',      'pol',    'messages', 'messages insert|polls'),
   (30, 'security.sql',      'noupd',  'lists', null), (30, 'security.sql', 'noupd', 'events', null),

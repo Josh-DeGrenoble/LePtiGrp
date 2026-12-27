@@ -112,6 +112,10 @@ begin
   -- choix unique : le nouveau vote remplace l'ancien (deux appuis rapides ne font pas deux votes)
   if not p.multiple then
     delete from poll_votes where poll_id = new.poll_id and user_id = new.user_id and option <> new.option;
+  -- plusieurs choix avec un maximum par personne (votes_per_person ; 1 = sans limite)
+  elsif coalesce((to_jsonb(p)->>'votes_per_person')::int, 1) > 1 and
+    (select count(*) from poll_votes where poll_id = new.poll_id and user_id = new.user_id and option <> new.option) >= (to_jsonb(p)->>'votes_per_person')::int then
+    raise exception 'Tu as déjà utilisé tes % votes', to_jsonb(p)->>'votes_per_person';
   end if;
   return new;
 end $$;

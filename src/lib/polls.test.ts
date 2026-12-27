@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { NEW_POLL_TYPES, isRatedChoice, rankVotes, voteModeLabel } from './polls'
+import { isRatedChoice, rankVotes, voteLimit, voteModeLabel } from './polls'
 
 describe('sondages', () => {
-  it('ne propose que choix, dates et texte à la création', () => {
-    expect(NEW_POLL_TYPES.map((t) => t.key)).toEqual(['choice', 'dates', 'text'])
+  it('limite les votes seulement pour un choix à cocher plusieurs fois', () => {
+    expect(voteLimit({ multiple: true, votes_per_person: 3 })).toBe(3)
+    expect(voteLimit({ multiple: true, votes_per_person: 1 })).toBeNull()  // sondages d'avant : sans limite
+    expect(voteLimit({ multiple: true })).toBeNull()
+    expect(voteLimit({ multiple: false, votes_per_person: 3 })).toBeNull()
+    expect(voteLimit({ kind: 'text', multiple: true, votes_per_person: 3 })).toBeNull()
+    expect(voteLimit({ multiple: true, vote_mode: 'scale', votes_per_person: 3 })).toBeNull()
   })
   it('classe par moyenne avec des notes, sans note en dernier', () => {
     const r = [{ k: 'a', votes: [] }, { k: 'b', votes: [{ value: 0 }] }, { k: 'c', votes: [{ value: 9 }, { value: 7 }] }, { k: 'd', votes: [{ value: 10 }] }]
