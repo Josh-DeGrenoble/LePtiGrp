@@ -423,6 +423,9 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--primary); 
 .ledger-block .transfer { display: flex; align-items: center; gap: 8px; padding: 11px 6px; }
 .ledger-block .transfer > span { flex: 1; min-width: 0; }
 .transfer-amount { flex: none; }
+.settle-chip { color: #10b981; }
+.settle-who { margin: 4px 0 10px; }
+.settle-amount { width: 100%; font-size: 22px; margin-bottom: 6px; }
 .ledger-block .transfer.mine { background: color-mix(in srgb, var(--bar) 12%, transparent); }
 .ledger-block .transfer.mine + .transfer.mine { border-top: 0; margin-top: 4px; }
 .ledger-block .expense { display: flex; align-items: center; }
