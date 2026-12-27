@@ -2,7 +2,6 @@ package fr.leptigrp.app;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
@@ -20,17 +19,6 @@ final class Model {
         events = s.events(); bars = Days.bars(events, today); weather = s.weather();
     }
     LocalDate day(int i) { return today.plusDays(i); }
-
-    static final class Next { final Days.Event e; final LocalDate day; Next(Days.Event e, LocalDate day) { this.e = e; this.day = day; } }
-
-    /** Widget 4 × 3 : tous les événements du jour choisi ; s'il y en a moins de 2, complétés par les suivants */
-    List<Next> next() {
-        List<Next> out = new ArrayList<>();
-        for (Days.Event e : Days.on(events, day(sel))) out.add(new Next(e, day(sel)));
-        for (int i = sel + 1; i < Days.COUNT; i++) for (Days.Event e : Days.on(events, day(i)))
-            if (out.size() < 2 && out.stream().noneMatch(n -> n.e == e)) out.add(new Next(e, day(i)));
-        return out;
-    }
 
     /** Lecteur d'écran : « samedi 26 décembre, 9° / 2°, 1 événement » */
     String label(int i) {

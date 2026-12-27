@@ -4,8 +4,9 @@ import { Screen } from '../components/Layout'
 import { BackButton } from '../components/BackButton'
 import { SGroup, SRow } from '../components/SettingsRow'
 import { Avatar } from '../components/Avatar'
-import { IconCalendar, IconCheck, IconDownload, IconGift, IconSun, IconUser, IconUserPlus, IconUsers } from '../components/Icons'
+import { IconCalendar, IconCheck, IconDownload, IconGift, IconPlus, IconSun, IconUser, IconUserPlus, IconUsers } from '../components/Icons'
 import { notify } from '../components/Dialog'
+import { Sheet } from '../components/Sheet'
 import { ACCENTS, appColor } from '../lib/accent'
 import { useMe } from '../lib/auth'
 import { useBirthdays } from '../lib/birthdays'
@@ -29,6 +30,12 @@ export default function CalendarSettings() {
   const sorted = [...convs].sort((a, b) => Number(b.is_group) - Number(a.is_group) || name(a).localeCompare(name(b), 'fr'))
   // une seule palette dépliée à la fois
   const [open, setOpen] = useState<string | null>(null)
+  // seules les conversations avec leur propre couleur sont listées (+ celle qu'on vient de choisir) ; les autres sont derrière le +
+  const colors = useCalColors()
+  const listed = (c: ConvSummary) => !!colors.convs?.[c.id] || open === c.id
+  const shown = sorted.filter(listed)
+  const others = sorted.filter((c) => !listed(c))
+  const [adding, setAdding] = useState(false)
   const line = (key: string, kind: CalKind, label: string, icon: React.ReactNode, sub?: string, conv?: string) =>
     <ColorLine key={key} kind={kind} conv={conv} label={label} icon={icon} sub={sub} open={open === key} onToggle={() => setOpen(open === key ? null : key)} />
 
@@ -44,16 +51,24 @@ export default function CalendarSettings() {
           {line('birthday', 'birthday', 'Anniversaires', <IconGift />)}
         </SGroup>
         {sorted.length > 0 && <SGroup title="Par conversation">
-          {sorted.map((c) => line(c.id, 'conv', name(c), <Avatar name={name(c)} url={c.avatar_url} size={28} />, undefined, c.id))}
+          {shown.map((c) => line(c.id, 'conv', name(c), <Avatar name={name(c)} url={c.avatar_url} size={28} />, undefined, c.id))}
+          {others.length > 0 && <SRow icon={<IconPlus />} label="Changer la couleur d'un groupe" onClick={() => setAdding(true)} />}
         </SGroup>}
         <SGroup title="Météo">
           <SRow icon={<IconSun />} label="Réglages de la météo" sub={!wx.on ? 'Désactivée' : wx.city?.name ?? 'Ville à choisir'}
             onClick={() => nav('/meteo/reglages', { state: { from: '/calendar/settings' } })} />
         </SGroup>
       </div>
+      <Sheet open={adding} onClose={() => setAdding(false)} title="Quel groupe ?">
+        {others.map((c) => <SRow key={c.id} icon={<Avatar name={name(c)} url={c.avatar_url} size={28} />} label={name(c)}
+          onClick={() => { setAdding(false); setOpen(c.id) }} />)}
+      </Sheet>
     </Screen>
   )
 }
+
+/** La palette dépliée en bas de l'écran reste entièrement visible */
+const reveal = (el: HTMLElement | null) => el?.scrollIntoView({ block: 'nearest' })
 
 /** Une ligne : la couleur actuelle ; toucher déplie les 14 couleurs de l'appli + « Automatique » */
 function ColorLine({ kind, conv, label, sub, icon, open, onToggle }: {
@@ -68,7 +83,7 @@ function ColorLine({ kind, conv, label, sub, icon, open, onToggle }: {
       <span className="srow-text one-line"><span>{label}</span><small>{own ? 'Couleur choisie' : sub ?? (conv ? 'Comme tous les groupes' : 'Automatique')}</small></span>
       <span className="cal-swatch" style={{ background: kindColor(colors, kind, conv) }} />
     </button>
-    {open && <div className="cal-colors-open">
+    {open && <div className="cal-colors-open" ref={reveal}>
       <div className="accent-chips">
         {ACCENTS.map((c) => (
           <button key={c} className={`accent-dot${own === c ? ' on' : ''}`} style={{ background: appColor(c) }} aria-label={`Couleur ${c}`} aria-pressed={own === c}
