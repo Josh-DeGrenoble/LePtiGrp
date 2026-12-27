@@ -1177,7 +1177,11 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
 .sheet.from-top.tall { height: auto; max-height: 100%; }
 .sheet.form.tall { height: auto; }
 .sheet.from-top > .sheet-title { margin-bottom: 12px; }
-.sheet-handle.bottom { margin: 12px auto 2px; }
+.sheet-handle.bottom { margin: 12px auto 2px; position: relative; }
+.sheet-handle.bottom::after { content: ''; position: absolute; inset: -10px -60px -8px; }  /* prise large pour le doigt */
+/* croix des pop-ups de saisie : toujours visible, sans prendre de place dans la page */
+.sheet-close { position: sticky; top: -8px; align-self: flex-end; z-index: 3; margin: -8px -8px -44px auto; color: var(--muted); background: var(--bg); }
+.sheet.form > .sheet-title { padding: 0 36px; }
 @keyframes down { from { transform: translateY(-40px); opacity: 0; } }
 
 /* Couleur de l'appli (Paramètres) */
