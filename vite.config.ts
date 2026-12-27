@@ -43,7 +43,7 @@ export default defineConfig({
       strategies: 'injectManifest',
       srcDir: 'src',
       filename: 'sw.ts',
-      includeAssets: ['icon-v3.svg', 'icon-v3-apple.png'],
+      includeAssets: ['icon-v3.svg', 'apple-touch-icon.png', 'apple-touch-icon-precomposed.png'],
       // Manifeste servi par api/manifest.ts (icône de l'écran d'accueil selon la saison) : lien dans index.html
       manifest: false,
       injectManifest: {
