@@ -6,6 +6,8 @@ import { BackButton, goBack } from '../components/BackButton'
 import { HeaderMenu } from '../components/HeaderMenu'
 import { IconBack, IconPlus, IconUser, IconUsers, IconUserPlus, IconCalendar, IconClip, IconGear, IconGift } from '../components/Icons'
 import { FullSheet } from '../components/FullSheet'
+import { NewEventFiles, type NewFile } from '../components/EventFiles'
+import { cleanName, uploadEventFile } from '../lib/eventFiles'
 import { saveReminder } from '../lib/eventReminder'
 import { ShareChooser } from '../components/ShareChooser'
 import { EventForm, type EventFields } from '../components/EventForm'
@@ -55,16 +57,18 @@ export default function CalendarPage() {
   // création (pop-up) : ouverte par le +, ou par /calendar/new?day&q&conv (depuis un sondage de dates)
   const [form, setForm] = useState<EventFields | null>(null)
   const [share, setShare] = useState<Share>({ mode: 'me', conv: null, ids: [] })
+  const [files, setFiles] = useState<NewFile[]>([])
   const [busy, setBusy] = useState(false)
   const startNew = (day: string | null, q = '', conv: string | null = null) => {
     setForm({ title: q, day: day ? new Date(`${day}T00:00:00`) : null, end: null, time: '', place: '', repeat: null, until: null, notes: '', flex: false, remind: null })
-    setShare({ mode: conv ? 'conv' : 'me', conv, ids: [] })
+    setShare({ mode: conv ? 'conv' : 'me', conv, ids: [] }); setFiles([])
   }
   useEffect(() => { if (isNew) startNew(params.get('day') ?? today, params.get('q') ?? '', params.get('conv')) }, [isNew]) // eslint-disable-line react-hooks/exhaustive-deps
   const closeNew = () => { setForm(null); if (isNew) { if (st?.from) goBack(nav, st.from); else nav('/calendar', { replace: true, state: st }) } }
   // une saisie commencée n'est pas perdue par erreur
   const askClose = async () => {
-    if (form && (form.title.trim() || form.place.trim() || form.notes.trim()) && !(await ask('Fermer sans créer l\'événement ?'))) return
+    if (busy) return
+    if (form && (files.length || form.title.trim() || form.place.trim() || form.notes.trim()) && !(await ask('Fermer sans créer l\'événement ?'))) return
     closeNew()
   }
   const create = async () => {
@@ -79,6 +83,12 @@ export default function CalendarPage() {
         const err = await saveReminder(item.id, me, form.remind)
         if (err) notify(`Événement créé, mais le rappel n'a pas été enregistré : ${errMsg(err)}`)
       }
+      // l'événement existe : un fichier refusé n'annule rien, on peut le rajouter depuis sa page
+      const failed: string[] = []
+      for (const f of files) {
+        try { await uploadEventFile(item.id, f.file, share.mode !== 'me' && f.shared) } catch (e) { failed.push(`${cleanName(f.file.name)} (${errMsg(e)})`) }
+      }
+      if (failed.length) notify(`Événement créé, mais ces fichiers ne sont pas partis : ${failed.join(', ')}. Tu peux les rajouter ici.`)
       setForm(null)
       nav(`/calendar/${item.id}`, { replace: isNew, state: { from: isNew ? st?.from ?? '/calendar' : '/calendar', root: st?.root } })
     } catch (e) { notify(errMsg(e)) } finally { setBusy(false) }
@@ -236,8 +246,9 @@ export default function CalendarPage() {
       <button className="fab" onClick={() => startNew(picked ?? today)} aria-label="Nouvel événement"><IconPlus size={32} /></button>
 
       <FullSheet open={!!form} onClose={askClose} title="Nouvel événement" autoFocus
-        action={{ label: 'Créer', onClick: create, disabled: busy || !form?.title.trim() || !form.day || (share.mode === 'conv' && !share.conv) }}>
+        action={{ label: busy ? (files.length ? 'Envoi des fichiers…' : 'Création…') : 'Créer', onClick: create, disabled: busy || !form?.title.trim() || !form.day || (share.mode === 'conv' && !share.conv) }}>
         {form && <EventForm value={form} onChange={setForm}>
+          <NewEventFiles value={files} onChange={setFiles} shared={share.mode !== 'me'} />
           <div className="ef-card ef-share">
             <div className="ef-row"><IconUsers size={20} /><span className="ef-label">Partagé avec</span></div>
             <ShareChooser value={share} onChange={setShare} />

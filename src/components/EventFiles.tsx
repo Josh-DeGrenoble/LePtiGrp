@@ -2,7 +2,7 @@ import { Suspense, useEffect, useRef, useState } from 'react'
 import { lazyOnline, OFFLINE_PDF } from '../lib/lazyOnline'
 import { Sheet, SheetButton, Toggle } from './Sheet'
 import { notify, ask } from './Dialog'
-import { IconCamera, IconClose, IconDownload, IconImage, IconInbox, IconLock, IconMore, IconPlus } from './Icons'
+import { IconCamera, IconClip, IconClose, IconDownload, IconImage, IconInbox, IconLock, IconMore, IconPlus } from './Icons'
 import { useBackClose } from '../lib/backClose'
 import { ZoomImage } from './ZoomImage'
 
@@ -11,7 +11,7 @@ const PdfViewer = lazyOnline(() => import('./PdfViewer'), (p) => { notify(OFFLIN
 import { supabase, errMsg, type Profile, liveChannel } from '../lib/supabase'
 import { readCache, writeCache, useOnline } from '../lib/network'
 import {
-  MAX_SIZE, VIEWABLE, type EventFile, cleanName, deleteEventFile, fileBlob, fileSize, isKept,
+  MAX_FILES, MAX_SIZE, VIEWABLE, type EventFile, cleanName, deleteEventFile, fileBlob, fileError, fileSize, isKept,
   saveEventFile, setFileShared, uploadEventFile,
 } from '../lib/eventFiles'
 
@@ -19,7 +19,7 @@ const iconOf = (mime: string) => (mime === 'application/pdf' ? '📄' : mime.sta
 
 /**
  * Pièces jointes d'un événement (billet, PDF, photo…).
- * `shared` : l'événement est partagé (sinon pas de case « Visible par les autres »).
+ * `shared` : l'événement est partagé (sinon pas de case « Montrer aux autres »).
  * `offline` : page verrouillée hors ligne ; on n'affiche que les fichiers déjà gardés sur le téléphone.
  */
 export function EventFiles({ eventId, me, people, shared, offline }: { eventId: string; me: string; people: Profile[]; shared: boolean; offline?: boolean }) {
@@ -33,11 +33,6 @@ export function EventFiles({ eventId, me, people, shared, offline }: { eventId: 
   const [view, setView] = useState<{ f: EventFile; url: string } | null>(null)
   const [pdf, setPdf] = useState<{ f: EventFile; blob: Blob } | null>(null)
   const [source, setSource] = useState(false)
-  // 3 sélecteurs : appareil photo, galerie, documents du téléphone (sans accept : Android ouvre « Fichiers »)
-  const camera = useRef<HTMLInputElement>(null)
-  const gallery = useRef<HTMLInputElement>(null)
-  const docs = useRef<HTMLInputElement>(null)
-  const from = (r: React.RefObject<HTMLInputElement | null>) => { setSource(false); r.current?.click() }
 
   const load = () => supabase.from('event_files').select('*').eq('event_id', eventId).order('created_at').then(({ data, error }) => {
     if (error || !data) return
@@ -56,9 +51,7 @@ export function EventFiles({ eventId, me, people, shared, offline }: { eventId: 
   }, [files])
   useEffect(() => () => { if (view) URL.revokeObjectURL(view.url) }, [view])
 
-  const choose = (file: File | undefined) => {
-    for (const r of [camera, gallery, docs]) if (r.current) r.current.value = ''
-    if (!file) return
+  const choose = (file: File) => {
     if (file.size > MAX_SIZE) return notify('Fichier trop gros : 10 Mo maximum.')
     setVisible(false); setPick(file)
   }
@@ -118,29 +111,20 @@ export function EventFiles({ eventId, me, people, shared, offline }: { eventId: 
       ))}
     </div>}
     {!offline && <>
-      <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => choose(e.target.files?.[0])} />
-      <input ref={gallery} type="file" accept="image/*" hidden onChange={(e) => choose(e.target.files?.[0])} />
-      {/* aucun type image dans accept : sinon Chrome Android affiche d'abord un menu (appareil photo, galerie…) au lieu
-          d'ouvrir directement « Fichiers ». Les images passent par Galerie. Le type est revérifié après le choix (detectType). */}
-      <input ref={docs} type="file" accept="application/pdf,.pdf,application/vnd.apple.pkpass,.pkpass,text/plain,.txt" hidden onChange={(e) => choose(e.target.files?.[0])} />
       <button className="btn wide add-file" disabled={!online} onClick={() => setSource(true)}><IconPlus size={18} /> Ajouter un fichier (billet, PDF…)</button>
     </>}
 
-    <Sheet open={source} onClose={() => setSource(false)} title="Ajouter un fichier">
-      <SheetButton icon={<IconCamera />} onClick={() => from(camera)}>Appareil photo</SheetButton>
-      <SheetButton icon={<IconImage />} onClick={() => from(gallery)}>Galerie</SheetButton>
-      <SheetButton icon={<IconInbox />} onClick={() => from(docs)}>Mes documents</SheetButton>
-    </Sheet>
+    <FileSource open={source} onClose={() => setSource(false)} onFile={choose} />
 
     <Sheet open={!!pick} onClose={() => !busy && setPick(null)} title="Ajouter un fichier">
       {pick && <p className="event-file-pick"><span>{iconOf(pick.type)}</span><b>{cleanName(pick.name)}</b><span className="muted">· {fileSize(pick.size)}</span></p>}
-      {shared && <Toggle label="Visible par les autres" checked={visible} onChange={setVisible} />}
+      {shared && <Toggle label="Montrer aux autres" checked={visible} onChange={setVisible} />}
       <p className="muted small">🔒 Chiffré sur ton téléphone avant l'envoi.{shared && !visible ? ' Toi seul pourras l\'ouvrir.' : ''}</p>
       <button className="btn primary wide" disabled={busy} onClick={add}>{busy ? 'Envoi…' : 'Ajouter'}</button>
     </Sheet>
 
     <Sheet open={!!menu} onClose={() => setMenu(null)} title={menu?.name}>
-      {menu && shared && <Toggle label="Visible par les autres" checked={menu.shared} onChange={(v) => toggleShared(menu, v)} />}
+      {menu && shared && <Toggle label="Montrer aux autres" checked={menu.shared} onChange={(v) => toggleShared(menu, v)} />}
       {menu && <SheetButton icon={<IconDownload />} onClick={() => { const f = menu; setMenu(null); saveEventFile(f).catch((e) => notify(errMsg(e))) }}>Télécharger</SheetButton>}
       {menu && <SheetButton danger onClick={() => remove(menu)}>Supprimer le fichier</SheetButton>}
     </Sheet>
@@ -148,6 +132,62 @@ export function EventFiles({ eventId, me, people, shared, offline }: { eventId: 
     {pdf && <Suspense fallback={null}><PdfViewer name={pdf.f.name} blob={pdf.blob} onSave={() => saveEventFile(pdf.f).catch((e) => notify(errMsg(e)))} onClose={() => setPdf(null)} /></Suspense>}
     {view && <FileViewer name={view.f.name} url={view.url} onSave={() => saveEventFile(view.f).catch((e) => notify(errMsg(e)))} onClose={() => setView(null)} />}
   </>
+}
+
+/** Choix d'un fichier : appareil photo, galerie ou documents du téléphone */
+function FileSource({ open, onClose, onFile }: { open: boolean; onClose: () => void; onFile: (f: File) => void }) {
+  const camera = useRef<HTMLInputElement>(null)
+  const gallery = useRef<HTMLInputElement>(null)
+  const docs = useRef<HTMLInputElement>(null)
+  const from = (r: React.RefObject<HTMLInputElement | null>) => { onClose(); r.current?.click() }
+  const change = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''  // rechoisir le même fichier doit marcher
+    if (file) onFile(file)
+  }
+  return <>
+    <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={change} />
+    <input ref={gallery} type="file" accept="image/*" hidden onChange={change} />
+    {/* aucun type image dans accept : sinon Chrome Android affiche d'abord un menu (appareil photo, galerie…) au lieu
+        d'ouvrir directement « Fichiers ». Les images passent par Galerie. Le type est revérifié après le choix (detectType). */}
+    <input ref={docs} type="file" accept="application/pdf,.pdf,application/vnd.apple.pkpass,.pkpass,text/plain,.txt" hidden onChange={change} />
+    <Sheet open={open} onClose={onClose} title="Ajouter un fichier">
+      <SheetButton icon={<IconCamera />} onClick={() => from(camera)}>Appareil photo</SheetButton>
+      <SheetButton icon={<IconImage />} onClick={() => from(gallery)}>Galerie</SheetButton>
+      <SheetButton icon={<IconInbox />} onClick={() => from(docs)}>Mes documents</SheetButton>
+    </Sheet>
+  </>
+}
+
+/** Fichier choisi pendant la création : envoyé une fois l'événement créé */
+export type NewFile = { id: string; file: File; shared: boolean }
+
+/** Pièces jointes d'un événement en cours de création. `shared` : l'événement sera partagé (case « Montrer aux autres »). */
+export function NewEventFiles({ value, onChange, shared }: { value: NewFile[]; onChange: (update: (l: NewFile[]) => NewFile[]) => void; shared: boolean }) {
+  const online = useOnline()
+  const [source, setSource] = useState(false)
+  const choose = async (file: File) => {
+    const error = await fileError(file)
+    if (error) return notify(error)
+    onChange((l) => [...l, { id: crypto.randomUUID(), file, shared: false }])
+  }
+  return <div className="ef-card">
+    <button type="button" className="ef-row ef-file-add" disabled={!online || value.length >= MAX_FILES} onClick={() => setSource(true)}>
+      <IconClip size={20} /><span className="ef-label">Pièces jointes{!online && <small className="muted"> avec du réseau</small>}</span><IconPlus size={18} />
+    </button>
+    {value.map((f) => (
+      <div key={f.id} className="ef-file">
+        <div className="ef-file-head">
+          <span className="event-file-icon" aria-hidden>{iconOf(f.file.type)}</span>
+          <span className="event-file-text"><b>{cleanName(f.file.name)}</b><span className="muted">{fileSize(f.file.size)}</span></span>
+          <button type="button" className="icon-btn" aria-label={`Retirer ${cleanName(f.file.name)}`} onClick={() => onChange((l) => l.filter((x) => x.id !== f.id))}><IconClose /></button>
+        </div>
+        {shared && <Toggle label="Montrer aux autres" checked={f.shared} onChange={(v) => onChange((l) => l.map((x) => (x.id === f.id ? { ...x, shared: v } : x)))} />}
+      </div>
+    ))}
+    {value.length > 0 && !shared && <p className="muted small ef-hint">Pour les montrer aux autres, partage d'abord l'événement ci-dessous.</p>}
+    <FileSource open={source} onClose={() => setSource(false)} onFile={choose} />
+  </div>
 }
 
 /** Image plein écran, sur fond blanc (un QR code de billet reste lisible par le scanner) */

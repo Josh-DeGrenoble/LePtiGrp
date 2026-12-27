@@ -16,6 +16,8 @@ export type EventFile = {
 
 const BUCKET = 'event-files'
 export const MAX_SIZE = 10 * 1024 * 1024
+/** Par personne et par événement (vérifié en base, event_files.sql) */
+export const MAX_FILES = 10
 
 /** Types acceptés (liste blanche, la même que la contrainte SQL) et leur extension imposée au téléchargement */
 const TYPES: Record<string, { ext: string; exts: string[] }> = {
@@ -100,13 +102,20 @@ function keyOf(f: EventFile): string | null {
   return k ? b64(k) : null
 }
 
+/** Pourquoi ce fichier serait refusé (null : accepté) */
+export async function fileError(file: File): Promise<string | null> {
+  if (file.size > MAX_SIZE) return 'Fichier trop gros : 10 Mo maximum.'
+  if (!file.size) return 'Fichier vide.'
+  return (await detectType(file)) ? null
+    : 'Type de fichier non accepté. Formats possibles : PDF, image (JPG, PNG, WebP, GIF, HEIC), billet Wallet (.pkpass) ou texte.'
+}
+
 /** Chiffre et envoie un fichier : la ligne d'abord (elle autorise l'envoi), puis le fichier */
 export async function uploadEventFile(eventId: string, file: File, shared: boolean): Promise<EventFile> {
   if (!navigator.onLine) throw new Error('Il faut du réseau pour ajouter un fichier.')
-  if (file.size > MAX_SIZE) throw new Error('Fichier trop gros : 10 Mo maximum.')
-  if (!file.size) throw new Error('Fichier vide.')
-  const mime = await detectType(file)
-  if (!mime) throw new Error('Type de fichier non accepté. Formats possibles : PDF, image (JPG, PNG, WebP, GIF, HEIC), billet Wallet (.pkpass) ou texte.')
+  const refused = await fileError(file)
+  if (refused) throw new Error(refused)
+  const mime = (await detectType(file))!
   await ready()
   const plain = new Uint8Array(await file.arrayBuffer())
   const { key, data } = sealFile(plain)
