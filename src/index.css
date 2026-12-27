@@ -1061,6 +1061,14 @@ h1, .chat-title-text > span, .conv-name, .me-name, .sheet-title, .sgroup-title, 
 .wx-sk .sk { height: 120px; border-radius: 16px; }
 .cal-wx { display: grid; place-items: center; width: 40px; height: 36px; margin-left: auto; margin-right: 6px; border-radius: 12px; }
 .cal-wx:active { background: var(--surface); }
+.wx-cities { display: flex; gap: 8px; margin: 0 -10px 10px; padding: 0 10px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+.wx-cities::-webkit-scrollbar { display: none; }
+.wx-cities .pref-chip { flex: none; min-height: 38px; padding: 6px 14px; font-size: 14.5px; }
+.wx-city { padding: 0 8px 0 0; gap: 0; }
+.wx-city-pick { flex: 1; min-width: 0; min-height: 54px; display: flex; align-items: center; gap: 12px; padding: 10px 0 10px 14px; text-align: left; color: inherit; }
+.wx-city-pick[aria-pressed=true] .srow-text > span { font-weight: 700; }
+.wx-city .srow-btn.icon { width: 42px; height: 44px; place-items: center; }
+.wx-city .srow-btn.muted { color: var(--muted); }
 .city-row small { font-weight: 400; }
 .day-today { position: absolute; right: calc(((100% - 36px) / 7 - 36px) / 2); top: 15px; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--primary); color: var(--primary-text); box-shadow: 0 2px 8px #0004; animation: fade .15s; }
 .link-btn.with-icon { display: inline-flex; align-items: center; gap: 4px; }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { weatherStore } from './weatherStore'
 
 /**
  * Météo des 7 prochains jours pour la barre des jours de l'accueil.
@@ -6,7 +7,8 @@ import { useEffect, useState } from 'react'
  * Ville choisie dans Paramètres (pas de géolocalisation), réglages et cache sur l'appareil.
  */
 export type City = { name: string; detail?: string; lat: number; lon: number }
-export type WeatherSettings = { on: boolean; city: City | null }
+/** city = ville affichée partout ; favs = favorites ; recent = villes déjà choisies, la dernière en premier */
+export type WeatherSettings = { on: boolean; city: City | null; favs: City[]; recent: City[] }
 export type WxKind = 'sun' | 'part' | 'cloud' | 'storm'
 /** drops = intensité des précipitations (0 à 3) ; snow = elles tombent en neige (flocons au lieu de gouttes) ;
  *  mix = pluie et neige (mêlées, ou neige une partie de la journée seulement) : gouttes ET flocons */
@@ -14,17 +16,33 @@ export type DayWeather = { kind: WxKind; drops: 0 | 1 | 2 | 3; max: number; min:
 
 const KEY = 'weather'
 const SNOW_WATER = 10 / 7  // mm d'eau par cm de neige
-const CACHE = 'cache:weather-v4'  // v4 : neige / pluie et neige mieux distinguées ; v3 : + neige ; v2 : 16 jours (avant 7)
+const CACHE = 'cache:weather-v5'  // v5 : plusieurs villes ; v4 : neige / pluie et neige mieux distinguées
 const TTL = 3 * 3600e3
 const EVENT = 'weather-change'
 
+export const cityKey = (c: City) => `${c.lat},${c.lon}`
+const without = (list: City[], c: City) => list.filter((x) => cityKey(x) !== cityKey(c))
+export const hasCity = (list: City[], c: City) => list.some((x) => cityKey(x) === cityKey(c))
+
 export function getWeatherSettings(): WeatherSettings {
-  try { return { on: true, city: null, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') } } catch { return { on: true, city: null } }
+  const def: WeatherSettings = { on: true, city: null, favs: [], recent: [] }
+  try { return { ...def, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') } } catch { return def }
 }
 export function setWeatherSettings(s: WeatherSettings) {
   localStorage.setItem(KEY, JSON.stringify(s))
+  loadCurrent()  // tout de suite, même si aucune page ouverte n'affiche la météo
   window.dispatchEvent(new Event(EVENT))
 }
+
+/** Choisit la ville affichée ; elle passe en tête des villes déjà choisies (8 gardées) */
+export const pickCity = (s: WeatherSettings, city: City): WeatherSettings =>
+  ({ ...s, city, recent: [city, ...without([...(s.city && !hasCity(s.recent, s.city) ? [s.city] : []), ...s.recent], city)].slice(0, 8) })
+export const toggleFav = (s: WeatherSettings, c: City): WeatherSettings =>
+  hasCity(s.favs, c) ? { ...s, favs: without(s.favs, c), recent: hasCity(s.recent, c) ? s.recent : [c, ...s.recent].slice(0, 8) } : { ...s, favs: [...s.favs, c] }
+export const forgetCity = (s: WeatherSettings, c: City): WeatherSettings => ({ ...s, recent: without(s.recent, c) })
+/** Villes déjà choisies hors favorites (dont la ville affichée si elle n'y est pas encore) */
+export const otherCities = (s: WeatherSettings) =>
+  [...(s.city && !hasCity(s.recent, s.city) ? [s.city] : []), ...s.recent].filter((c) => !hasCity(s.favs, c))
 
 /** Recherche de villes (géocodage Open-Meteo, en français) */
 export async function searchCities(q: string): Promise<City[]> {
@@ -53,47 +71,48 @@ export function toWeather(code: number, mm: number, max: number, min: number, sn
   return { kind, drops, max: Math.round(max), min: Math.round(min), ...(type === 'snow' ? { snow: true } : type === 'mix' ? { mix: true } : {}) }
 }
 
-type Cache = { key: string; at: number; days: Record<string, DayWeather> }
-const readCache = (): Cache | null => { try { return JSON.parse(localStorage.getItem(CACHE) ?? 'null') } catch { return null } }
-const cityKey = (c: City) => `${c.lat},${c.lon}`
-
-let inflight: Promise<void> | null = null
-async function refresh(city: City) {
-  const url = `https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}`
+async function fetchDays(key: string, signal: AbortSignal): Promise<Record<string, DayWeather>> {
+  const [lat, lon] = key.split(',')
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}`
     + '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum&timezone=auto&forecast_days=16'
-  const res = await fetch(url)
-  if (!res.ok) return
+  const res = await fetch(url, { signal })
+  if (!res.ok) throw new Error('Météo indisponible')
   const d = (await res.json()).daily as { time: string[]; weather_code: number[]; temperature_2m_max: number[]; temperature_2m_min: number[]; precipitation_sum: number[]; snowfall_sum?: number[] }
   const days: Record<string, DayWeather> = {}
   d.time.forEach((t, i) => { days[t] = toWeather(d.weather_code[i], d.precipitation_sum[i] ?? 0, d.temperature_2m_max[i], d.temperature_2m_min[i], d.snowfall_sum?.[i] ?? 0) })
-  localStorage.setItem(CACHE, JSON.stringify({ key: cityKey(city), at: Date.now(), days } satisfies Cache))
-  window.dispatchEvent(new Event(EVENT))
-}
-
-/** Météo par jour (AAAA-MM-JJ), ou {} si désactivée / pas de ville. Rafraîchie toutes les 3 h ; hors ligne : dernier cache. */
-export function useWeather(): Record<string, DayWeather> {
-  const read = () => {
-    const s = getWeatherSettings(), c = readCache()
-    return s.on && s.city && c?.key === cityKey(s.city) ? c.days : {}
-  }
-  const [days, setDays] = useState(read)
-  useEffect(() => {
-    const update = () => {
-      setDays(read())
-      const s = getWeatherSettings(), c = readCache()
-      if (!s.on || !s.city || !navigator.onLine || inflight) return
-      if (c?.key === cityKey(s.city) && Date.now() - c.at < TTL) return
-      inflight = refresh(s.city).catch(() => {}).finally(() => { inflight = null })
-    }
-    update()
-    const onVisible = () => { if (document.visibilityState === 'visible') update() }
-    window.addEventListener(EVENT, update)
-    window.addEventListener('online', update)
-    document.addEventListener('visibilitychange', onVisible)
-    return () => { window.removeEventListener(EVENT, update); window.removeEventListener('online', update); document.removeEventListener('visibilitychange', onVisible) }
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return days
 }
+
+const changed = () => window.dispatchEvent(new Event(EVENT))
+const overview = weatherStore({ cache: CACHE, ttl: TTL, keep: 12, fetch: fetchDays, changed })
+/** Clé de la ville affichée, '' si météo désactivée ou pas de ville */
+const currentKey = () => { const s = getWeatherSettings(); return s.on && s.city ? cityKey(s.city) : '' }
+const loadCurrent = () => { const k = currentKey(); if (k) overview.load(k, () => currentKey() === k) }
+
+/** Suit la ville affichée et ses prévisions ; recharge au retour du réseau ou de l'appli */
+function useStore<T>(store: ReturnType<typeof weatherStore<T>>) {
+  const [, redraw] = useState(0)
+  const key = currentKey()
+  useEffect(() => {
+    if (!key) return
+    const wanted = () => currentKey() === key
+    store.load(key, wanted)
+    const again = () => { if (document.visibilityState === 'visible') store.retry(key, wanted) }
+    window.addEventListener('online', again)
+    document.addEventListener('visibilitychange', again)
+    return () => { window.removeEventListener('online', again); document.removeEventListener('visibilitychange', again) }
+  }, [key, store])
+  useEffect(() => {
+    const on = () => redraw((n) => n + 1)
+    window.addEventListener(EVENT, on)
+    return () => window.removeEventListener(EVENT, on)
+  }, [])
+  return { key, days: key ? store.get(key) : null }
+}
+
+const NONE: Record<string, DayWeather> = {}
+/** Météo par jour (AAAA-MM-JJ), ou {} si désactivée / pas de ville. Rafraîchie toutes les 3 h ; hors ligne : dernier cache. */
+export const useWeather = (): Record<string, DayWeather> => useStore(overview).days ?? NONE
 
 /** Détail d'un jour : heure par heure + infos du jour (page météo) */
 /** snow = neige tombée (cm) ; snowLine = limite pluie-neige estimée (m), null si inconnue */
@@ -107,17 +126,17 @@ export type DayDetail = {
    *  neige estimée au-dessus de cette limite (cm), altitude de la ville (m) */
   snowCm: number; snowLine: number | null; mountainCm: number; elevation: number | null
 }
-type DetailCache = { key: string; at: number; days: Record<string, DayDetail> }
-const DETAIL = 'cache:weather-detail-v4'  // v4 : neige / pluie et neige mieux distinguées ; v3 : + neige
+const DETAIL = 'cache:weather-detail-v5'  // v5 : plusieurs villes ; v4 : neige / pluie et neige mieux distinguées
 const DETAIL_TTL = 3600e3
 
-async function fetchDetail(city: City): Promise<Record<string, DayDetail>> {
-  const url = `https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}&timezone=auto&forecast_days=16`
+async function fetchDetail(key: string, signal: AbortSignal): Promise<Record<string, DayDetail>> {
+  const [lat, lon] = key.split(',')
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&timezone=auto&forecast_days=16`
     + '&hourly=temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_speed_10m,relative_humidity_2m,snowfall,freezing_level_height'
     + '&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,precipitation_sum,'
     + 'precipitation_probability_max,sunrise,sunset,uv_index_max,wind_speed_10m_max,wind_gusts_10m_max,'
     + 'sunshine_duration,daylight_duration,precipitation_hours,wind_direction_10m_dominant,snowfall_sum'
-  const res = await fetch(url)
+  const res = await fetch(url, { signal })
   if (!res.ok) throw new Error('Météo indisponible')
   const j = await res.json()
   const h = j.hourly, d = j.daily
@@ -150,22 +169,17 @@ async function fetchDetail(city: City): Promise<Record<string, DayDetail>> {
   return days
 }
 
+// ~75 Ko par ville : 4 villes gardées
+const detail = weatherStore({ cache: DETAIL, ttl: DETAIL_TTL, keep: 4, fetch: fetchDetail, changed })
+// anciens caches d'une seule ville
+try { for (const k of ['cache:weather-v4', 'cache:weather-detail-v4']) localStorage.removeItem(k) } catch { /* rien */ }
+
 /** Détail des 16 jours (cache 1 h, hors ligne : dernier cache). `error` si rien à montrer. */
 export function useWeatherDetail() {
-  const s = getWeatherSettings()
-  const key = s.city ? cityKey(s.city) : ''
-  const read = (): DetailCache | null => { try { const c = JSON.parse(localStorage.getItem(DETAIL) ?? 'null') as DetailCache | null; return c?.key === key ? c : null } catch { return null } }
-  const [data, setData] = useState(() => read()?.days ?? null)
-  const [error, setError] = useState('')
-  useEffect(() => {
-    if (!s.city) return
-    const c = read()
-    if (c && Date.now() - c.at < DETAIL_TTL) return
-    if (!navigator.onLine) { if (!c) setError('Hors ligne : la météo détaillée reviendra avec le réseau.'); return }
-    fetchDetail(s.city).then((days) => { localStorage.setItem(DETAIL, JSON.stringify({ key, at: Date.now(), days })); setData(days); setError('') })
-      .catch(() => { if (!c) setError('Météo indisponible pour le moment.') })
-  }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
-  return { city: s.on ? s.city : null, days: data, error }
+  const { key, days } = useStore(detail)
+  const error = days || !key ? '' : !navigator.onLine ? 'Hors ligne : la météo détaillée reviendra avec le réseau.'
+    : detail.failed(key) ? 'Météo indisponible pour le moment, nouvel essai en cours…' : ''
+  return { city: key ? getWeatherSettings().city : null, days, error, retry: () => { detail.retry(key, () => currentKey() === key) } }
 }
 
 /** Limite pluie-neige ≈ isotherme 0 °C − 300 m, arrondie à 100 m */
