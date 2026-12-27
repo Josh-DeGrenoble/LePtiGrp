@@ -5,7 +5,8 @@ import { Screen } from '../components/Layout'
 import { BackButton, goBack } from '../components/BackButton'
 import { HeaderMenu } from '../components/HeaderMenu'
 import { IconBack, IconPlus, IconUser, IconUsers, IconUserPlus, IconCalendar, IconClip } from '../components/Icons'
-import { Sheet, SheetAction } from '../components/Sheet'
+import { FullSheet } from '../components/FullSheet'
+import { saveReminder } from '../lib/eventReminder'
 import { ShareChooser } from '../components/ShareChooser'
 import { EventForm, type EventFields } from '../components/EventForm'
 import { ask, notify } from '../components/Dialog'
@@ -47,7 +48,7 @@ export default function CalendarPage() {
   const [share, setShare] = useState<Share>({ mode: 'me', conv: null, ids: [] })
   const [busy, setBusy] = useState(false)
   const startNew = (day: string | null, q = '', conv: string | null = null) => {
-    setForm({ title: q, day: day ? new Date(`${day}T00:00:00`) : null, end: null, time: '', place: '', repeat: null, until: null, notes: '', flex: false })
+    setForm({ title: q, day: day ? new Date(`${day}T00:00:00`) : null, end: null, time: '', place: '', repeat: null, until: null, notes: '', flex: false, remind: null })
     setShare({ mode: conv ? 'conv' : 'me', conv, ids: [] })
   }
   useEffect(() => { if (isNew) startNew(params.get('day') ?? today, params.get('q') ?? '', params.get('conv')) }, [isNew]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -65,6 +66,10 @@ export default function CalendarPage() {
         title: form.title.trim(), day: ymd(form.day), ...(form.end && { end_day: ymd(form.end) }), at_time: form.time || null, place: form.place.trim() || null,
         repeat: form.repeat, repeat_until: form.repeat ? form.until : null, ...(form.notes.trim() && { notes: form.notes.trim() }), ...(form.flex && { flex: true }),
       }, share, me)
+      if (form.remind) {
+        const err = await saveReminder(item.id, me, form.remind)
+        if (err) notify(`Événement créé, mais le rappel n'a pas été enregistré : ${errMsg(err)}`)
+      }
       setForm(null)
       nav(`/calendar/${item.id}`, { replace: isNew, state: { from: isNew ? st?.from ?? '/calendar' : '/calendar', root: st?.root } })
     } catch (e) { notify(errMsg(e)) } finally { setBusy(false) }
@@ -215,14 +220,15 @@ export default function CalendarPage() {
       ))}
       <button className="fab" onClick={() => startNew(picked ?? today)} aria-label="Nouvel événement"><IconPlus size={32} /></button>
 
-      <Sheet open={!!form} onClose={askClose} title="Nouvel événement" form autoFocus>
-        {form && <>
-          <EventForm value={form} onChange={setForm} />
-          <div className="section-title">Partagé avec</div>
-          <ShareChooser value={share} onChange={setShare} />
-          <SheetAction disabled={busy || !form.title.trim() || !form.day || (share.mode === 'conv' && !share.conv)} onClick={create}>Créer</SheetAction>
-        </>}
-      </Sheet>
+      <FullSheet open={!!form} onClose={askClose} title="Nouvel événement" autoFocus
+        action={{ label: 'Créer', onClick: create, disabled: busy || !form?.title.trim() || !form.day || (share.mode === 'conv' && !share.conv) }}>
+        {form && <EventForm value={form} onChange={setForm}>
+          <div className="ef-card ef-share">
+            <div className="ef-row"><IconUsers size={20} /><span className="ef-label">Partagé avec</span></div>
+            <ShareChooser value={share} onChange={setShare} />
+          </div>
+        </EventForm>}
+      </FullSheet>
     </Screen>
   )
 }

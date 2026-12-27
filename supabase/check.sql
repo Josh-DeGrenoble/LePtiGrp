@@ -223,6 +223,9 @@ with c(ordre, fichier, type, a, b) as (values
   (50, 'list_members.sql',  'fn',     'edit_list_participants', null),
   (51, 'widget.sql',        'table',  'widget_tokens', null), (51, 'widget.sql', 'fn', 'widget_link', null),
   (51, 'widget.sql',        'fn',     'widget_unlink', null), (51, 'widget.sql', 'anonexec', 'public.widget_events(text, date)', null),
+  (52, 'event-reminders.sql', 'table', 'event_reminders', null), (52, 'event-reminders.sql', 'col', 'reminders', 'event_id'),
+  (52, 'event-reminders.sql', 'fn', 'queue_event_reminders', null), (52, 'event-reminders.sql', 'cron', 'event-reminders', null),
+  (52, 'event-reminders.sql', 'noexec', 'public.queue_event_reminders(timestamp with time zone)', null),
 
   -- contrôles généraux (pas un fichier) : toutes les tables protégées par RLS, aucun compte de test (outils/seed.sql)
   (99, 'contrôles généraux', 'rls', 'public', null), (99, 'contrôles généraux', 'notest', null, null),

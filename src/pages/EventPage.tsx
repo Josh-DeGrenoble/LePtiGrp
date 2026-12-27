@@ -5,11 +5,14 @@ import { Screen } from '../components/Layout'
 import { BackButton, goBack, toolBack } from '../components/BackButton'
 import { HeaderMenu } from '../components/HeaderMenu'
 import { Sheet, SheetAction, SheetButton } from '../components/Sheet'
+import { FullSheet } from '../components/FullSheet'
+import { ReminderPicker } from '../components/ReminderPicker'
+import { remindLabel, saveReminder, useReminder, type Remind } from '../lib/eventReminder'
 import { Avatar } from '../components/Avatar'
 import { EventForm, type EventFields } from '../components/EventForm'
 import { ask, notify } from '../components/Dialog'
 import { ShareTool } from '../components/ShareTool'
-import { IconCalendar, IconTrash } from '../components/Icons'
+import { IconBell, IconCalendar, IconNext, IconTrash } from '../components/Icons'
 import { supabase, errMsg, type CalEvent, type EventReply, liveChannel } from '../lib/supabase'
 import { readCache, writeCache, useOnResume, useOnline } from '../lib/network'
 import { dbWrite, flushWrites } from '../lib/offlineDb'
@@ -45,8 +48,10 @@ export default function EventPage() {
   const online = useOnline()
   const [editing, setEditing] = useState(false)
   const [adding, setAdding] = useState(false)
-  const [form, setForm] = useState<EventFields>({ title: '', day: null, end: null, time: '', place: '', repeat: null, until: null, notes: '', flex: false })
+  const [form, setForm] = useState<EventFields>({ title: '', day: null, end: null, time: '', place: '', repeat: null, until: null, notes: '', flex: false, remind: null })
   const people = usePeople(ev)
+  const [remind, setRemind] = useReminder(id, me)
+  const [remindForm, setRemindForm] = useState<{ v: Remind } | null>(null)
 
   const load = async () => {
     await flushWrites()
@@ -96,7 +101,7 @@ export default function EventPage() {
     if (error) { setReplies(prev); notify(errMsg(error)) }
   }
 
-  const fieldsOf = (e: NonNullable<typeof ev>): EventFields => ({ title: e.title, day: new Date(`${e.day}T00:00:00`), end: e.end_day ? new Date(`${e.end_day}T00:00:00`) : null, time: e.at_time?.slice(0, 5) ?? '', place: e.place ?? '', repeat: e.repeat ?? null, until: e.repeat_until ?? null, notes: e.notes ?? '', flex: !!e.flex })
+  const fieldsOf = (e: NonNullable<typeof ev>): EventFields => ({ title: e.title, day: new Date(`${e.day}T00:00:00`), end: e.end_day ? new Date(`${e.end_day}T00:00:00`) : null, time: e.at_time?.slice(0, 5) ?? '', place: e.place ?? '', repeat: e.repeat ?? null, until: e.repeat_until ?? null, notes: e.notes ?? '', flex: !!e.flex, remind })
   const startEdit = () => {
     if (!ev) return
     setForm(fieldsOf(ev))
@@ -113,6 +118,13 @@ export default function EventPage() {
     const { error } = await dbWrite({ table: 'events', op: 'update', values: patch, match: { id } })
     if (error) return notify(errMsg(error))
     setEv((e) => { const n = e && { ...e, ...patch }; writeCache(`event:${id}`, n); return n }); setEditing(false)
+    if (JSON.stringify(form.remind) !== JSON.stringify(remind)) await storeRemind(form.remind)
+  }
+  const storeRemind = async (r: Remind) => {
+    const prev = remind
+    setRemind(r)
+    const err = await saveReminder(id, me, r)
+    if (err) { setRemind(prev); notify(errMsg(err)) }
   }
   const destroy = async () => {
     if (!(await ask('Supprimer cet événement pour tout le monde ?'))) return
@@ -172,6 +184,10 @@ export default function EventPage() {
           ))}
         </>}
 
+        <button className="card event-remind" onClick={() => setRemindForm({ v: remind })}>
+          <IconBell size={20} /><span><b>Mon rappel</b><small className="muted">{remindLabel(remind, !!ev.at_time && !ev.flex)}</small></span><IconNext size={18} />
+        </button>
+
         {/* hors ligne : seulement les fichiers déjà ouverts sur ce téléphone (gardés en cache) */}
         <EventFiles eventId={id} me={me} people={people} shared={shared} offline={ro} />
 
@@ -193,10 +209,17 @@ export default function EventPage() {
         </>}
       </Sheet>
 
-      <Sheet open={editing} onClose={stopEdit} title="Modifier l'événement" form>
-        <EventForm value={form} onChange={setForm} />
-        <SheetAction disabled={!form.title.trim() || !form.day} onClick={save}>Enregistrer</SheetAction>
+      <Sheet open={!!remindForm} onClose={() => setRemindForm(null)} title="Mon rappel" form>
+        {remindForm && ev && <>
+          <div className="ef-card"><ReminderPicker value={remindForm.v} onChange={(v) => setRemindForm({ v })} timed={!!ev.at_time && !ev.flex} /></div>
+          <SheetAction onClick={() => { storeRemind(remindForm.v); setRemindForm(null) }}>Enregistrer</SheetAction>
+        </>}
       </Sheet>
+
+      <FullSheet open={editing} onClose={stopEdit} title="Modifier l'événement"
+        action={{ label: 'Enregistrer', onClick: save, disabled: !form.title.trim() || !form.day }}>
+        <EventForm value={form} onChange={setForm} />
+      </FullSheet>
     </Screen>
   )
 }

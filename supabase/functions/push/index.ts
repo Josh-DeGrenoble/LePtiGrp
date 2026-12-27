@@ -74,7 +74,7 @@ async function sendReminders() {
     .is('sent_at', null).lte('remind_at', new Date().toISOString()).select()
   for (const r of due ?? []) {
     const { data: subs } = await db.from('push_subscriptions').select('*').eq('user_id', r.user_id)
-    const payload = JSON.stringify({ title: '⏰ Rappel', body: short(r.message), url: r.conversation_id ? `/c/${r.conversation_id}` : '/', tag: `reminder-${r.client_id ?? r.id}` })
+    const payload = JSON.stringify({ title: '⏰ Rappel', body: short(r.message), url: r.event_id ? `/calendar/${r.event_id}` : r.conversation_id ? `/c/${r.conversation_id}` : '/', tag: `reminder-${r.client_id ?? r.id}` })
     const results = await sendAll(subs ?? [], payload)
     await writeLog(logRows({ event: 'reminder', conv: r.conversation_id ?? null }, [r.user_id], subs ?? [], results))
   }
