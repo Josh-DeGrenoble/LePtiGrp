@@ -44,21 +44,18 @@ public abstract class BaseWidget extends AppWidgetProvider {
             redraw(c, AppWidgetManager.getInstance(c), id);
             Sync.askIfOlder(c, 2 * 60_000);
         } else if (MIDNIGHT.equals(a) || Intent.ACTION_TIME_CHANGED.equals(a) || Intent.ACTION_TIMEZONE_CHANGED.equals(a)) {
-            Season.apply(c);
-            nextMidnight(c);
-            if (any(c)) { redrawAll(c); Sync.ask(c, 0); }
+            if (any(c)) { redrawAll(c); nextMidnight(c); Sync.ask(c, 0); }
         } else super.onReceive(c, i);
     }
     @Override public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
         for (int id : ids) redraw(c, m, id);
-        Season.apply(c);
         nextMidnight(c);
         Sync.askIfOlder(c, 20 * 60_000);
     }
     @Override public void onAppWidgetOptionsChanged(Context c, AppWidgetManager m, int id, Bundle o) { redraw(c, m, id); }
     @Override public void onDeleted(Context c, int[] ids) { Store s = new Store(c); for (int id : ids) s.forget(id); }
 
-    /** Changement de jour : logo de saison et widgets, juste après minuit */
+    /** Changement de jour : redessiner juste après minuit */
     static void nextMidnight(Context c) {
         long at = LocalDate.now().plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() + 5000;
         PendingIntent p = PendingIntent.getBroadcast(c, 0, new Intent(c, DayWidget.class).setAction(MIDNIGHT), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);

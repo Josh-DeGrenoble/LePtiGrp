@@ -78,13 +78,4 @@ public class LogicTest {
         assertTrue(Wx.of(73, 10, 3).mix);
         assertEquals(3, Wx.of(65, 20, 0).drops);
     }
-
-    /** saisons.txt : changements de logo de 2026 à 2040, calculés par seasonOf() de l'appli web */
-    @Test public void memesSaisonsQueLAppli() throws Exception {
-        java.util.TreeMap<LocalDate, String> web = new java.util.TreeMap<>();
-        try (java.util.Scanner in = new java.util.Scanner(getClass().getResourceAsStream("/saisons.txt"), "UTF-8")) {
-            while (in.hasNextLine()) { String l = in.nextLine(); String k = l.substring(10).trim(); web.put(LocalDate.parse(l.substring(0, 10)), k.isEmpty() ? "MainActivity" : "Icon_" + k); }
-        }
-        for (LocalDate d = LocalDate.of(2026, 1, 1); d.getYear() < 2041; d = d.plusDays(1)) assertEquals(d.toString(), web.floorEntry(d).getValue(), Season.alias(d));
-    }
 }

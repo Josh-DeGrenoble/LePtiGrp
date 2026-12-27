@@ -146,24 +146,4 @@ public class WidgetTest {
         assertTrue(a.isFinishing());
         assertTrue(org.robolectric.shadows.ShadowToast.getTextOfLatestToast().contains("Widgets > LePtiGrp"));
     }
-
-    /** Icônes visibles dans la liste des applis */
-    private java.util.List<String> icons() {
-        java.util.List<String> out = new java.util.ArrayList<>();
-        for (android.content.pm.ResolveInfo r : c.getPackageManager().queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(c.getPackageName()), 0)) out.add(r.activityInfo.name.replace("fr.leptigrp.app.", ""));
-        return out;
-    }
-    @Test public void logoDeSaison() throws Exception {
-        assertEquals(java.util.List.of("MainActivity"), icons());
-        for (String a : new String[]{"Icon_nouvelan", "Icon_valentin", "Icon_avril", "Icon_paques", "Icon_halloween", "Icon_noel", "MainActivity"}) {
-            Season.apply(c, a);
-            assertEquals(java.util.List.of(a), icons());
-            Bitmap b = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888);
-            android.graphics.drawable.Drawable d = c.getPackageManager().getActivityIcon(new android.content.ComponentName(c, "fr.leptigrp.app." + a));
-            d.setBounds(0, 0, 192, 192); d.draw(new Canvas(b));
-            File out = new File("build/widgets/icone-" + a + ".png");
-            out.getParentFile().mkdirs();
-            try (FileOutputStream f = new FileOutputStream(out)) { b.compress(Bitmap.CompressFormat.PNG, 100, f); }
-        }
-    }
 }
