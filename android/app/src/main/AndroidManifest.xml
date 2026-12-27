@@ -21,6 +21,11 @@
             <meta-data android:name="android.support.customtabs.trusted.NAVIGATION_BAR_COLOR_DARK" android:resource="@color/bar_dark" />
         </activity>
 
+        <!-- Obligatoire : androidbrowserhelper active ou désactive cet écran à chaque ouverture. Non déclaré = l'appli se ferme aussitôt -->
+        <activity android:name="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity" android:exported="false">
+            <meta-data android:name="android.support.customtabs.trusted.MANAGE_SPACE_URL" android:value="@string/site" />
+        </activity>
+
         <!-- Une icône par saison, une seule active à la fois (Season.java). MainActivity = logo classique : garder ce nom, les icônes déjà posées le visent -->
         <activity-alias android:name=".MainActivity" android:targetActivity=".OpenActivity" android:exported="true" android:enabled="true" android:label="@string/app_name" android:icon="@mipmap/ic_launcher">
             <intent-filter>
