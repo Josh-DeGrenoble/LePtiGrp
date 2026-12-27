@@ -40,7 +40,7 @@ export default function WidgetPage() {
         <SGroup title="Météo" note="Se change dans Paramètres > Météo.">
           <SRow icon={<IconPinMap />} label="Ville" sub={!on ? 'Météo désactivée' : city?.name ?? 'À choisir'} />
         </SGroup>
-        {(!on || !city) && <p className="muted small help">Sans ville, les widgets n'affichent que le calendrier. <Link to="/settings">Choisir une ville</Link></p>}
+        {(!on || !city) && <p className="muted small help">Sans ville, les widgets n'affichent que le calendrier. <Link to="/meteo/reglages" state={{ from: '/widget' }}>Choisir une ville</Link></p>}
         <button className="btn primary wide" disabled={busy} onClick={go}>{busy ? 'Un instant…' : linked ? 'Mettre à jour les widgets' : 'Relier les widgets'}</button>
         {/* si Chrome bloque l'ouverture automatique, un vrai lien marche toujours */}
         {url && <p className="center small"><a href={url}>Rien ne s'est passé ? Touche ici</a></p>}

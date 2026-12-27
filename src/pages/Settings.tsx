@@ -79,7 +79,7 @@ export default function Settings() {
             <Avatar name={profile.display_name} url={profile.avatar_url} size={56} />
             <div className="me-info">
               <div className="me-name">{profile.display_name}</div>
-              <div className="muted small">Nom, photo et IBAN</div>
+              <div className="muted small">Nom, photo, anniversaire et IBAN</div>
             </div>
             <span className="srow-chev"><IconNext /></span>
           </button>

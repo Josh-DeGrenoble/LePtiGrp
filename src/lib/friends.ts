@@ -62,7 +62,7 @@ export async function joinCircle(token: string) {
   return (data as { name: string; new_friends: number }[])[0]
 }
 export const circleMessage = (r: { name: string; new_friends: number }) =>
-  `Tu as rejoint « ${r.name} »${r.new_friends ? ` : ${r.new_friends} nouvel${r.new_friends > 1 ? 's' : ''} ami${r.new_friends > 1 ? 's' : ''} !` : '. Les prochains à ouvrir le lien seront tes amis.'}`
+  `Tu as rejoint « ${r.name} »${r.new_friends ? ` : ${r.new_friends} ${r.new_friends > 1 ? 'nouveaux amis' : 'nouvel ami'} !` : '. Les prochains à ouvrir le lien seront tes amis.'}`
 export async function joinPendingCircle() {
   let token: string | null = null
   try { token = localStorage.getItem(PENDING_CIRCLE) } catch { return }
