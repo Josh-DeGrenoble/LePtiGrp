@@ -15,9 +15,10 @@ const APP = 'android-app'
 const TOKEN = 'widget-token'  // « id du compte:jeton »
 const GLASS = 'widget-glass'
 export type WidgetKind = 'big' | 'day' | 'week'
-/** Fond du widget 4 × 3, à moitié transparent */
-export type Glass = 'black' | 'white'
-export const getGlass = (): Glass => { try { return localStorage.getItem(GLASS) === 'white' ? 'white' : 'black' } catch { return 'black' } }
+/** Fond des widgets : celui du thème (plein), ou noir / blanc à moitié transparent */
+export const GLASSES = ['theme', 'black', 'white'] as const
+export type Glass = typeof GLASSES[number]
+export const getGlass = (): Glass => { try { return GLASSES.find((g) => g === localStorage.getItem(GLASS)) ?? 'theme' } catch { return 'theme' } }
 export const setGlass = (g: Glass) => { try { localStorage.setItem(GLASS, g) } catch { /* rien */ } }
 
 /** Au démarrage : la page a-t-elle été ouverte par l'appli Android ? (Chrome l'indique dans le référent) */

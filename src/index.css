@@ -1960,5 +1960,3 @@ button.chip { font: inherit; font-size: 12px; font-weight: 600; line-height: inh
 .np-dates { padding: 10px 12px 2px; }
 .np-dates .segmented { background: var(--surface2); }
 .np-ok { display: block; overflow: hidden; text-overflow: ellipsis; }
-
-.widget-glass { display: flex; gap: 6px; flex: none; }

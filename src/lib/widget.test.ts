@@ -28,9 +28,9 @@ describe('lien vers les widgets Android', () => {
     const q = parse(widgetIntent('abc', undefined, 'https://x.fr'))
     expect(q.has('lat')).toBe(false); expect(q.has('add')).toBe(false)
   })
-  it('widget 4 × 3 : fond noir par défaut, blanc au choix', () => {
+  it('fond du thème par défaut, noir ou blanc transparent au choix', () => {
     const glass = () => parse(widgetIntent('abc', 'big', 'https://x.fr')).get('glass')
-    expect(glass()).toBe('black')
+    expect(glass()).toBe('theme')
     setGlass('white')
     expect(glass()).toBe('white')
   })

@@ -53,7 +53,7 @@ public class LinkActivity extends Activity {
         String theme = u.getQueryParameter("theme");
         if (theme != null && theme.matches("auto|light|dark")) e.putString("theme", theme);
         String glass = u.getQueryParameter("glass");
-        if (glass != null && glass.matches("black|white")) e.putString("glass", glass);
+        if (glass != null && glass.matches("theme|black|white")) e.putString("glass", glass);
         String lat = u.getQueryParameter("lat"), lon = u.getQueryParameter("lon");
         String num = "-?\\d{1,3}(\\.\\d{1,6})?";
         if (lat != null && lon != null && lat.matches(num) && lon.matches(num)) {

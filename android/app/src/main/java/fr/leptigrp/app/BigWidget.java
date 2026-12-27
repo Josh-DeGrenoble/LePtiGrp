@@ -8,7 +8,7 @@ import android.widget.RemoteViews;
 import java.time.LocalTime;
 import java.util.List;
 
-/** Widget 4 × 3 « Heure et journée » : heure, météo du jour choisi, 7 jours, 4 événements, sur un fond noir ou blanc à moitié transparent */
+/** Widget 4 × 3 « Heure et journée » : heure, météo du jour choisi, 7 jours, 4 événements */
 public class BigWidget extends BaseWidget {
     private static final int[] EVENTS = {R.id.e0, R.id.e1, R.id.e2, R.id.e3};
 
@@ -16,15 +16,12 @@ public class BigWidget extends BaseWidget {
     @Override int defaultHeight() { return 252; }
     @Override void draw(Draw d, Model m) { d.big(m, LocalTime.now()); }
 
-    @Override void images(Context c, RemoteViews v, Store s, Model m, int w, int h) {
-        Draw d = new Draw(c, s, w, h, !s.whiteGlass(), true);
-        draw(d, m);
-        v.setImageViewBitmap(R.id.img, d.bitmap);
-        // l'horloge est une vraie horloge Android (à la minute près), posée sur l'image à la même échelle
+    /** L'horloge est une vraie horloge Android (à la minute près), posée sur l'image à la même échelle */
+    @Override void extras(Context c, RemoteViews v, int w, int h, String theme) {
         float k = Draw.bigScale(w, h), px = c.getResources().getDisplayMetrics().density * k;
         v.setTextViewTextSize(R.id.clock, TypedValue.COMPLEX_UNIT_DIP, 46 * k);
-        v.setTextColor(R.id.clock, s.whiteGlass() ? 0xff16181d : 0xffffffff);
         v.setViewPadding(R.id.clock, Math.round(16 * px), Math.round(10 * px), 0, 0);
+        if (!theme.equals("auto")) v.setTextColor(R.id.clock, theme.equals("light") ? 0xff16181d : 0xffffffff);  // auto : couleur de layout/ ou layout-night/
     }
 
     @Override void zones(Context c, RemoteViews v, Model m, int id) {

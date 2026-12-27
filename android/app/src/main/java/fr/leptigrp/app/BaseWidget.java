@@ -73,18 +73,19 @@ public abstract class BaseWidget extends AppWidgetProvider {
         Store s = new Store(c);
         Model m = new Model(s, id);
         RemoteViews v = new RemoteViews(c.getPackageName(), layout());
-        images(c, v, s, m, w, h);
+        String theme = s.glass().equals("theme") ? s.theme() : s.glass().equals("black") ? "dark" : "light";
+        // thème Auto : les deux images, le téléphone affiche la bonne ; sinon la même des deux côtés
+        android.graphics.Bitmap light = image(c, s, m, w, h, theme.equals("dark"));
+        v.setImageViewBitmap(R.id.img_light, light);
+        v.setImageViewBitmap(R.id.img_dark, theme.equals("auto") ? image(c, s, m, w, h, true) : light);
+        extras(c, v, w, h, theme);
         zones(c, v, m, id);
         return v;
     }
-    void images(Context c, RemoteViews v, Store s, Model m, int w, int h) {
-        String theme = s.theme();
-        // thème Auto : les deux images, le téléphone affiche la bonne ; sinon la même des deux côtés
-        v.setImageViewBitmap(R.id.img_light, image(c, s, m, w, h, theme.equals("dark")));
-        v.setImageViewBitmap(R.id.img_dark, image(c, s, m, w, h, !theme.equals("light")));
-    }
+    /** Ce qui s'ajoute à l'image ; theme : auto | light | dark */
+    void extras(Context c, RemoteViews v, int w, int h, String theme) {}
     private android.graphics.Bitmap image(Context c, Store s, Model m, int w, int h, boolean dark) {
-        Draw d = new Draw(c, s, w, h, dark);
+        Draw d = new Draw(c, s, w, h, dark, !s.glass().equals("theme"));
         draw(d, m);
         return d.bitmap;
     }

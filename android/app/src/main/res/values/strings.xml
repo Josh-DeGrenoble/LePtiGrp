@@ -6,7 +6,7 @@
     <string name="widget_day">Ma journée</string>
     <string name="widget_day_desc">Météo du jour, 7 prochains jours et événements. Touche un jour pour le voir.</string>
     <string name="widget_big">Heure et journée</string>
-    <string name="widget_big_desc">Heure, météo, 7 prochains jours et événements, sur un fond transparent.</string>
+    <string name="widget_big_desc">Heure, météo du jour, 7 prochains jours et événements.</string>
     <string name="widget_week">Ma semaine</string>
     <string name="widget_week_desc">Météo et événements des 7 prochains jours.</string>
 </resources>

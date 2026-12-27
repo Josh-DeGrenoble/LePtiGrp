@@ -135,6 +135,12 @@ public class WidgetTest {
         View v = show(new BigWidget(), 3, 380, 252, "grand-pas-relie");
         assertEquals("widget?new=1", url(v, R.id.e0)); assertEquals("widget?new=1", url(v, R.id.e2)); assertEquals("widget", url(v, R.id.top));
     }
+    @Test public void fonds() throws Exception {
+        for (String g : new String[]{"theme", "black", "white"}) {
+            link("&theme=light&glass=" + g); data();
+            show(new BigWidget(), 3, 380, 252, "fond-4x3-" + g); show(new DayWidget(), 1, 380, 166, "fond-4x2-" + g); show(new WeekWidget(), 2, 380, 92, "fond-4x1-" + g);
+        }
+    }
     @Test public void semaine() throws Exception {
         link(""); data();
         View v = show(new WeekWidget(), 2, 380, 92, "semaine-clair");

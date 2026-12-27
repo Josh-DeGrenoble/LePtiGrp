@@ -93,7 +93,7 @@ final class Draw {
 
         float ey = y2 + (h - y2) / 2 - 2;
         List<Days.Event> evs = Days.on(m.events, d);
-        if (!m.linked) put("Touche ici pour relier ton compte", w / 2, ey + 5, 14, Typeface.DEFAULT_BOLD, c1, Paint.Align.CENTER);
+        if (!m.linked) put("Touche ici pour relier ton compte", w / 2, ey + 5, 14, Typeface.DEFAULT_BOLD, today, Paint.Align.CENTER);
         else if (evs.isEmpty()) put("Rien de prévu", 16, ey + 5, 14, Typeface.DEFAULT, muted, Paint.Align.LEFT);
         else if (evs.size() == 1) event(evs.get(0), d, 16, w - 16, ey, "");
         else {
@@ -238,7 +238,7 @@ final class Draw {
         }
         marks(m, 8, cw, y + 68);
         // la météo reste lisible sans compte : on signale seulement que les événements manquent
-        if (!m.linked) put("Touche pour relier ton compte", w / 2, y + 76, 11, Typeface.DEFAULT_BOLD, c1, Paint.Align.CENTER);
+        if (!m.linked) put("Touche pour relier ton compte", w / 2, y + 76, 11, Typeface.DEFAULT_BOLD, today, Paint.Align.CENTER);
     }
 
     // ---------- Communs ----------

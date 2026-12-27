@@ -23,8 +23,8 @@ final class Store {
 
     String token() { return p.getString("token", null); }
     boolean hasCity() { return p.contains("lat"); }
-    /** Fond du widget 4 × 3 : noir (défaut) ou blanc */
-    boolean whiteGlass() { return "white".equals(p.getString("glass", null)); }
+    /** Fond des widgets : theme (plein, clair ou sombre), ou black / white (à moitié transparent) */
+    String glass() { return p.getString("glass", "theme"); }
     String theme() { return p.getString("theme", "auto"); }
 
     int color(String key, String def) {

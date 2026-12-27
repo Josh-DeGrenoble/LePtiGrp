@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Image dessinée par Draw.big(), horloge Android par-dessus, puis zones transparentes à toucher (70 + 52, 68, 62 = proportions du dessin) -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent">
-    <ImageView android:id="@+id/img" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:importantForAccessibility="no" />
+    <ImageView android:id="@+id/img_light" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:importantForAccessibility="no" android:visibility="visible" />
+    <ImageView android:id="@+id/img_dark" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:importantForAccessibility="no" android:visibility="gone" />
     <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
-        <TextClock android:id="@+id/clock" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="70" android:gravity="center_vertical|left" android:includeFontPadding="false" android:maxLines="1" android:format12Hour="HH:mm" android:format24Hour="HH:mm" android:fontFamily="@font/sora_bold" android:textColor="#ffffff" />
+        <TextClock android:id="@+id/clock" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="70" android:gravity="center_vertical|left" android:includeFontPadding="false" android:maxLines="1" android:format12Hour="HH:mm" android:format24Hour="HH:mm" android:fontFamily="@font/sora_bold" android:textColor="#16181d" />
         <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="182" />
     </LinearLayout>
     <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
