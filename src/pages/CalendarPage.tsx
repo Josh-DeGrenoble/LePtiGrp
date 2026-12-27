@@ -60,7 +60,7 @@ export default function CalendarPage() {
   const [files, setFiles] = useState<NewFile[]>([])
   const [busy, setBusy] = useState(false)
   const startNew = (day: string | null, q = '', conv: string | null = null) => {
-    setForm({ title: q, day: day ? new Date(`${day}T00:00:00`) : null, end: null, time: '', place: '', repeat: null, until: null, notes: '', flex: false, remind: null })
+    setForm({ title: q, day: day ? new Date(`${day}T00:00:00`) : null, end: null, time: '', place: '', repeat: null, until: null, notes: '', flex: false, birthday: false, remind: null })
     setShare({ mode: conv ? 'conv' : 'me', conv, ids: [] }); setFiles([])
   }
   useEffect(() => { if (isNew) startNew(params.get('day') ?? today, params.get('q') ?? '', params.get('conv')) }, [isNew]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -77,7 +77,7 @@ export default function CalendarPage() {
     try {
       const item = await createTool('calendar', {
         title: form.title.trim(), day: ymd(form.day), ...(form.end && { end_day: ymd(form.end) }), at_time: form.time || null, place: form.place.trim() || null,
-        repeat: form.repeat, repeat_until: form.repeat ? form.until : null, ...(form.notes.trim() && { notes: form.notes.trim() }), ...(form.flex && { flex: true }),
+        repeat: form.repeat, repeat_until: form.repeat ? form.until : null, ...(form.notes.trim() && { notes: form.notes.trim() }), ...(form.flex && { flex: true }), ...(form.birthday && { is_birthday: true }),
       }, share, me)
       if (form.remind) {
         const err = await saveReminder(item.id, me, form.remind)
@@ -112,10 +112,12 @@ export default function CalendarPage() {
   const convName = new Map(convs.map((c) => [c.id, c.name ?? 'Discussion']))
   const refused = (e: Row) => e.event_replies.some((r) => r.user_id === me && !r.going)
   const Scope = ({ e }: { e: Row }) => {
-    const k = calKind(e)
-    if (k === 'birthday') return <span className="event-scope"><IconGift size={13} />Anniversaire</span>
+    // événement marqué « Anniversaire » : le cadeau, avec le nom de la conv ou des amis s'il est partagé
+    const gift = calKind(e) === 'birthday'
+    const k = e.birthday ? 'birthday' : calKind({ ...e, is_birthday: false })
+    if (gift && (k === 'birthday' || k === 'solo')) return <span className="event-scope"><IconGift size={13} />Anniversaire</span>
     return <span className="event-scope">
-      {k === 'conv' ? <IconUsers size={13} /> : k === 'friends' ? <IconUserPlus size={13} /> : <IconUser size={13} />}
+      {gift ? <IconGift size={13} /> : k === 'conv' ? <IconUsers size={13} /> : k === 'friends' ? <IconUserPlus size={13} /> : <IconUser size={13} />}
       {k === 'conv' ? convName.get(e.conversation_id!) ?? 'Conversation' : k === 'friends' ? `${e.participants.length - 1} ami${e.participants.length > 2 ? 's' : ''}` : 'Perso'}
     </span>
   }

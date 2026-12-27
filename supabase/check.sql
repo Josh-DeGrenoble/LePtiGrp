@@ -236,6 +236,7 @@ with c(ordre, fichier, type, a, b) as (values
   (55, 'notifs.sql',        'trg',    'on_reaction_push', null), (55, 'notifs.sql', 'fn', 'unread_counts', null),
   (55, 'notifs.sql',        'noexec', 'public.notif_read(uuid, uuid, timestamp with time zone)', null),
   (55, 'notifs.sql',        'noexec', 'public.notif_reply(uuid, uuid, integer, uuid, text, timestamp with time zone)', null),
+  (56, 'event-birthday.sql', 'col', 'events', 'is_birthday'), (56, 'event-birthday.sql', 'upd', 'events', 'is_birthday'),
 
   -- contrôles généraux (pas un fichier) : toutes les tables protégées par RLS, aucun compte de test (outils/seed.sql)
   (99, 'contrôles généraux', 'rls', 'public', null), (99, 'contrôles généraux', 'notest', null, null),

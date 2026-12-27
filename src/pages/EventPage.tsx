@@ -48,7 +48,7 @@ export default function EventPage() {
   const online = useOnline()
   const [editing, setEditing] = useState(false)
   const [adding, setAdding] = useState(false)
-  const [form, setForm] = useState<EventFields>({ title: '', day: null, end: null, time: '', place: '', repeat: null, until: null, notes: '', flex: false, remind: null })
+  const [form, setForm] = useState<EventFields>({ title: '', day: null, end: null, time: '', place: '', repeat: null, until: null, notes: '', flex: false, birthday: false, remind: null })
   const people = usePeople(ev)
   const [remind, setRemind] = useReminder(id, me)
   const [remindForm, setRemindForm] = useState<{ v: Remind } | null>(null)
@@ -101,7 +101,7 @@ export default function EventPage() {
     if (error) { setReplies(prev); notify(errMsg(error)) }
   }
 
-  const fieldsOf = (e: NonNullable<typeof ev>): EventFields => ({ title: e.title, day: new Date(`${e.day}T00:00:00`), end: e.end_day ? new Date(`${e.end_day}T00:00:00`) : null, time: e.at_time?.slice(0, 5) ?? '', place: e.place ?? '', repeat: e.repeat ?? null, until: e.repeat_until ?? null, notes: e.notes ?? '', flex: !!e.flex, remind })
+  const fieldsOf = (e: NonNullable<typeof ev>): EventFields => ({ title: e.title, day: new Date(`${e.day}T00:00:00`), end: e.end_day ? new Date(`${e.end_day}T00:00:00`) : null, time: e.at_time?.slice(0, 5) ?? '', place: e.place ?? '', repeat: e.repeat ?? null, until: e.repeat_until ?? null, notes: e.notes ?? '', flex: !!e.flex, birthday: !!e.is_birthday, remind })
   const startEdit = () => {
     if (!ev) return
     setForm(fieldsOf(ev))
@@ -114,7 +114,8 @@ export default function EventPage() {
     const patch = { title: form.title.trim(), day: ymd(form.day!), ...((form.end || ev?.end_day) && { end_day: form.end ? ymd(form.end) : null }), at_time: form.time || null, place: form.place.trim() || null, repeat: form.repeat, repeat_until: form.repeat ? form.until : null,
       // notes (event-notes.sql) : envoyées seulement si remplies ou déjà là (base pas encore à jour = pas d'erreur)
       ...((form.notes.trim() || ev?.notes) && { notes: form.notes.trim() || null }),
-      ...((form.flex || ev?.flex) && { flex: form.flex }) }
+      ...((form.flex || ev?.flex) && { flex: form.flex }),
+      ...((form.birthday || ev?.is_birthday) && { is_birthday: form.birthday }) }
     const { error } = await dbWrite({ table: 'events', op: 'update', values: patch, match: { id } })
     if (error) return notify(errMsg(error))
     setEv((e) => { const n = e && { ...e, ...patch }; writeCache(`event:${id}`, n); return n }); setEditing(false)
@@ -151,7 +152,7 @@ export default function EventPage() {
           <span>
             <b>{ev.title}</b>
             <span className="muted">{eventWhen(ev.day, ev.at_time, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }, ev.end_day)}</span>
-            {ev.repeat && <span className="muted">🔁 {repeatLabel(ev)}</span>}
+            {ev.repeat && <span className="muted">{ev.is_birthday ? '🎁 Anniversaire · ' : '🔁 '}{repeatLabel(ev)}</span>}
             {ev.place && <span className="muted">📍 {linkify(ev.place, 'p', true)}</span>}
           </span>
         </button>

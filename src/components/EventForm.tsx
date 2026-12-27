@@ -2,7 +2,7 @@ import { useSwipeX } from '../lib/swipeX'
 import { useState, type ReactNode } from 'react'
 import { LimitedInput } from './LimitedInput'
 import { DatePicker } from './DatePicker'
-import { IconBack, IconCalendar, IconClock, IconPencil, IconPinMap, IconRepeat } from './Icons'
+import { IconBack, IconCalendar, IconClock, IconGift, IconPencil, IconPinMap, IconRepeat } from './Icons'
 import { ReminderPicker } from './ReminderPicker'
 import type { Remind } from '../lib/eventReminder'
 import { REPEATS } from '../lib/tools'
@@ -11,6 +11,8 @@ import type { Repeat } from '../lib/supabase'
 export type EventFields = { title: string; day: Date | null; end: Date | null; time: string; place: string; repeat: Repeat | null; until: string | null; notes: string
   /** chacun ses heures : pas d'heure fixe, chacun dit de quelle heure à quelle heure il vient */
   flex: boolean
+  /** anniversaire (seulement si répété chaque année) : prend la couleur des anniversaires */
+  birthday: boolean
   /** mon rappel (chacun le sien) : minutes avant, null = aucun */
   remind: Remind }
 
@@ -90,11 +92,16 @@ export function EventForm({ value, onChange, children }: { value: EventFields; o
         <label className="ef-row">
           <IconRepeat size={20} /><span className="ef-label">Répéter</span>
           <select className="repeat-select" value={value.repeat ?? ''} aria-label="Récurrence"
-            onChange={(e) => set({ repeat: (e.target.value || null) as Repeat | null, ...(!e.target.value && { until: null }) })}>
+            onChange={(e) => set({ repeat: (e.target.value || null) as Repeat | null, ...(!e.target.value && { until: null }), ...(e.target.value !== 'year' && { birthday: false }) })}>
             <option value="">Une fois</option>
             {REPEATS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
           </select>
         </label>
+        {value.repeat === 'year' && <label className="ef-row toggle-row">
+          <IconGift size={20} /><span className="ef-label">Anniversaire</span>
+          <input type="checkbox" checked={value.birthday} onChange={(e) => set({ birthday: e.target.checked })} />
+          <span className="toggle" />
+        </label>}
         {value.repeat && <label className="ef-row">
           <span className="ef-label muted">Jusqu'au (facultatif)</span>
           <input type="date" value={value.until ?? ''} min={value.day ? ymd(value.day) : undefined} onChange={(e) => set({ until: e.target.value || null })} />
