@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Android 13+ : les notifs de LePtiGrp s'affichent au nom de cette appli (DelegationService) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:allowBackup="false"
@@ -18,6 +20,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Liens du site (vérifiés par assetlinks.json) : sans ce filtre, Chrome ouvre les notifs chez lui au lieu de l'appli -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="@string/host" />
+            </intent-filter>
             <meta-data android:name="android.support.customtabs.trusted.DEFAULT_URL" android:value="@string/site" />
             <meta-data android:name="android.support.customtabs.trusted.STATUS_BAR_COLOR" android:resource="@color/bar" />
             <meta-data android:name="android.support.customtabs.trusted.STATUS_BAR_COLOR_DARK" android:resource="@color/bar_dark" />
@@ -29,6 +38,16 @@
         <activity android:name="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity" android:exported="false">
             <meta-data android:name="android.support.customtabs.trusted.MANAGE_SPACE_URL" android:value="@string/site" />
         </activity>
+
+        <!-- Chrome confie à l'appli l'affichage des notifs du site, et ouvre donc l'appli quand on les touche -->
+        <service android:name="com.google.androidbrowserhelper.trusted.DelegationService" android:exported="true">
+            <meta-data android:name="android.support.customtabs.trusted.SMALL_ICON" android:resource="@drawable/ic_notif" />
+            <intent-filter>
+                <action android:name="android.support.customtabs.trusted.TRUSTED_WEB_ACTIVITY_SERVICE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
+        <activity android:name="com.google.androidbrowserhelper.trusted.NotificationPermissionRequestActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <!-- Reçoit le jeton et les réglages envoyés par la page /widget (src/lib/widget.ts) -->
         <activity android:name=".LinkActivity" android:exported="true" android:excludeFromRecents="true" android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar">

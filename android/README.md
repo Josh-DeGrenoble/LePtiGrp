@@ -13,6 +13,10 @@ Le contenu de LePtiGrp se met à jour tout seul. Il ne faut une nouvelle version
 La page `/widget` (src/lib/widget.ts) envoie à l'appli un jeton, la ville, le thème et les couleurs par un lien `intent:`.
 Le jeton ne permet que de lire les événements des 7 prochains jours, et de lire et cocher les pense-bêtes choisis (supabase/widget.sql).
 
+## Notifs
+Chrome reçoit les notifs et les confie à l'appli (`DelegationService`), qui les affiche. Les toucher ouvre l'appli grâce au filtre de liens `https` vérifié par `assetlinks.json`.
+Une ancienne version installée depuis Chrome (« Ajouter à l'écran d'accueil ») garde la priorité : il faut la désinstaller.
+
 ## Construire
 SDK Android 36, JDK 17 ou plus, Gradle 8.14 :
 

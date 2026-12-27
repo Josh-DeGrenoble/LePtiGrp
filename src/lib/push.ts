@@ -82,10 +82,10 @@ export async function testPush(retry = true): Promise<string> {
     await save(fresh)
     return testPush(false)
   }
-  if (r.sent) return `Notification envoyée à ${r.sent} appareil${r.sent > 1 ? 's' : ''}${r.dead?.length ? ` (${r.dead.length} ancien${r.dead.length > 1 ? 's' : ''} abonnement${r.dead.length > 1 ? 's' : ''} expiré${r.dead.length > 1 ? 's' : ''} supprimé${r.dead.length > 1 ? 's' : ''})` : ''}. Si rien n'arrive, vérifie que Chrome a le droit d'afficher les notifications (réglages Android).`
+  if (r.sent) return `Notification envoyée à ${r.sent} appareil${r.sent > 1 ? 's' : ''}${r.dead?.length ? ` (${r.dead.length} ancien${r.dead.length > 1 ? 's' : ''} abonnement${r.dead.length > 1 ? 's' : ''} expiré${r.dead.length > 1 ? 's' : ''} supprimé${r.dead.length > 1 ? 's' : ''})` : ''}. Si rien n'arrive, vérifie que LePtiGrp (ou Chrome) a le droit d'afficher les notifications (réglages Android).`
   if (r.errors.some((e) => e.startsWith('403') || e.startsWith('401'))) return 'Clés VAPID différentes entre l\'appli (Vercel) et la fonction « push » : vérifie VITE_VAPID_PUBLIC_KEY et VAPID_PUBLIC_KEY.'
   if (r.errors.length) return `Envoi refusé : ${r.errors[0]}`
-  return `Notification envoyée à ${r.sent} appareil${r.sent > 1 ? 's' : ''}. Si rien n'arrive, vérifie que Chrome a le droit d'afficher les notifications (réglages Android).`
+  return `Notification envoyée à ${r.sent} appareil${r.sent > 1 ? 's' : ''}. Si rien n'arrive, vérifie que LePtiGrp (ou Chrome) a le droit d'afficher les notifications (réglages Android).`
 }
 
 /** Appli vraiment à l'écran : visible ET au premier plan. Téléphone verrouillé avec l'appli ouverte, Android la dit
