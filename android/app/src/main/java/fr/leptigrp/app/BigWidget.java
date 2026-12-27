@@ -30,15 +30,15 @@ public class BigWidget extends BaseWidget {
         else opens(c, v, R.id.top, "widget", "Choisir la ville de la météo");
         for (int i = 0; i < Days.COUNT; i++) selects(c, v, DAY_ZONES[i], id, i, m.label(i));
         for (int z : EVENTS) v.setViewVisibility(z, View.GONE);
-        List<Model.Next> evs = m.next();
+        List<Days.Event> evs = Days.on(m.events, m.day(m.sel));
         // une ligne par événement (cases de gauche, sur toute la largeur), ou 2 colonnes à partir de 3
         if (!m.linked) for (int i = 0; i < 4; i += 2) opens(c, v, EVENTS[i], "widget?new=1", "Relier mon compte");
         else if (evs.isEmpty()) for (int i = 0; i < 4; i += 2) opens(c, v, EVENTS[i], list, "Ouvrir le calendrier");
-        else if (evs.size() <= 2) for (int i = 0; i < evs.size(); i++) opens(c, v, EVENTS[i * 2], "calendar/" + evs.get(i).e.id, evs.get(i).e.title);
+        else if (evs.size() <= 2) for (int i = 0; i < 2; i++) { Days.Event e = evs.get(Math.min(i, evs.size() - 1)); opens(c, v, EVENTS[i * 2], "calendar/" + e.id, e.title); }
         else for (int i = 0; i < 4; i++) {
             if (i >= evs.size()) opens(c, v, EVENTS[i], list, "Ouvrir le calendrier");
             else if (i == 3 && evs.size() > 4) opens(c, v, EVENTS[i], list, "Tous les événements du jour");
-            else opens(c, v, EVENTS[i], "calendar/" + evs.get(i).e.id, evs.get(i).e.title);
+            else opens(c, v, EVENTS[i], "calendar/" + evs.get(i).id, evs.get(i).title);
         }
     }
 }

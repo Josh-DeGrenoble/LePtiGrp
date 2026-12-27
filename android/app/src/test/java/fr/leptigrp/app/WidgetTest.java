@@ -107,11 +107,16 @@ public class WidgetTest {
     private String url(View v, int zone) { return clicked(v, zone).getDataString().replace("https://le-pti-grp.vercel.app/", ""); }
     @Test public void grand() throws Exception {
         link("&glass=black"); data();
-        // 1 seul événement aujourd'hui : complété par le suivant, sur 2 lignes entières
+        // seulement les événements du jour choisi, jamais ceux des jours suivants
         View v = show(new BigWidget(), 3, 380, 252, "grand-noir");
-        assertEquals("calendar/e1", url(v, R.id.e0)); assertEquals("calendar/e2", url(v, R.id.e2));
+        assertEquals("calendar/e1", url(v, R.id.e0)); assertEquals("calendar/e1", url(v, R.id.e2));
         assertEquals(View.GONE, v.findViewById(R.id.e1).getVisibility()); assertEquals(View.GONE, v.findViewById(R.id.e3).getVisibility());
         assertEquals("meteo/" + day(0), url(v, R.id.top));
+        s.select(3, 3);
+        v = show(new BigWidget(), 3, 380, 252, "grand-2");
+        assertEquals("calendar/e3", url(v, R.id.e0)); assertEquals("calendar/e4", url(v, R.id.e2));
+        s.select(3, 6);
+        assertEquals("calendar?day=" + day(6), url(show(new BigWidget(), 3, 380, 252, "grand-vide"), R.id.e0));
         s.select(3, 5);  // 3 événements : 2 colonnes
         v = show(new BigWidget(), 3, 380, 252, "grand-choisi");
         assertEquals("calendar/e7", url(v, R.id.e2)); assertEquals("calendar?day=" + day(5), url(v, R.id.e3));
