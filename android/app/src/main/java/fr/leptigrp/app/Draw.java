@@ -123,7 +123,7 @@ final class Draw {
             Wx[] hours = m.weather.hours.get(d);
             if (hours != null) { bar(Wx.segments(hours), 16, w - 16, bar); onBar(m, d, now, Wx.segments(hours), 16, w - 16, bar); }
         } else put(!m.city ? "Touche ici pour choisir ta ville" : "La météo arrive…", w / 2, bar + 5, 14, Typeface.DEFAULT, muted, Paint.Align.CENTER);
-        calendar(m, y2 + (y3 - y2 - 60) / 2);
+        calendar(m, y2 + (y3 - y2 - 60) / 2 + 3);
 
         float line = 25 * unit, room = h - 6 - y3, ey = y3 + room / 2 - line / 2, half = w / 2;
         List<Days.Event> evs = Days.on(m.events, d);
@@ -162,21 +162,36 @@ final class Draw {
             last = x;
         }
     }
-    /** Les 7 jours : le jour choisi est plein, aujourd'hui est entouré */
+    /** Les 7 jours et leur temps (sans températures) : le jour choisi a sa date sur fond plein, aujourd'hui est en couleur.
+     *  Sans météo, le numéro prend la place du logo. */
     private void calendar(Model m, float y) {
         float cw = (w - 20) / 7;
         for (int i = 0; i < 7; i++) {
+            LocalDate d = m.day(i);
+            Wx wx = m.weather.days.get(d);
             float cx = 10 + cw * (i + .5f);
             boolean on = i == m.sel, today = i == 0;
-            put(name(m.day(i)), cx, y + 10, 12, on || today ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT, on || today ? this.today : muted, Paint.Align.CENTER);
-            p.setColor(on ? c1 : surface);
-            c.drawCircle(cx, y + 31, 16, p);
-            if (today && !on) {
-                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor(c1);
-                c.drawCircle(cx, y + 31, 15, p);
-                p.setStyle(Paint.Style.FILL);
+            Typeface f = on || today ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT;
+            if (wx == null) {
+                put(name(d), cx, y + 10, 12, f, on || today ? this.today : muted, Paint.Align.CENTER);
+                p.setColor(on ? c1 : surface);
+                c.drawCircle(cx, y + 31, 16, p);
+                if (today && !on) {
+                    p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor(c1);
+                    c.drawCircle(cx, y + 31, 15, p);
+                    p.setStyle(Paint.Style.FILL);
+                }
+                put(String.valueOf(d.getDayOfMonth()), cx, y + 36, 14, bold, on ? on1 : text, Paint.Align.CENTER);
+                continue;
             }
-            put(String.valueOf(m.day(i).getDayOfMonth()), cx, y + 36, 14, bold, on ? on1 : text, Paint.Align.CENTER);
+            String label = name(d) + " " + d.getDayOfMonth();
+            if (on) {
+                t.setTypeface(f); t.setTextSize(12);
+                float half = Math.min(cw / 2, t.measureText(label) / 2 + 6);
+                p.setColor(c1); c.drawRoundRect(cx - half, y - 3, cx + half, y + 14, 8.5f, 8.5f, p);
+            }
+            put(label, cx, y + 10, 12, f, on ? on1 : today ? this.today : muted, Paint.Align.CENTER);
+            icon(wx, cx - 15, y + 16, 30);
         }
         marks(m, 10, cw, y + 49);
     }
