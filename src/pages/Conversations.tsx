@@ -9,7 +9,7 @@ import { useMe } from '../lib/auth'
 import { norm, shortDate, deletedLabel, toolLine, fileLabel } from '../lib/format'
 import { Screen } from '../components/Layout'
 import { Avatar } from '../components/Avatar'
-import { IconGear, IconPlus, IconUser, IconStar, IconSearch, IconChat, IconUserPlus, IconImage, IconPlay, IconClock } from '../components/Icons'
+import { IconGear, IconPlus, IconUser, IconStar, IconSearch, IconCalendarPlus, IconChat, IconUserPlus, IconImage, IconPlay, IconClock } from '../components/Icons'
 import { useUnseen, markSnapsSeen } from '../lib/snaps'
 import { SnapViewer, type Snap } from '../components/SnapViewer'
 import { EmptyState } from '../components/EmptyState'
@@ -22,7 +22,6 @@ import { useLongPress } from '../components/useLongPress'
 import { useDecrypted, type CipherRow } from '../lib/e2ee'
 import { WeekStrip } from '../components/WeekStrip'
 import { useHomeCalendar } from '../lib/homeStrip'
-import { ToolFan } from '../components/ToolFan'
 import { HomeCamera } from '../components/HomeCamera'
 
 export default function Conversations() {
@@ -156,7 +155,7 @@ export default function Conversations() {
       </section>}
       {q && shown.length === 0 && <p className="empty">Aucune discussion trouvée.</p>}
       <Link to="/new" className="fab home-plus" aria-label="Nouveau groupe"><IconPlus size={32} /></Link>
-      <ToolFan />
+      <Link to="/calendar/new" state={{ from: '/', root: '/' }} className="fab event-fab" aria-label="Nouvel événement"><IconCalendarPlus size={28} /></Link>
       <HomeCamera convs={convs} me={me} />
       <SnapViewer snaps={snaps} onClose={() => setSnaps(null)} />
 
