@@ -223,6 +223,9 @@ with c(ordre, fichier, type, a, b) as (values
   (50, 'list_members.sql',  'fn',     'edit_list_participants', null),
   (51, 'widget.sql',        'table',  'widget_tokens', null), (51, 'widget.sql', 'fn', 'widget_link', null),
   (51, 'widget.sql',        'fn',     'widget_unlink', null), (51, 'widget.sql', 'anonexec', 'public.widget_events(text, date)', null),
+  (52, 'list_photos.sql',   'table',  'list_photos', null), (52, 'list_photos.sql', 'svc', 'list_photos', null),
+  (52, 'list_photos.sql',   'trg',    'list_photos_guard', null), (52, 'list_photos.sql', 'trg', 'on_list_photos_deleted', null),
+  (52, 'list_photos.sql',   'pub',    'list_photos', null), (52, 'list_photos.sql', 'src', 'orphan_files', 'list_photos'),
 
   -- contrôles généraux (pas un fichier) : toutes les tables protégées par RLS, aucun compte de test (outils/seed.sql)
   (99, 'contrôles généraux', 'rls', 'public', null), (99, 'contrôles généraux', 'notest', null, null),

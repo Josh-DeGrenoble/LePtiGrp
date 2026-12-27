@@ -505,6 +505,20 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--primary); 
 .note-cat.open svg { transform: rotate(270deg); }
 .note-cat span { flex: 1; }
 .note-cat small { font-weight: 600; }
+.note-cat-line { display: flex; align-items: center; padding-top: 8px; }
+.note-cat-line .note-cat { min-width: 0; padding: 10px 4px; }
+/* même colonne que les cases des éléments */
+.cat-check { flex: none; display: grid; padding: 8px 8px 8px 5px; cursor: pointer; }
+.cat-check input { width: 22px; height: 22px; border-radius: 6px; }
+/* photos : vignette au bout d'un élément, bande en haut pour tout le pense-bête */
+.note-line { display: flex; align-items: center; gap: 8px; }
+.note-photo { position: relative; border-radius: 10px; overflow: hidden; }
+.note-thumb .note-photo { width: 44px; }
+.note-thumb .grid-more { inset: auto 0 0 auto; padding: 0 5px; border-radius: 8px 0 0; font-size: 12px; line-height: 18px; background: #000a; }
+.note-strip { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0 10px; }
+.note-strip .note-photo { width: 96px; flex: none; }
+.note-photo-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+.note-photo-del { position: absolute; top: 4px; right: 4px; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; background: #0009; color: #fff; }
 
 /* Pense-bête : mode édition */
 .note-editor { padding-bottom: 8px; }
@@ -521,6 +535,12 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--primary); 
 .qty-pill { font-size: 13px; font-weight: 700; padding: 6px 10px; border-radius: 99px; background: var(--surface); color: var(--muted); flex: none; max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .qty-pill.set { background: var(--mention); color: var(--primary); }
 .edit-item > input.qty-input, .edit-add input.qty-input { flex: none; width: 92px; padding: 8px 6px; text-align: center; }
+.edit-item:has(.edit-photo) { gap: 4px; }
+.edit-item:has(.edit-photo) > input.qty-input { width: 62px; }
+.edit-item:has(.edit-photo) > .icon-btn { width: 32px; }
+.edit-photo { position: relative; color: var(--muted); }
+.edit-photo.has { color: var(--primary); }
+.edit-photo small { position: absolute; top: 2px; right: 0; font-size: 11px; font-weight: 700; }
 .edit-add { display: flex; align-items: center; gap: 8px; padding: 4px 0 4px 8px; color: var(--muted); }
 .edit-add input { background: transparent; border-style: dashed; padding: 8px 10px; }
 .edit-add.next { cursor: text; animation: fade .15s; }

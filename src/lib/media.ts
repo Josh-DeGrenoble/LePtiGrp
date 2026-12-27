@@ -148,8 +148,9 @@ function thumbnail(src: CanvasImageSource, w: number, h: number) {
 }
 
 /** Chiffre la photo et l'envoie ; renvoie la référence à mettre dans le message.
- *  hd = « Qualité d'origine » : définition gardée (HD_MAX), JPEG 0,92 ; sinon 1600 px en WebP (façon WhatsApp). */
-export async function uploadPhoto(conv: string, clientId: string, source: HTMLCanvasElement, hd = false): Promise<PhotoRef> {
+ *  hd = « Qualité d'origine » : définition gardée (HD_MAX), JPEG 0,92 ; sinon 1600 px en WebP (façon WhatsApp).
+ *  upsert false : jamais d'écrasement (photos des pense-bêtes, sans droit de modification sur le stockage). */
+export async function uploadPhoto(conv: string, clientId: string, source: HTMLCanvasElement, hd = false, upsert = true): Promise<PhotoRef> {
   if (!navigator.onLine) throw new Error('Il faut du réseau pour envoyer une photo.')
   await ready()
   const canvas = shrink(source, hd ? HD_MAX : MAX)
@@ -157,7 +158,7 @@ export async function uploadPhoto(conv: string, clientId: string, source: HTMLCa
   const bytes = new Uint8Array(await blob.arrayBuffer())
   const { key, data } = sealFile(bytes)
   const path = `${conv}/${clientId}`
-  const { error } = await supabase.storage.from(BUCKET).upload(path, new Blob([data as BlobPart]), { contentType: 'application/octet-stream', upsert: true })
+  const { error } = await supabase.storage.from(BUCKET).upload(path, new Blob([data as BlobPart]), { contentType: 'application/octet-stream', upsert })
   if (error) throw error
   const ref: PhotoRef = { path, k: key, w: canvas.width, h: canvas.height, th: thumbnail(canvas, canvas.width, canvas.height), ...(blob.type === 'image/webp' ? { t: 'webp' as const } : {}) }
   urls.set(path, URL.createObjectURL(new Blob([bytes as BlobPart], { type: blob.type })))  // déjà en clair ici : pas besoin de la retélécharger
