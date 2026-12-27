@@ -23,10 +23,11 @@ import java.util.Locale;
 
 /** Dessine les widgets (unités = dp, réduites si la case est petite). Couleurs et icônes de l'appli web. */
 final class Draw {
+    private static final Typeface MEDIUM = Typeface.create("sans-serif-medium", Typeface.NORMAL);
     final Bitmap bitmap;
     private final Canvas c;
     private final float W, H;
-    private final boolean dark, clear;
+    private final boolean dark, clear, glass;
     private final int today;
     private final int bg, surface, text, muted, solo, c1, c2, c3, on1, danger;
     private final Typeface bold;
@@ -38,7 +39,8 @@ final class Draw {
     Draw(Context x, Store s, int widthDp, int heightDp, boolean night) {
         String back = s.p.getString("back", "plein");
         clear = back.equals("clear");
-        boolean smoke = back.equals("smoke"), milk = back.equals("milk"), glass = clear || smoke || milk, dark = glass ? !milk : night;
+        glass = !back.equals("plein");
+        boolean smoke = back.equals("smoke"), milk = back.equals("milk"), dark = glass ? !milk : night;
         this.dark = dark;
         W = widthDp; H = heightDp;
         float density = x.getResources().getDisplayMetrics().density;
@@ -47,9 +49,9 @@ final class Draw {
         bitmap = Bitmap.createBitmap(Math.max(1, Math.round(widthDp * k)), Math.max(1, Math.round(heightDp * k)), Bitmap.Config.ARGB_8888);
         c = new Canvas(bitmap);
         c.scale(k, k);
-        bg = Color.parseColor(clear ? "#00000000" : smoke ? "#7a0b0e14" : milk ? "#b3ffffff" : dark ? "#111318" : "#ffffff");
+        bg = Color.parseColor(clear ? "#00000000" : smoke ? "#80000000" : milk ? "#80ffffff" : dark ? "#111318" : "#ffffff");
         surface = Color.parseColor(clear ? "#59000000" : smoke ? "#33ffffff" : milk ? "#8cffffff" : dark ? "#1c1f26" : "#f2f3f5");
-        text = Color.parseColor(glass && dark ? "#ffffff" : dark ? "#eceef2" : "#16181d"); muted = Color.parseColor(glass ? dark ? "#e6eaf0" : "#3a414d" : dark ? "#9aa1ad" : "#6b7280");
+        text = Color.parseColor(glass && dark ? "#ffffff" : dark ? "#eceef2" : "#16181d"); muted = Color.parseColor(glass ? dark ? "#f3f5f8" : "#1f242d" : dark ? "#9aa1ad" : "#6b7280");
         danger = Color.parseColor(dark ? "#fb7185" : "#e11d48");
         c1 = s.color("c1", "#1a8cc2");
         int a = s.color("c2", "#2f7d5b"), b = s.color("c3", "#d4901a");
@@ -89,7 +91,58 @@ final class Draw {
             if (hours != null) bar(Wx.segments(hours), x, w - 18, mid);
         } else put(!m.city ? "Touche ici pour choisir ta ville" : "La météo arrive…", w / 2, mid + 5, 14, Typeface.DEFAULT, muted, Paint.Align.CENTER);
 
-        float cw = (w - 20) / 7, y = y1 + (y2 - y1 - 60) / 2;
+        calendar(m, y1 + (y2 - y1 - 60) / 2);
+
+        float ey = y2 + (h - y2) / 2 - 2;
+        List<Days.Event> evs = Days.on(m.events, d);
+        if (!m.linked) put("Touche ici pour relier ton compte", w / 2, ey + 5, 14, Typeface.DEFAULT_BOLD, c1, Paint.Align.CENTER);
+        else if (evs.isEmpty()) put("Rien de prévu", 16, ey + 5, 14, Typeface.DEFAULT, muted, Paint.Align.LEFT);
+        else if (evs.size() == 1) event(evs.get(0), d, 16, w - 16, ey, "");
+        else {
+            float half = w / 2;
+            event(evs.get(0), d, 16, half - 8, ey, "");
+            event(evs.get(1), d, half + 6, w - 16, ey, evs.size() > 2 ? "+" + (evs.size() - 2) : "");
+        }
+    }
+
+    // ---------- 4 × 3 : heure, météo, calendrier, événements à venir ----------
+    void big(Model m, String time) {
+        fit(320, 236, 1.25f);
+        float unit = h / 252, y1 = 70 * unit, y2 = 122 * unit, y3 = 190 * unit;
+        LocalDate d = m.day(m.sel);
+        Wx wx = m.weather.days.get(d);
+        float mid = y1 / 2 + 5;
+        put(time, 16, mid + 17, 46, bold, text, Paint.Align.LEFT);
+        if (wx != null) {
+            float x = w - 16;
+            x -= put(wx.max + "°", x, mid + 10, 28, bold, text, Paint.Align.RIGHT) + 5;
+            x -= put(wx.min + "° /", x, mid + 10, 18, Typeface.DEFAULT, muted, Paint.Align.RIGHT) + 6;
+            icon(wx, x - 42, mid - 21, 42);
+            Wx[] hours = m.weather.hours.get(d);
+            if (hours != null) bar(Wx.segments(hours), 16, w - 16, y1 + (y2 - y1) / 2);
+        } else put(!m.city ? "Touche ici pour choisir ta ville" : "La météo arrive…", w / 2, y1 + (y2 - y1) / 2 + 5, 14, Typeface.DEFAULT, muted, Paint.Align.CENTER);
+        calendar(m, y2 + (y3 - y2 - 60) / 2);
+
+        float line = 25, ey = y3 + (h - 6 - y3 - line) / 2;
+        if (!m.linked) { put("Touche ici pour relier ton compte", w / 2, ey + line / 2 + 5, 14, Typeface.DEFAULT_BOLD, today, Paint.Align.CENTER); return; }
+        // d'abord le jour choisi, puis les suivants jusqu'à remplir les 2 lignes
+        List<Days.Event> seen = new java.util.ArrayList<>();
+        for (int i = m.sel; i < Days.COUNT; i++) for (Days.Event e : Days.on(m.events, m.day(i))) {
+            if (seen.size() == 2 || seen.contains(e)) continue;
+            event(e, m.day(i), 16, w - 16, ey + line * seen.size(), "", i == m.sel ? "" : dayName(m.day(i)));
+            seen.add(e);
+        }
+        if (seen.isEmpty()) put("Rien de prévu", 16, ey + line / 2 + 5, 14, Typeface.DEFAULT, muted, Paint.Align.LEFT);
+    }
+    /** « Lun. 28 » */
+    private static String dayName(LocalDate d) {
+        String s = d.getDayOfWeek().getDisplayName(TextStyle.SHORT, Locale.FRANCE);
+        return s.substring(0, 1).toUpperCase(Locale.FRANCE) + s.substring(1) + " " + d.getDayOfMonth();
+    }
+
+    /** Les 7 jours : le jour choisi est plein, aujourd'hui est entouré */
+    private void calendar(Model m, float y) {
+        float cw = (w - 20) / 7;
         for (int i = 0; i < 7; i++) {
             float cx = 10 + cw * (i + .5f);
             boolean on = i == m.sel, today = i == 0;
@@ -104,24 +157,15 @@ final class Draw {
             put(String.valueOf(m.day(i).getDayOfMonth()), cx, y + 36, 14, bold, on ? on1 : text, Paint.Align.CENTER);
         }
         marks(m, 10, cw, y + 49);
-
-        float ey = y2 + (h - y2) / 2 - 2;
-        List<Days.Event> evs = Days.on(m.events, d);
-        if (!m.linked) put("Touche ici pour relier ton compte", w / 2, ey + 5, 14, Typeface.DEFAULT_BOLD, c1, Paint.Align.CENTER);
-        else if (evs.isEmpty()) put("Rien de prévu", 16, ey + 5, 14, Typeface.DEFAULT, muted, Paint.Align.LEFT);
-        else if (evs.size() == 1) event(evs.get(0), d, 16, w - 16, ey, "");
-        else {
-            float half = w / 2;
-            event(evs.get(0), d, 16, half - 8, ey, "");
-            event(evs.get(1), d, half + 6, w - 16, ey, evs.size() > 2 ? "+" + (evs.size() - 2) : "");
-        }
     }
 
-    private void event(Days.Event e, LocalDate d, float x, float right, float y, String more) {
+    private void event(Days.Event e, LocalDate d, float x, float right, float y, String more) { event(e, d, x, right, y, more, ""); }
+    private void event(Days.Event e, LocalDate d, float x, float right, float y, String more, String day) {
         p.setColor(color(e));
         c.drawRoundRect(x, y - 9, x + 3, y + 9, 1.5f, 1.5f, p);
         if (!more.isEmpty()) right -= put(more, right, y + 5, 12, Typeface.DEFAULT_BOLD, c1, Paint.Align.RIGHT) + 6;
         String when = Days.when(e, d);
+        if (!day.isEmpty() && e.end == null) when = when.isEmpty() ? day : day + " · " + when;
         if (!when.isEmpty()) right -= put(when, right, y + 5, 12, Typeface.DEFAULT, muted, Paint.Align.RIGHT) + 6;
         t.setTypeface(Typeface.DEFAULT_BOLD); t.setTextSize(14);
         String s = TextUtils.ellipsize(e.title, t, Math.max(0, right - x - 10), TextUtils.TruncateAt.END).toString();
@@ -131,7 +175,7 @@ final class Draw {
     /** Barre de la journée : couleur du temps, icône au-dessus, heure de chaque changement en dessous */
     private void bar(List<Wx.Seg> segs, float x0, float x1, float mid) {
         if (segs.isEmpty()) return;
-        int[] colors = {0xfffbbf24, 0xffa9b2c0, 0xff3b9de0, 0xff8ccbf7, dark ? 0xff8093b5 : 0xff475a78};
+        int[] colors = {0xfffbbf24, glass && !dark ? 0xff7c8797 : 0xffa9b2c0, 0xff3b9de0, glass && !dark ? 0xff5fb0ea : 0xff8ccbf7, dark ? 0xff8093b5 : 0xff475a78};
         int from = segs.get(0).from, to = segs.get(segs.size() - 1).to;
         float u = (x1 - x0) / (to - from), lastLabel = -100, lastIcon = -100;
         for (Wx.Seg s : segs) {
@@ -224,7 +268,7 @@ final class Draw {
 
     /** Écrit un texte et renvoie sa largeur */
     private float put(String s, float x, float y, float size, Typeface f, int color, Paint.Align align) {
-        if (clear && f == Typeface.DEFAULT) f = Typeface.DEFAULT_BOLD;
+        if (glass && f == Typeface.DEFAULT) f = clear ? Typeface.DEFAULT_BOLD : MEDIUM;
         t.setTypeface(f); t.setTextSize(size); t.setColor(color); t.setTextAlign(align);
         if (clear) {  // halo large puis ombre nette : lisible sur un nuage comme sur un arbre
             t.setShadowLayer(6, 0, 0, 0x99000000); c.drawText(s, x, y, t);

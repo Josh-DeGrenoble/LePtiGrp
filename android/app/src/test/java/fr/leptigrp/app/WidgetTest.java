@@ -110,6 +110,15 @@ public class WidgetTest {
             show(new DayWidget(), 1, 380, 166, "fond-jour-" + b); show(new WeekWidget(), 2, 380, 92, "fond-semaine-" + b);
         }
     }
+    @Test public void grand() throws Exception {
+        link(""); data();
+        for (String b : new String[]{"smoke", "milk"}) for (int sel : new int[]{0, 3}) {
+            s.p.edit().putString("back", b).commit(); s.select(1, sel);
+            Draw d = new Draw(c, s, 380, 252, false);
+            d.big(new Model(s, 1), "18:48");
+            try (FileOutputStream f = new FileOutputStream("build/widgets/grand-" + b + "-" + sel + ".png")) { d.bitmap.compress(Bitmap.CompressFormat.PNG, 100, f); }
+        }
+    }
     @Test public void semaine() throws Exception {
         link(""); data();
         View v = show(new WeekWidget(), 2, 380, 92, "semaine-clair");
