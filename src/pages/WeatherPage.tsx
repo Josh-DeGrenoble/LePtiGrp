@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Screen } from '../components/Layout'
 import { BackButton } from '../components/BackButton'
 import { WeatherIcon } from '../components/WeatherIcon'
+import { HeaderMenu } from '../components/HeaderMenu'
 import { EmptyState } from '../components/EmptyState'
 import { IconGear, IconSun } from '../components/Icons'
 import { ymdOf } from '../lib/tools'
@@ -64,7 +65,7 @@ export default function WeatherPage() {
   const fallback = Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() + i); return ymdOf(d) })
   return (
     <Screen header={<><BackButton to={st?.from ?? '/'} /><h1 className="wx-title">Météo{city && <small>{city.name}</small>}</h1>
-      <button className="icon-btn" aria-label="Réglages météo" onClick={() => nav('/meteo/reglages', { state: { from: pathname } })}><IconGear /></button></>}>
+      <HeaderMenu /><button className="icon-btn" aria-label="Réglages météo" onClick={() => nav('/meteo/reglages', { state: { from: pathname } })}><IconGear size={22} /></button></>}>
       {!city ? <EmptyState icon={<IconSun size={36} />} title={settings.on ? 'Pas de ville choisie' : 'Météo désactivée'}
           text={settings.on ? 'Choisis ta ville pour voir la météo.' : 'Réactive-la dans les réglages de la météo.'}
           action={<Link to="/meteo/reglages" state={{ from: pathname }} className="btn primary">{settings.on ? 'Choisir une ville' : 'Réglages météo'}</Link>} />

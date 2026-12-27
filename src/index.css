@@ -289,6 +289,8 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--primary); 
 .friend-code { margin-left: auto; font-weight: 700; letter-spacing: 2px; color: var(--muted); }
 
 /* Menu ▽ de l'en-tête */
+/* flèche toujours au même endroit : avant-dernière place ; sans autre bouton à droite, la place reste vide */
+.topbar > .hmenu-btn:not(:has(~ .icon-btn)) { margin-right: 46px; }
 .hmenu-btn svg { transition: transform .2s; }
 .hmenu-btn.on svg { transform: rotate(180deg); }
 .hmenu-backdrop { position: fixed; inset: 0; z-index: 40; }
@@ -500,8 +502,8 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--primary); 
 .expense-main { cursor: pointer; }
 
 /* Pense-bête : mode normal */
-.edit-toggle { display: inline-flex; align-items: center; gap: 4px; padding: 6px 10px; border-radius: 99px; font-size: 13px; font-weight: 700; color: var(--primary); background: var(--mention); flex: none; }
-.edit-toggle.on { background: var(--primary); color: var(--primary-text); padding: 6px 14px; }
+.edit-icon { color: var(--primary); }
+.edit-icon.on { background: var(--primary); color: var(--primary-text); }
 .note-check .note-text { flex: 1; min-width: 0; }
 .qty-tag { font-size: 13px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: var(--surface); flex: none; }
 .level-tag { position: relative; overflow: hidden; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: var(--surface); min-width: 54px; text-align: center; flex: none; }
