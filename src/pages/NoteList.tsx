@@ -298,7 +298,7 @@ export default function NoteList() {
       </div>
       <HeaderMenu convId={list?.conversation_id ?? undefined} />
       <button className={`icon-btn edit-icon${editing && !ro ? ' on' : ''}${ro ? ' ro-dim' : ''}`} aria-label={editing && !ro ? 'Terminer' : 'Modifier'}
-        onClick={() => ro ? offlineRefused() : setEditing(!editing)}>{editing && !ro ? <IconCheck size={22} /> : <IconPencil size={20} />}</button>
+        onClick={() => ro ? offlineRefused() : setEditing(!editing)}><IconPencil size={20} /></button>
     </>}>
       {list && (ledger
         ? <div className="ledger-link fade-in">
