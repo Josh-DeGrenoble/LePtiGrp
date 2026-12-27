@@ -4,7 +4,7 @@ import { weatherStore } from './weatherStore'
 /**
  * Météo des 7 prochains jours pour la barre des jours de l'accueil.
  * Source : Open-Meteo (gratuit, sans clé), appelé directement par le téléphone : rien ne passe par Supabase.
- * Ville choisie dans Paramètres (pas de géolocalisation), réglages et cache sur l'appareil.
+ * Ville choisie dans les réglages de la météo (pas de géolocalisation), réglages et cache sur l'appareil.
  */
 export type City = { name: string; detail?: string; lat: number; lon: number }
 /** city = ville affichée partout ; favs = favorites ; recent = villes déjà choisies, la dernière en premier */

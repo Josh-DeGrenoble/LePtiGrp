@@ -37,7 +37,7 @@ export default function WidgetPage() {
         {absent && <p className="error">L'appli Android LePtiGrp n'est pas installée sur ce téléphone.</p>}
         <p>{linked ? 'Tes widgets sont reliés. Touche le bouton pour leur envoyer ta ville, ton thème et ta couleur actuels.'
           : 'Relie les widgets à ton compte pour y voir tes événements et la météo.'}</p>
-        <SGroup title="Météo" note="Se change dans Paramètres > Météo.">
+        <SGroup title="Météo" note="Se change dans Calendrier > Réglages > Météo.">
           <SRow icon={<IconPinMap />} label="Ville" sub={!on ? 'Météo désactivée' : city?.name ?? 'À choisir'} />
         </SGroup>
         {(!on || !city) && <p className="muted small help">Sans ville, les widgets n'affichent que le calendrier. <Link to="/meteo/reglages" state={{ from: '/widget' }}>Choisir une ville</Link></p>}

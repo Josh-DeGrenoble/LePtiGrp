@@ -92,7 +92,7 @@ export default function EventPage() {
       if (error) { setReplies(prev); notify(errMsg(error)) }
       return
     }
-    // option Paramètres : « Je viens » ouvre l'ajout au calendrier du téléphone (avant tout await, sinon bloqué)
+    // option de Calendrier > Réglages : « Je viens » ouvre l'ajout au calendrier du téléphone (avant tout await, sinon bloqué)
     const auto = getAutoPhoneCal()
     if (going && auto && ev) addToPhoneCalendar(ev, auto)
     const times = from || to ? { from_time: going ? from : null, to_time: going ? to : null } : ev?.flex ? { from_time: null, to_time: null } : {}
