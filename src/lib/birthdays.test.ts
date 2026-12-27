@@ -27,3 +27,8 @@ test('export : un seul fichier, un VEVENT par événement', () => {
   expect(ics.match(/BEGIN:VEVENT/g)).toHaveLength(2)
   expect(ics).toContain('UID:birthday-v@leptigrp')
 })
+test('le mien : « Mon anniversaire »', () => {
+  const r = { user_id: 'me', day: 5, month: 3, year: null, visible: false, profiles: { display_name: 'Jo' } }
+  expect(birthdayEvent(r, 'me').title).toBe('Mon anniversaire')
+  expect(birthdayEvent(r, 'autre').title).toBe('Anniv de Jo')
+})

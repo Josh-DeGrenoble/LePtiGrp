@@ -28,7 +28,7 @@ import { useWeather } from '../lib/weather'
 type Row = CalEvent & { event_replies: { user_id: string; going: boolean }[]; event_files?: { id: string }[]; birthday?: true }
 const DOW = ['L', 'M', 'M', 'J', 'V', 'S', 'D']
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-/** « À venir » : anniversaires des 60 prochains jours seulement (les autres se voient en changeant de mois) */
+/** « À venir » : anniversaires des amis des 60 prochains jours seulement (les autres se voient en changeant de mois) */
 const BIRTHDAYS_AHEAD = 60
 const hour = (t: string | null) => (t ? t.slice(0, 5).replace(':', 'h').replace(/h00$/, 'h') : '')
 
@@ -151,7 +151,7 @@ export default function CalendarPage() {
     : monthOnly ? (past ? inMonth(true).reverse() : inMonth(false))
     : past ? events.filter((e) => !nextOccurrence(e, today))
         .map((e) => ({ e, on: e.repeat ? e.repeat_until ?? e.day : e.day })).sort((a, b) => b.on.localeCompare(a.on))
-    : events.map((e) => ({ e, on: nextOccurrence(e, today) })).filter((o): o is Occ => !!o.on && (!o.e.birthday || o.on <= soon))
+    : events.map((e) => ({ e, on: nextOccurrence(e, today) })).filter((o): o is Occ => !!o.on && (!o.e.birthday || o.e.owner_id === me || o.on <= soon))
         .sort((a, b) => a.on.localeCompare(b.on) || (a.e.at_time ?? '').localeCompare(b.e.at_time ?? ''))
   const list = occs
   const groups = new Map<string, Occ[]>()
@@ -162,6 +162,7 @@ export default function CalendarPage() {
   // hors ligne, un événement partagé s'ouvre en lecture seule
   const open = async (e: Row) => {
     if (!e.birthday) return nav(`/calendar/${e.id}`, { state: { from: '/calendar', root: st?.root } })
+    if ((e as BirthdayEvent).friend_id === me) return nav('/settings')  // le mien : se change dans le profil
     // anniversaire : ouvre la conversation avec cet ami, pour lui souhaiter
     const { data, error } = await supabase.rpc('get_or_create_dm', { friend: (e as BirthdayEvent).friend_id })
     if (error) notify(errMsg(error)); else nav(`/c/${data}`)
