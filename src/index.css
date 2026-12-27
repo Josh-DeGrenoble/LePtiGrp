@@ -1963,3 +1963,9 @@ button.chip { font: inherit; font-size: 12px; font-weight: 600; line-height: inh
 .full-sheet .topbar h1 { font-size: 19px; }
 .ef-share .segmented button { font-size: 13.5px; padding: 8px 4px; white-space: nowrap; }
 .ef-card .reminder-warn { margin: 0; padding: 0 0 10px; }
+.ef-file-add:disabled { opacity: .5; }
+.ef-file { border-top: 1px solid var(--border); padding: 6px 0; }
+.ef-file-head { display: flex; align-items: center; gap: 12px; }
+.ef-file-head .event-file-text { flex: 1; }
+.ef-file .toggle-row { padding: 6px 0; }
+.ef-file + .ef-hint { border-top: 1px solid var(--border); margin: 0; padding: 10px 2px; }
