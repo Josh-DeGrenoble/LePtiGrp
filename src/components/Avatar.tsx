@@ -1,12 +1,5 @@
 import { useEffect, useState } from 'react'
-
-const COLORS = ['#f59e0b', '#10b981', '#2563eb', '#ec4899', '#8b5cf6', '#ef4444', '#14b8a6', '#f97316']
-
-function hash(s: string) {
-  let h = 0
-  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0
-  return Math.abs(h)
-}
+import { colorOf, initialsOf } from '../lib/avatarColor'
 
 /** `group` : conversation à plus de 2 personnes, avatar en carré arrondi (rond sinon) */
 export function Avatar({ name, url, size = 44, group }: { name: string; url?: string | null; size?: number; group?: boolean }) {
@@ -29,8 +22,8 @@ function Photo({ name, url, size, borderRadius }: { name: string; url?: string |
     window.addEventListener('online', retry)
     return () => window.removeEventListener('online', retry)
   }, [failed])
-  const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('') || '?'
-  const box = { width: size, height: size, background: COLORS[hash(name) % COLORS.length], fontSize: size * 0.4, borderRadius }
+  const initials = initialsOf(name)
+  const box = { width: size, height: size, background: colorOf(name), fontSize: size * 0.4, borderRadius }
   if (url && !failed) return (
     <div className="avatar avatar-img" style={box}>
       <span aria-hidden>{initials}</span>
@@ -39,6 +32,3 @@ function Photo({ name, url, size, borderRadius }: { name: string; url?: string |
   )
   return <div className="avatar" style={box}>{initials}</div>
 }
-
-/** Couleur attribuée à un nom (avatar sans photo, nom dans les bulles de groupe) */
-export const colorOf = (name: string) => COLORS[hash(name) % COLORS.length]

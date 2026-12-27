@@ -9,7 +9,7 @@ import { NotifPrompt } from './components/NotifPrompt'
 import { useTrackHistory, navDirection } from './components/BackButton'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { startOutbox } from './lib/network'
-import { syncPush } from './lib/push'
+import { clearNotifs, onBackOnScreen, onScreen, syncPush } from './lib/push'
 import { startReminders } from './lib/reminders'
 import Chat from './pages/Chat'
 import { ErrorBoundary } from './components/ErrorBoundary'
@@ -89,6 +89,13 @@ function Routed() {
     navigator.serviceWorker.addEventListener('message', onMsg)
     return () => navigator.serviceWorker.removeEventListener('message', onMsg)
   }, [nav])
+  // page ouverte (conv, outil, événement…) : ses notifs n'ont plus lieu d'être, même si on y est arrivé sans les toucher
+  useEffect(() => {
+    if (pathname === '/') return
+    const clear = () => clearNotifs(pathname)
+    if (onScreen()) clear()
+    return onBackOnScreen(clear)
+  }, [pathname])
   const uid = session?.user.id
   const { state: e2ee, checked } = useE2EE()
   const [infoDone, setInfoDone] = useState(false)

@@ -2,7 +2,8 @@ import { KeyChangeBar } from '../components/SafetyCode'
 import { HeaderMenu } from '../components/HeaderMenu'
 import { BackButton } from '../components/BackButton'
 import { ask, notify } from '../components/Dialog'
-import { clearNotifs, onScreen } from '../lib/push'
+import { clearNotifs, onBackOnScreen, onScreen } from '../lib/push'
+import { readConvBadge } from '../lib/myConversations'
 import { useBackClose } from '../lib/backClose'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
@@ -12,7 +13,8 @@ import { queueMessage, readCache, writeCache, useOnResume, usePending, onSent } 
 import { useConversation } from '../lib/conversation'
 import { fileLabel } from '../lib/format'
 import { Screen } from '../components/Layout'
-import { Avatar, colorOf } from '../components/Avatar'
+import { Avatar } from '../components/Avatar'
+import { colorOf } from '../lib/avatarColor'
 import { IconCheck, IconClose, IconFilter, IconPin, IconPoll, IconImage, IconChat, IconArrowDown, IconArrowUp, IconClip, IconMic } from '../components/Icons'
 import { Sheet } from '../components/Sheet'
 import { MessageMenu } from '../components/MessageMenu'
@@ -115,14 +117,6 @@ export default function Chat() {
   // groupe avec historique partagé : je donne aux nouveaux les clés que j'ai (rien à faire sinon)
   const shareOn = !!c.conv?.share_history
   useEffect(() => { if (shareOn) shareHistory(id) }, [id, shareOn, c.members.length])
-  // conv ouverte : ses notifs n'ont plus lieu d'être
-  useEffect(() => {
-    const clear = () => { if (onScreen()) clearNotifs(`/c/${id}`) }
-    clear()
-    document.addEventListener('visibilitychange', clear)
-    window.addEventListener('focus', clear)
-    return () => { document.removeEventListener('visibilitychange', clear); window.removeEventListener('focus', clear) }
-  }, [id])
   // Bas du fil : on suit les nouveaux messages seulement si on y est ; sinon bouton ↓ avec le nombre de nouveaux
   const names = useMemo(() => new Map(c.members.map((m) => [m.user_id, m.profiles?.display_name ?? '?'])), [c.members])
   const [atBottom, setAtBottom] = useState(true)
@@ -194,14 +188,10 @@ export default function Chat() {
     const t = Date.parse(last)
     if (t <= readUpTo.current || t <= Date.parse(myReadRef.current ?? '')) return
     readUpTo.current = t
+    readConvBadge(id)
     supabase.from('members').update({ last_read_at: last }).eq('conversation_id', id).eq('user_id', me).then()
   }, [id, me])
-  useEffect(() => {
-    const on = () => markRead()
-    document.addEventListener('visibilitychange', on)
-    window.addEventListener('focus', on)
-    return () => { document.removeEventListener('visibilitychange', on); window.removeEventListener('focus', on) }
-  }, [markRead])
+  useEffect(() => onBackOnScreen(() => markRead()), [markRead])
 
   // Chargement (et rechargement au retour du réseau, pour rattraper les messages manqués)
   const load = useCallback(async () => {

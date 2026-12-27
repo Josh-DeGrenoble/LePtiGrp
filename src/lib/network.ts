@@ -2,6 +2,8 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { supabase, type Message } from './supabase'
 import { encryptMessage, forgetDevice } from './e2ee'
 import type { PhotoRef, FileRef, ReplyRef, DebtRef, TodoRef } from './crypto/core'
+import { takeNotifReplies, REPLIES } from './notifReplies'
+import { setBadge } from './badge'
 
 // ---------- État de la connexion ----------
 
@@ -134,11 +136,23 @@ export async function flushOutbox() {
 /** À lancer une fois au démarrage : renvoi au retour du réseau + toutes les 20 s s'il reste des messages */
 let started = false
 export function startOutbox() {
+  void queueNotifReplies()
   if (started) return flushOutbox()
   started = true
+  // réponse écrite dans une notif et pas partie : le service worker prévient, ou on la trouve en revenant dans l'appli
+  navigator.serviceWorker?.addEventListener('message', (e) => { if ((e.data as { type?: string } | null)?.type === 'notif-reply') void queueNotifReplies() })
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void queueNotifReplies() })
   window.addEventListener('online', flushOutbox)
   setInterval(() => { if (outbox.some((p) => !p.failed)) flushOutbox() }, 20000)
   flushOutbox()
+}
+
+async function queueNotifReplies() {
+  try {
+    for (const r of await takeNotifReplies()) {
+      if (!outbox.some((p) => p.client_id === r.cid)) queueMessage({ conversation_id: r.conv, author_id: r.uid, content: r.text, mentions: [], mention_all: false, client_id: r.cid })
+    }
+  } catch { /* cache indisponible */ }
 }
 
 /** À la déconnexion : on efface les données en cache (un autre compte peut se connecter sur ce téléphone) */
@@ -147,9 +161,10 @@ export function clearCache() {
   outbox = []
   // Photos gardées hors ligne (profils, groupes, photos chiffrées des convs), pièces jointes des événements,
   // et côté service worker : historique des notifs reçues (titres) et « lu jusqu'à » par conv
-  try { ['avatars-v1', 'media-v1', 'event-files-v1', 'push-log-v1', 'notif-read-v1'].forEach((c) => caches.delete(c).catch(() => {})) } catch { /* Cache API absente */ }
+  try { ['avatars-v1', 'media-v1', 'event-files-v1', 'push-log-v1', 'notif-read-v1', REPLIES].forEach((c) => caches.delete(c).catch(() => {})) } catch { /* Cache API absente */ }
   // notifications encore affichées (aperçus de messages déchiffrés) et données de la session de l'onglet
-  try { navigator.serviceWorker?.getRegistration().then((r) => r?.getNotifications()).then((ns) => ns?.forEach((n) => n.close())).catch(() => {}) } catch { /* rien */ }
+  try { navigator.serviceWorker?.getRegistration().then((r) => (navigator.serviceWorker.controller ?? r?.active)?.postMessage({ type: 'clear-all' })).catch(() => {}) } catch { /* rien */ }
+  setBadge(0)
   try { sessionStorage.clear() } catch { /* rien */ }
   forgetDevice()
 }
