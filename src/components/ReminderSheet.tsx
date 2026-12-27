@@ -5,6 +5,7 @@ import { IconClose } from './Icons'
 import { notify } from './Dialog'
 import { errMsg } from '../lib/supabase'
 import { addReminder, cancelReminder, localReminders, syncReminders, type LocalReminder } from '../lib/reminders'
+import { ymdOf } from '../lib/tools'
 import { enablePush, pushState } from '../lib/push'
 
 const UNITS = [{ label: 'min', ms: 60e3 }, { label: 'heures', ms: 3600e3 }, { label: 'jours', ms: 86400e3 }]
@@ -12,12 +13,14 @@ const QUICK = [1, 2, 3, 5, 10, 30]  // remplit le nombre ; l'unité reste celle 
 const when = (d: Date) => d.toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
 /** Pop-up « Notification » : programmer un rappel pour soi, reçu en notification à l'heure choisie */
-export function ReminderSheet({ open, onClose, convId }: { open: boolean; onClose: () => void; convId?: string }) {
+export function ReminderSheet({ open, onClose, convId, day }: { open: boolean; onClose: () => void; convId?: string; day?: string }) {
+  // jour proposé (widget Android) : le matin de ce jour ; aujourd'hui ou passé = « Dans… » comme d'habitude
+  const later = !!day && /^\d{4}-\d{2}-\d{2}$/.test(day) && day > ymdOf(new Date())
   const [message, setMessage] = useState('')
-  const [mode, setMode] = useState<'in' | 'at'>('in')
+  const [mode, setMode] = useState<'in' | 'at'>(later ? 'at' : 'in')
   const [n, setN] = useState('30')
   const [unit, setUnit] = useState(0)
-  const [at, setAt] = useState('')
+  const [at, setAt] = useState(later ? `${day}T09:00` : '')
   const [upcoming, setUpcoming] = useState<LocalReminder[]>(() => localReminders())
   const [pushOn, setPushOn] = useState(true)
 

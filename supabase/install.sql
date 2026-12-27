@@ -4093,7 +4093,7 @@ begin
   for f in
     select p.oid::regprocedure from pg_proc p join pg_namespace n on n.oid = p.pronamespace
      where n.nspname = 'public' and p.prokind in ('f', 'p')
-       and p.proname <> 'widget_events'  -- widget.sql : lue par le widget Android avec son propre jeton
+       and p.proname not in ('widget_events', 'widget_lists', 'widget_check')  -- widget.sql : appelées par les widgets Android avec leur propre jeton
        and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
   loop
     if has_function_privilege('authenticated', f, 'EXECUTE') then execute format('grant execute on function %s to authenticated', f); end if;
@@ -5796,8 +5796,10 @@ grant execute on function public.edit_list_participants(uuid, uuid[], uuid[]) to
 -- #####################################################################
 -- widget.sql
 -- #####################################################################
--- LePtiGrp - Widgets Android : lecture seule des événements des 7 prochains jours avec un jeton dédié.
--- Le widget n'a ni le mot de passe, ni la session, ni les clés de chiffrement : son jeton ne permet QUE widget_events().
+-- LePtiGrp - Widgets Android : événements des 7 prochains jours et pense-bêtes choisis, avec un jeton dédié.
+-- Le widget n'a ni le mot de passe, ni la session, ni les clés de chiffrement. Son jeton permet seulement de :
+--   lire ces événements (widget_events), lire les pense-bêtes choisis pour un widget (widget_lists),
+--   y cocher ou décocher MES prises (widget_check). Rien d'autre : ni ajouter, ni modifier, ni supprimer, ni voir les autres listes.
 -- Seule l'empreinte du jeton est gardée en base. À lancer après security2.sql (relançable sans risque).
 
 create table if not exists public.widget_tokens (
@@ -5805,6 +5807,8 @@ create table if not exists public.widget_tokens (
   user_id    uuid not null references auth.users on delete cascade,
   created_at timestamptz not null default now()
 );
+-- pense-bêtes que ce téléphone a le droit de lire et de cocher (choisis dans l'appli, compte connecté)
+alter table public.widget_tokens add column if not exists lists uuid[] not null default '{}';
 create index if not exists widget_tokens_user_idx on public.widget_tokens (user_id);
 alter table public.widget_tokens enable row level security;
 revoke all on public.widget_tokens from public, anon, authenticated;
@@ -5850,13 +5854,72 @@ begin
   ), '[]'::jsonb));
 end $$;
 
+-- Autoriser un pense-bête sur ce téléphone (appelé par l'appli, connecté) ; les 20 derniers choisis
+create or replace function public.widget_allow_list(p_token text, p_list uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null or not can_access_list(p_list) then raise exception 'Pense-bête introuvable'; end if;
+  update widget_tokens set lists = (array_remove(lists, p_list) || p_list)[greatest(1, cardinality(array_remove(lists, p_list)) - 18):]
+   where hash = sha256(convert_to(coalesce(p_token, ''), 'UTF8')) and user_id = auth.uid();
+  if not found then raise exception 'Widget non relié'; end if;
+end $$;
+
+-- Pense-bêtes choisis, dans l'ordre de l'appli. « mine » = j'ai coché, « done » = pris en entier (par moi ou d'autres ; même règle que itemStatus, src/lib/tools.ts)
+create or replace function public.widget_lists(p_token text)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare me uuid; allowed uuid[];
+begin
+  select user_id, lists into me, allowed from widget_tokens where hash = sha256(convert_to(coalesce(p_token, ''), 'UTF8'));
+  if me is null then return jsonb_build_object('linked', false); end if;
+  return jsonb_build_object('linked', true, 'lists', coalesce((
+    select jsonb_agg(jsonb_build_object('id', l.id, 'name', l.name, 'items', coalesce((
+      select jsonb_agg(jsonb_build_object('id', i.id, 'text', i.content, 'cat', i.category,
+               'qty', case when i.qty_kind = 'left' then i.level || ' %' else i.quantity end,
+               'mine', c.mine, 'done', c.n > 0 and (w.want is null or w.want = 0 or c.got >= w.want or c.whole))
+             order by i.category is not null, array_position(l.categories, i.category), i.category, coalesce(i.position, i.id), i.id)
+        from list_items i
+        cross join lateral (select case when i.qty_kind = 'left' then null
+                              else substring(replace(i.quantity, ',', '.') from '^\s*([0-9]+(?:\.[0-9]+)?)')::numeric end as want) w
+        cross join lateral (select count(*) as n, coalesce(sum(k.qty), 0) as got, coalesce(bool_or(k.qty is null), false) as whole,
+                              coalesce(bool_or(k.user_id = me), false) as mine from list_claims k where k.item_id = i.id) c
+       where i.list_id = l.id), '[]'::jsonb)))
+      from lists l
+     where l.id = any(allowed)
+       and case when l.conversation_id is null then me = any(l.participants)
+                else exists (select 1 from members m where m.conversation_id = l.conversation_id and m.user_id = me) end
+  ), '[]'::jsonb));
+end $$;
+
+-- Cocher (je prends tout ce qui reste) ou décocher (je retire ma prise). false = refusé (jeton délié, liste non choisie, accès perdu, élément supprimé)
+create or replace function public.widget_check(p_token text, p_item bigint, p_on boolean)
+returns boolean language plpgsql volatile security definer set search_path = public as $$
+declare me uuid; allowed uuid[]; l uuid;
+begin
+  select user_id, lists into me, allowed from widget_tokens where hash = sha256(convert_to(coalesce(p_token, ''), 'UTF8'));
+  select list_id into l from list_items where id = p_item;
+  if me is null or p_on is null or l is null or not (l = any(allowed)) then return false; end if;
+  -- accès et activité du groupe « au nom de » la personne (tool_access() et log_activity() lisent auth.uid())
+  perform set_config('request.jwt.claim.sub', me::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', me, 'role', 'authenticated')::text, true);
+  if not can_access_list(l) then return false; end if;
+  if p_on then insert into list_claims (item_id, user_id) values (p_item, me) on conflict do nothing;
+  else delete from list_claims where item_id = p_item and user_id = me; end if;
+  return true;
+end $$;
+
 revoke execute on function public.widget_link() from public, anon;
 revoke execute on function public.widget_unlink() from public, anon;
+revoke execute on function public.widget_allow_list(text, uuid) from public, anon;
 grant execute on function public.widget_link() to authenticated;
 grant execute on function public.widget_unlink() to authenticated;
--- Seule fonction appelable sans être connecté : le jeton (244 bits au hasard) fait office de clé
+grant execute on function public.widget_allow_list(text, uuid) to authenticated;
+-- Seules fonctions appelables sans être connecté : le jeton (244 bits au hasard) fait office de clé
 revoke execute on function public.widget_events(text, date) from public;
+revoke execute on function public.widget_lists(text) from public;
+revoke execute on function public.widget_check(text, bigint, boolean) from public;
 grant execute on function public.widget_events(text, date) to anon, authenticated;
+grant execute on function public.widget_lists(text) to anon, authenticated;
+grant execute on function public.widget_check(text, bigint, boolean) to anon, authenticated;
 
 
 -- #####################################################################
@@ -6436,7 +6499,7 @@ begin
   for f in
     select p.oid::regprocedure from pg_proc p join pg_namespace n on n.oid = p.pronamespace
      where n.nspname = 'public' and p.prokind in ('f', 'p')
-       and p.proname <> 'widget_events'  -- widget.sql : lue par le widget Android avec son propre jeton
+       and p.proname not in ('widget_events', 'widget_lists', 'widget_check')  -- widget.sql : appelées par les widgets Android avec leur propre jeton
        and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
   loop
     if has_function_privilege('authenticated', f, 'EXECUTE') then execute format('grant execute on function %s to authenticated', f); end if;

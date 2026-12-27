@@ -70,6 +70,7 @@ public class WidgetTest {
         float dp = c.getResources().getDisplayMetrics().density;
         FrameLayout host = new FrameLayout(c);
         View x = v.apply(c, host);
+        plug(x);
         host.addView(x);
         Robolectric.setupActivity(Activity.class).setContentView(host);  // l'horloge ne s'écrit qu'une fois affichée
         host.measure(View.MeasureSpec.makeMeasureSpec(Math.round(wd * dp), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(Math.round(hd * dp), View.MeasureSpec.EXACTLY));
@@ -116,7 +117,10 @@ public class WidgetTest {
         v = show(new BigWidget(), 3, 380, 252, "grand-2");
         assertEquals("calendar/e3", url(v, R.id.e0)); assertEquals("calendar/e4", url(v, R.id.e2));
         s.select(3, 6);
-        assertEquals("calendar?day=" + day(6), url(show(new BigWidget(), 3, 380, 252, "grand-vide"), R.id.e0));
+        // journée vide : trois boutons, qui s'ouvrent sur le jour touché
+        v = show(new BigWidget(), 3, 380, 252, "grand-vide");
+        assertEquals("calendar/new?day=" + day(6), url(v, R.id.n0)); assertEquals("?rappel=" + day(6), url(v, R.id.n1)); assertEquals("?photo=1", url(v, R.id.n2));
+        assertEquals(View.GONE, v.findViewById(R.id.e0).getVisibility());
         s.select(3, 5);  // 3 événements : 2 colonnes
         v = show(new BigWidget(), 3, 380, 252, "grand-choisi");
         assertEquals("calendar/e7", url(v, R.id.e2)); assertEquals("calendar?day=" + day(5), url(v, R.id.e3));
@@ -188,5 +192,108 @@ public class WidgetTest {
         a = Robolectric.buildActivity(LinkActivity.class, new Intent(Intent.ACTION_VIEW, Uri.parse("leptigrp://link?token=" + TOKEN + "&add=day"))).setup().get();
         assertTrue(a.isFinishing());
         assertTrue(org.robolectric.shadows.ShadowToast.getTextOfLatestToast().contains("Widgets > LePtiGrp"));
+    }
+
+    // ---------- Pense-bête ----------
+    private static final String L1 = "11111111-1111-1111-1111-111111111111", L2 = "22222222-2222-2222-2222-222222222222";
+    private static String item(int id, String text, String qty, String cat, boolean mine, boolean done) {
+        return "{\"id\":" + id + ",\"text\":\"" + text + "\",\"qty\":" + (qty == null ? "null" : "\"" + qty + "\"") + ",\"cat\":" + (cat == null ? "null" : "\"" + cat + "\"") + ",\"mine\":" + mine + ",\"done\":" + done + "}";
+    }
+    private static org.json.JSONArray lists() throws Exception {
+        return new org.json.JSONArray("[{\"id\":\"" + L1 + "\",\"name\":\"Courses du réveillon\",\"items\":[" + String.join(",",
+            item(1, "🥖 Baguettes", "3", null, false, false), item(2, "🥂 Crémant", "4 bouteilles", null, true, true), item(3, "🧀 Fromage à raclette", "1,5 kg", null, false, false),
+            item(4, "🦪 Huîtres", null, null, false, true), item(5, "🥔 Pommes de terre", "2 kg", null, false, false), item(6, "🍫 Chocolats", null, null, false, false)) + "]},"
+            + "{\"id\":\"" + L2 + "\",\"name\":\"Week-end ski\",\"items\":[" + String.join(",", item(7, "Forfaits", null, "À réserver", false, false), item(8, "Crème solaire", null, "Valise", false, false)) + "]}]");
+    }
+    /** Le lanceur remplit la liste avec ListService : ici on branche ses lignes directement */
+    private View showList(int id, int wd, int hd, String name) throws Exception {
+        ListService.Rows rows = new ListService.Rows(c, id);
+        rows.onDataSetChanged();
+        fill = rows;
+        try { return show(new ListWidget(), id, wd, hd, name); } finally { fill = null; }
+    }
+    private ListService.Rows fill;
+    private void plug(View x) {
+        android.widget.ListView l = x.findViewById(R.id.items);
+        if (l == null || fill == null) return;
+        ListService.Rows rows = fill;
+        l.setAdapter(new android.widget.BaseAdapter() {
+            @Override public int getCount() { return rows.getCount(); }
+            @Override public Object getItem(int i) { return i; }
+            @Override public long getItemId(int i) { return rows.getItemId(i); }
+            @Override public View getView(int i, View old, android.view.ViewGroup p) { return rows.getViewAt(i).apply(c, p); }
+        });
+    }
+    private ListService.Rows rows(int id) { ListService.Rows r = new ListService.Rows(c, id); r.onDataSetChanged(); return r; }
+
+    @Test public void penseBete() throws Exception {
+        assertEquals("widget?new=1", url(showList(5, 380, 252, "liste-pas-reliee"), R.id.top));
+        link("&theme=light");
+        assertEquals("widget?pick=5", url(showList(5, 380, 252, "liste-a-choisir"), R.id.body));
+        s.setList(5, L1);
+        showList(5, 380, 252, "liste-chargement");
+        Thread.sleep(5);
+        s.saveLists(lists(), new org.json.JSONObject());
+        View v = showList(5, 380, 252, "liste-clair");
+        assertEquals("notes/" + L1, url(v, R.id.top)); assertEquals("notes/" + L1 + "?edit=1", url(v, R.id.add));
+        assertEquals(6, rows(5).getCount());  // pas de catégorie : aucun titre
+        s.setList(6, L2);
+        assertEquals(4, rows(6).getCount());
+        showList(6, 380, 252, "liste-categories"); showList(5, 180, 200, "liste-petite");
+        // liste supprimée, ou plus accessible : on propose d'en choisir une autre
+        Thread.sleep(5);
+        s.saveLists(new org.json.JSONArray(), new org.json.JSONObject());
+        assertEquals("widget?pick=5", url(showList(5, 380, 252, "liste-disparue"), R.id.top));
+        s.forget(5); assertNull(s.listId(5));
+    }
+    @Test public void cocher() throws Exception {
+        link(""); s.setList(5, L1); s.saveLists(lists(), new org.json.JSONObject());
+        assertEquals(2, s.list(5).done);
+        // cochée tout de suite, avant toute réponse du serveur ; elle descend sous ce qui reste à prendre
+        s.check(1, true);
+        assertTrue(s.list(5).items.get(0).mine); assertEquals(3, s.list(5).done);
+        assertEquals(3, rows(5).getItemId(0));
+        // retouchée pendant l'envoi : la réponse à l'ancien état ne l'efface pas
+        org.json.JSONObject sent = s.checks();
+        s.check(1, false);
+        s.saveLists(new org.json.JSONArray(lists().toString().replace("\"id\":1,", "\"id\":1,\"x\":0,")), sent);
+        assertFalse(s.list(5).items.get(0).mine); assertEquals(1, s.checks().length());
+        s.saveLists(lists(), s.checks());
+        assertEquals(0, s.checks().length());
+        // pris par quelqu'un d'autre : barré, mais ma case reste vide
+        assertTrue(s.list(5).items.get(3).done); assertFalse(s.list(5).items.get(3).mine);
+        // toucher une ligne = intention du modèle + son élément
+        new ListWidget().onReceive(c, new Intent(ListWidget.CHECK).putExtra("item", 5L).putExtra("on", true));
+        assertTrue(s.checks().getBoolean("5"));
+    }
+    @Test public void choisirLaListe() {
+        org.robolectric.shadows.ShadowAppWidgetManager m = Shadows.shadowOf(android.appwidget.AppWidgetManager.getInstance(c));
+        m.setRequestPinAppWidgetSupported(true);
+        Robolectric.buildActivity(LinkActivity.class, new Intent(Intent.ACTION_VIEW, Uri.parse("leptigrp://link?token=" + TOKEN + "&add=list&list=" + L1))).setup();
+        int id = BaseWidget.ids(c, ListWidget.class)[0];
+        new ListWidget().onUpdate(c, android.appwidget.AppWidgetManager.getInstance(c), new int[]{id});
+        assertEquals(L1, s.listId(id));
+        s.takeNextList(99);
+        assertNull(s.listId(99));  // le choix ne sert qu'une fois
+        link("&list=" + L2 + "&widget=" + id); assertEquals(L2, s.listId(id));
+        link("&list=pas-un-id&widget=" + id); assertEquals(L2, s.listId(id));
+        link("&list=" + L1 + "&widget=99"); assertNull(s.listId(99));
+    }
+
+    /** Aperçus de Paramètres > Widgets (public/widgets/) et du choix de widgets d'Android : 10 h 08, journée type */
+    @Test public void apercus() throws Exception {
+        java.util.TimeZone old = java.util.TimeZone.getDefault();
+        java.time.LocalTime utc = java.time.LocalTime.now(java.time.ZoneOffset.UTC);
+        int off = Math.floorMod(608 - utc.getHour() * 60 - utc.getMinute() + 720, 1440) - 720;
+        java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone(String.format("GMT%s%02d:%02d", off < 0 ? "-" : "+", Math.abs(off) / 60, Math.abs(off) % 60)));
+        android.os.SystemClock.setCurrentTimeMillis(java.time.Instant.now().toEpochMilli());  // sinon l'horloge de Robolectric part de 1970
+        try {
+            for (String k : new String[]{"light", "dark", "black", "white"}) {
+                link("&theme=" + (k.equals("dark") ? "dark" : "light") + "&glass=" + (k.equals("black") || k.equals("white") ? k : "theme")); data();
+                s.setList(5, L1); s.saveLists(lists(), new org.json.JSONObject());
+                show(new BigWidget(), 3, 380, 252, "apercu-big-" + k); show(new DayWidget(), 1, 380, 166, "apercu-day-" + k);
+                show(new WeekWidget(), 2, 380, 92, "apercu-week-" + k); showList(5, 380, 252, "apercu-list-" + k);
+            }
+        } finally { java.util.TimeZone.setDefault(old); }
     }
 }

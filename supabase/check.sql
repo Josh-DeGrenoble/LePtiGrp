@@ -225,6 +225,8 @@ with c(ordre, fichier, type, a, b) as (values
   (50, 'list_members.sql',  'fn',     'edit_list_participants', null),
   (51, 'widget.sql',        'table',  'widget_tokens', null), (51, 'widget.sql', 'fn', 'widget_link', null),
   (51, 'widget.sql',        'fn',     'widget_unlink', null), (51, 'widget.sql', 'anonexec', 'public.widget_events(text, date)', null),
+  (51, 'widget.sql',        'col',    'widget_tokens', 'lists'), (51, 'widget.sql', 'fn', 'widget_allow_list', null),
+  (51, 'widget.sql',        'anonexec', 'public.widget_lists(text)', null), (51, 'widget.sql', 'anonexec', 'public.widget_check(text, bigint, boolean)', null),
   (52, 'birthdays.sql',     'table',  'birthdays', null), (52, 'birthdays.sql', 'con', 'birthdays_date_check', 'make_date'),
   (52, 'birthdays.sql',     'svc',    'birthdays', null),
   (53, 'list_photos.sql',   'table',  'list_photos', null), (53, 'list_photos.sql', 'svc', 'list_photos', null),
@@ -288,7 +290,7 @@ r as (
                        where n.nspname = a and k.contype = 'c' and not has_function_privilege('authenticated', p.oid, 'EXECUTE'))
     when 'noanon' then not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
                        where n.nspname = a and p.prokind in ('f', 'p') and has_function_privilege('anon', p.oid, 'EXECUTE')
-                         and p.proname <> 'widget_events'  -- widget.sql : protégée par son jeton
+                         and p.proname not in ('widget_events', 'widget_lists', 'widget_check')  -- widget.sql : protégées par leur jeton
                          and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e'))
   end as ok
   from c

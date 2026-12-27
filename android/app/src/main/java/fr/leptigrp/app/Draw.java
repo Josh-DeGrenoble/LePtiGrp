@@ -12,6 +12,7 @@ import android.graphics.RadialGradient;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.text.TextPaint;
 import android.text.TextUtils;
@@ -27,6 +28,7 @@ final class Draw {
     private static final Typeface MEDIUM = Typeface.create("sans-serif-medium", Typeface.NORMAL);
     final Bitmap bitmap;
     private final Canvas c;
+    private final Context ctx;
     private final float W, H;
     private final boolean dark, glass;
     private final int today;
@@ -39,7 +41,7 @@ final class Draw {
     Draw(Context x, Store s, int widthDp, int heightDp, boolean dark) { this(x, s, widthDp, heightDp, dark, false); }
     /** glass : fond noir ou blanc à moitié transparent, posé sur la photo du téléphone */
     Draw(Context x, Store s, int widthDp, int heightDp, boolean dark, boolean glass) {
-        this.dark = dark; this.glass = glass;
+        ctx = x; this.dark = dark; this.glass = glass;
         W = widthDp; H = heightDp;
         float density = x.getResources().getDisplayMetrics().density;
         // Android refuse les images de widget trop lourdes : 1200 px de large suffisent
@@ -49,7 +51,7 @@ final class Draw {
         c.scale(k, k);
         bg = Color.parseColor(glass ? dark ? "#80000000" : "#80ffffff" : dark ? "#111318" : "#ffffff");
         surface = Color.parseColor(glass ? dark ? "#33ffffff" : "#8cffffff" : dark ? "#1c1f26" : "#f2f3f5");
-        text = Color.parseColor(glass && dark ? "#ffffff" : dark ? "#eceef2" : "#16181d"); muted = Color.parseColor(glass ? dark ? "#f3f5f8" : "#1f242d" : dark ? "#9aa1ad" : "#6b7280");
+        text = text(dark, glass); muted = muted(dark, glass);
         danger = Color.parseColor(dark ? "#fb7185" : "#e11d48");
         c1 = s.color("c1", "#1a8cc2");
         int a = s.color("c2", "#2f7d5b"), b = s.color("c3", "#d4901a");
@@ -73,7 +75,7 @@ final class Draw {
         w = W / k; h = H / k;
     }
 
-    // ---------- 4 × 2 : ma journée ----------
+    // ---------- 4 × 2 : météo + calendrier ----------
     void day(Model m) {
         fit(320, 158, 1.25f);
         float unit = h / 166, y1 = 60 * unit, y2 = 126 * unit;  // mêmes proportions que les zones de widget_day.xml
@@ -126,8 +128,16 @@ final class Draw {
         float line = 25 * unit, room = h - 6 - y3, ey = y3 + room / 2 - line / 2, half = w / 2;
         List<Days.Event> evs = Days.on(m.events, d);
         if (!m.linked) put("Touche ici pour relier ton compte", half, y3 + room / 2 + 5, 14, Typeface.DEFAULT_BOLD, text, Paint.Align.CENTER);
-        else if (evs.isEmpty()) put("Rien de prévu", 16, y3 + room / 2 + 5, 14, Typeface.DEFAULT, muted, Paint.Align.LEFT);
-        else if (evs.size() == 1) event(evs.get(0), d, 16, w - 16, y3 + room / 2, "");
+        else if (evs.isEmpty()) {  // créer un événement, un rappel, ou prendre une photo
+            float r = Math.min(21, room / 2 - 3), y = y3 + room / 2;
+            int[] icons = {R.drawable.ic_event, R.drawable.ic_remind, R.drawable.ic_photo};
+            float bw = (w - 32 - 20) / 3;
+            for (int i = 0; i < 3; i++) {
+                float x = 16 + i * (bw + 10);
+                p.setColor(surface); c.drawRoundRect(x, y - r, x + bw, y + r, r, r, p);
+                line(icons[i], x + bw / 2, y, 24, text);
+            }
+        } else if (evs.size() == 1) event(evs.get(0), d, 16, w - 16, y3 + room / 2, "");
         else if (evs.size() == 2) for (int i = 0; i < 2; i++) event(evs.get(i), d, 16, w - 16, ey + line * i, "");
         else for (int i = 0; i < Math.min(4, evs.size()); i++)  // journée chargée : 2 colonnes
             event(evs.get(i), d, i % 2 == 0 ? 16 : half + 7, i % 2 == 0 ? half - 7 : w - 16, ey + line * (i / 2), i == 3 && evs.size() > 4 ? "+" + (evs.size() - 4) : "");
@@ -201,7 +211,7 @@ final class Draw {
         }
     }
 
-    // ---------- 4 × 1 : ma semaine ----------
+    // ---------- 4 × 1 : météo des 7 jours ----------
     void week(Model m) {
         fit(330, 88, 1.35f);
         float cw = (w - 16) / 7, y = (h - 78) / 2;
@@ -234,7 +244,39 @@ final class Draw {
         if (!m.linked) put("Touche pour relier ton compte", w / 2, y + 76, 11, Typeface.DEFAULT_BOLD, today, Paint.Align.CENTER);
     }
 
+    // ---------- Pense-bête : en-tête et messages (les lignes sont une vraie liste Android, voir ListService) ----------
+    static final int HEAD = 50;  // hauteur de l'en-tête dans widget_list.xml
+    void list(Model m) {
+        w = W; h = H;
+        String say = !m.linked ? "Touche ici pour relier ton compte" : !m.listChosen ? "Touche ici pour choisir un pense-bête" : m.list == null ? "Chargement…" : m.list.items.isEmpty() ? "Rien pour l'instant" : null;
+        float right = w - 12;
+        if (m.list != null) {
+            line(R.drawable.ic_add, w - 28, 27, 24, today); line(R.drawable.ic_refresh, w - 68, 27, 20, muted);
+            right = w - 92;
+            if (w > 230 && !m.list.items.isEmpty()) right -= put(m.list.done + "/" + m.list.items.size(), right, 32, 13, Typeface.DEFAULT, muted, Paint.Align.RIGHT) + 8;
+        }
+        t.setTypeface(bold); t.setTextSize(17);
+        put(TextUtils.ellipsize(m.list == null ? "Pense-bête" : m.list.name, t, Math.max(0, right - 16), TextUtils.TruncateAt.END).toString(), 16, 33, 17, bold, text, Paint.Align.LEFT);
+        if (say == null) return;
+        t.setTypeface(Typeface.DEFAULT_BOLD); t.setTextSize(14);
+        say = TextUtils.ellipsize(say, t, w - 24, TextUtils.TruncateAt.END).toString();
+        put(say, w / 2, HEAD + (h - HEAD) / 2, 14, Typeface.DEFAULT_BOLD, m.linked && m.listChosen ? muted : today, Paint.Align.CENTER);
+    }
+
     // ---------- Communs ----------
+    static int text(boolean dark, boolean glass) { return Color.parseColor(glass && dark ? "#ffffff" : dark ? "#eceef2" : "#16181d"); }
+    static int muted(boolean dark, boolean glass) { return Color.parseColor(glass ? dark ? "#f3f5f8" : "#1f242d" : dark ? "#9aa1ad" : "#6b7280"); }
+    /** Icône au trait, centrée */
+    private void line(int icon, float x, float y, float size, int color) {
+        Drawable d = ctx.getDrawable(icon).mutate();
+        d.setTint(color);
+        c.save();
+        c.translate(x - size / 2, y - size / 2);
+        c.scale(size / 96, size / 96);  // dessinée en grand puis réduite : nette
+        d.setBounds(0, 0, 96, 96);
+        d.draw(c);
+        c.restore();
+    }
     private String name(LocalDate d) {
         Locale fr = Locale.FRANCE;
         if (d.getDayOfMonth() == 1) {

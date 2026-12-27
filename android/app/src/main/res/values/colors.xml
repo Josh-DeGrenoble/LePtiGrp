@@ -3,4 +3,7 @@
     <color name="bar">#FFFFFF</color>
     <color name="bar_dark">#111318</color>
     <color name="logo_bg">#1E2A3A</color>
+    <!-- lignes du widget pense-bête, thème Auto -->
+    <color name="row_text">#16181d</color>
+    <color name="row_muted">#6b7280</color>
 </resources>

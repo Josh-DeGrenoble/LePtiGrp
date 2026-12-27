@@ -8,7 +8,7 @@ import android.widget.RemoteViews;
 import java.time.LocalTime;
 import java.util.List;
 
-/** Widget 4 × 3 « Heure et journée » : heure, météo du jour choisi, 7 jours, 4 événements */
+/** Widget 4 × 3 « Heure + météo + calendrier » : heure, météo du jour choisi, 7 jours, 4 événements */
 public class BigWidget extends BaseWidget {
     private static final int[] EVENTS = {R.id.e0, R.id.e1, R.id.e2, R.id.e3};
 
@@ -30,10 +30,15 @@ public class BigWidget extends BaseWidget {
         else opens(c, v, R.id.top, "widget", "Choisir la ville de la météo");
         for (int i = 0; i < Days.COUNT; i++) selects(c, v, DAY_ZONES[i], id, i, m.label(i));
         for (int z : EVENTS) v.setViewVisibility(z, View.GONE);
+        for (int z : new int[]{R.id.n0, R.id.n1, R.id.n2}) v.setViewVisibility(z, View.GONE);
         List<Days.Event> evs = Days.on(m.events, m.day(m.sel));
         // une ligne par événement (cases de gauche, sur toute la largeur), ou 2 colonnes à partir de 3
         if (!m.linked) for (int i = 0; i < 4; i += 2) opens(c, v, EVENTS[i], "widget?new=1", "Relier mon compte");
-        else if (evs.isEmpty()) for (int i = 0; i < 4; i += 2) opens(c, v, EVENTS[i], list, "Ouvrir le calendrier");
+        else if (evs.isEmpty()) {  // journée vide : trois boutons
+            opens(c, v, R.id.n0, "calendar/new?day=" + day, "Créer un événement");
+            opens(c, v, R.id.n1, "?rappel=" + day, "Créer un rappel");
+            opens(c, v, R.id.n2, "?photo=1", "Prendre une photo");
+        }
         else if (evs.size() <= 2) for (int i = 0; i < 2; i++) { Days.Event e = evs.get(Math.min(i, evs.size() - 1)); opens(c, v, EVENTS[i * 2], "calendar/" + e.id, e.title); }
         else for (int i = 0; i < 4; i++) {
             if (i >= evs.size()) opens(c, v, EVENTS[i], list, "Ouvrir le calendrier");

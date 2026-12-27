@@ -3,7 +3,7 @@ import { useConvSizes, isCrowd } from '../lib/convSizes'
 import { HeaderMenu } from '../components/HeaderMenu'
 import { ask, notify } from '../components/Dialog'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase, errMsg, type ConvSummary, liveChannel } from '../lib/supabase'
 import { useMe } from '../lib/auth'
 import { norm, shortDate, deletedLabel, toolLine, fileLabel } from '../lib/format'
@@ -23,6 +23,7 @@ import { useDecrypted, type CipherRow } from '../lib/e2ee'
 import { WeekStrip } from '../components/WeekStrip'
 import { useHomeCalendar } from '../lib/homeStrip'
 import { HomeCamera } from '../components/HomeCamera'
+import { ReminderSheet } from '../components/ReminderSheet'
 
 export default function Conversations() {
   const showCal = useHomeCalendar()
@@ -30,6 +31,16 @@ export default function Conversations() {
   const [convs, setConvs] = useState<ConvSummary[]>(cachedConversations)
   const sizes = useConvSizes(convs)
   const [loaded, setLoaded] = useState(false)
+  // boutons du widget Android : /?rappel=AAAA-MM-JJ et /?photo=1 ouvrent la pop-up, puis l'adresse redevient l'accueil
+  const [params, setParams] = useSearchParams()
+  const [remindDay, setRemindDay] = useState<string | null>(null)
+  const [camera, setCamera] = useState(false)
+  useEffect(() => {
+    const day = params.get('rappel')
+    if (day === null && !params.has('photo')) return
+    if (day !== null) setRemindDay(day); else setCamera(true)
+    setParams({}, { replace: true })
+  }, [params, setParams])
   const [selected, setSelected] = useState<ConvSummary | null>(null)
 
   // Photos / vidéos pas encore ouvertes : bouton sur la ligne de la conv (façon Snap)
@@ -156,7 +167,8 @@ export default function Conversations() {
       {q && shown.length === 0 && <p className="empty">Aucune discussion trouvée.</p>}
       <Link to="/new" className="fab home-plus" aria-label="Nouveau groupe"><IconPlus size={32} /></Link>
       <Link to="/calendar/new" state={{ from: '/', root: '/' }} className="fab event-fab" aria-label="Nouvel événement"><IconCalendarPlus size={28} /></Link>
-      <HomeCamera convs={convs} me={me} />
+      <HomeCamera convs={convs} me={me} ask={camera} onAsked={() => setCamera(false)} />
+      {remindDay !== null && <ReminderSheet open day={remindDay} onClose={() => setRemindDay(null)} />}
       <SnapViewer snaps={snaps} onClose={() => setSnaps(null)} />
 
       <Sheet open={!!selected} onClose={() => setSelected(null)} title={selected?.name ?? ''}>

@@ -6,7 +6,7 @@ import android.widget.RemoteViews;
 
 import java.util.List;
 
-/** Widget 4 × 2 « Ma journée » : météo du jour choisi en barre, 7 jours, événements du jour choisi */
+/** Widget 4 × 2 « Météo + calendrier » : météo du jour choisi en barre, 7 jours, événements du jour choisi */
 public class DayWidget extends BaseWidget {
     @Override int layout() { return R.layout.widget_day; }
     @Override int defaultHeight() { return 166; }

@@ -8,7 +8,8 @@ import { uploadPhoto } from '../lib/media'
 import { norm } from '../lib/format'
 import { notify } from './Dialog'
 import { Avatar } from './Avatar'
-import { IconCamera } from './Icons'
+import { useBackClose } from '../lib/backClose'
+import { IconCamera, IconClose } from './Icons'
 import { PhotoEditor } from './PhotoEditor'
 import { Sheet, SheetAction } from './Sheet'
 
@@ -19,12 +20,13 @@ type Pending = { canvas: HTMLCanvasElement; caption: string; snap: boolean; done
  * Bouton appareil photo de l'accueil (à gauche du +) : prendre une photo, la retoucher avec l'éditeur du chat,
  * puis l'envoyer (chiffrée, comme dans le chat) à une ou plusieurs discussions ou amis.
  */
-export function HomeCamera({ convs, me }: { convs: ConvSummary[]; me: string }) {
+export function HomeCamera({ convs, me, ask, onAsked }: { convs: ConvSummary[]; me: string; ask?: boolean; onAsked?: () => void }) {
   const nav = useNavigate()
   const input = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<Blob | null>(null)
   const [pending, setPending] = useState<Pending | null>(null)
-  const pick = (e: React.ChangeEvent<HTMLInputElement>) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) setFile(f) }
+  const pick = (e: React.ChangeEvent<HTMLInputElement>) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) { setFile(f); onAsked?.() } }
+  useBackClose(!!ask, () => onAsked?.())
 
   // « Envoyer » dans l'éditeur ouvre le choix des destinataires ; l'éditeur reste ouvert dessous (retour = retouches gardées)
   const onSend = (canvas: HTMLCanvasElement, caption: string, snap: boolean) => new Promise<void>((res, rej) =>
@@ -33,6 +35,11 @@ export function HomeCamera({ convs, me }: { convs: ConvSummary[]; me: string }) 
   return <>
     <button className="fab cam-fab" onClick={() => input.current?.click()} aria-label="Prendre une photo"><IconCamera size={28} /></button>
     <input ref={input} type="file" accept="image/*" capture="environment" hidden onChange={pick} />
+    {/* venu du widget Android : le navigateur n'ouvre l'appareil photo que sur un appui dans la page, d'où ce grand bouton */}
+    {ask && <div className="cam-ask" role="dialog" aria-label="Prendre une photo">
+      <button className="cam-ask-go" autoFocus onClick={() => input.current?.click()}><span><IconCamera size={64} /></span>Touche pour prendre la photo</button>
+      <button className="icon-btn cam-ask-close" onClick={onAsked} aria-label="Fermer"><IconClose size={24} /></button>
+    </div>}
     {file && <PhotoEditor file={file} onCancel={() => { pending?.cancel(); setPending(null); setFile(null) }} onSend={onSend} />}
     {pending && <SendTo convs={convs} me={me} pending={pending}
       onClose={() => { pending.cancel(); setPending(null) }}
