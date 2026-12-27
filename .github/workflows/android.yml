@@ -12,5 +12,5 @@ jobs:
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v5
         with: { gradle-version: '8.14.3' }
-      - run: gradle testDebugUnitTest assembleDebug
+      - run: gradle testDebugUnitTest assembleDebug -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2
         working-directory: android
