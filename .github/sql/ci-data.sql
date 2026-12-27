@@ -13,3 +13,5 @@ insert into public.messages (conversation_id, author_id, kind, deleted_at)
 insert into public.messages (conversation_id, author_id, kind, epoch, ciphertext, client_id)
   values ('00000000-0000-0000-0000-0000000c2001', '00000000-0000-0000-0000-0000000c1001', 'msg', 1, 'x', gen_random_uuid());
 set session_replication_role = origin;
+-- anniversaire (29 février sans année)
+insert into public.birthdays (user_id, day, month) select '00000000-0000-0000-0000-0000000c1001', 29, 2 on conflict do nothing;

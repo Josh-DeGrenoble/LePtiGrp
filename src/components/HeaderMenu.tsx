@@ -1,6 +1,6 @@
 import { useRef, useState, type CSSProperties } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { IconBell, IconDown, IconPlus } from './Icons'
+import { IconBell, IconDown, IconPlus, IconSun } from './Icons'
 import { ReminderSheet } from './ReminderSheet'
 import { ToolIcon } from './ToolIcon'
 import { useBackClose } from '../lib/backClose'
@@ -9,7 +9,7 @@ import { TOOLS, cachedTools, loadTools, ymdOf, type ToolItem, type ToolKind } fr
 const KINDS: ToolKind[] = ['notes', 'accounts', 'polls', 'calendar', 'santa']
 
 /**
- * Flèche ▽ de l'en-tête : menu des outils (pense-bête, comptes, sondage, rappel).
+ * Flèche ▽ de l'en-tête : menu des outils (pense-bête, comptes, sondage, météo, rappel).
  * Dans une conversation (`convId`), chaque outil liste aussi ses éléments liés à la conv, et « Nouveau » ouvre la création déjà liée à la conv.
  */
 export function HeaderMenu({ convId }: { convId?: string }) {
@@ -63,6 +63,7 @@ export function HeaderMenu({ convId }: { convId?: string }) {
             <button className="hmenu-subitem hmenu-new" onClick={() => go(`/${k}/new?conv=${convId}`)}><IconPlus size={18} /><span>Nouveau</span></button>
           </div>}
         </div>)}
+        <div className="hmenu-group"><button className="hmenu-item" onClick={() => go('/meteo')}><IconSun size={22} /><span>Météo</span></button></div>
         <button className="hmenu-item" onClick={() => { close(); setReminder(true) }}><IconBell /><span>Rappel</span></button>
       </div>
     </>}
