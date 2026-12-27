@@ -15,11 +15,11 @@ import android.widget.RemoteViews;
 import java.time.LocalDate;
 import java.time.ZoneId;
 
-/** Commun aux deux widgets : dessin clair + sombre, zones à toucher, mises à jour */
+/** Commun aux widgets : dessin clair + sombre, zones à toucher, mises à jour */
 public abstract class BaseWidget extends AppWidgetProvider {
     static final String SELECT = "fr.leptigrp.app.SELECT", MIDNIGHT = "fr.leptigrp.app.MIDNIGHT";
     static final int[] DAY_ZONES = {R.id.d0, R.id.d1, R.id.d2, R.id.d3, R.id.d4, R.id.d5, R.id.d6};
-    private static final Class<?>[] ALL = {DayWidget.class, WeekWidget.class};
+    private static final Class<?>[] ALL = {DayWidget.class, WeekWidget.class, BigWidget.class};
 
     abstract int layout();
     abstract void draw(Draw d, Model m);
@@ -32,7 +32,7 @@ public abstract class BaseWidget extends AppWidgetProvider {
     }
     static void redrawAll(Context c) {
         AppWidgetManager m = AppWidgetManager.getInstance(c);
-        for (BaseWidget w : new BaseWidget[]{new DayWidget(), new WeekWidget()})
+        for (BaseWidget w : new BaseWidget[]{new DayWidget(), new WeekWidget(), new BigWidget()})
             for (int id : m.getAppWidgetIds(new ComponentName(c, w.getClass()))) w.redraw(c, m, id);
     }
 
@@ -73,15 +73,19 @@ public abstract class BaseWidget extends AppWidgetProvider {
         Store s = new Store(c);
         Model m = new Model(s, id);
         RemoteViews v = new RemoteViews(c.getPackageName(), layout());
-        String theme = s.theme();
+        String theme = s.glass().equals("theme") ? s.theme() : s.glass().equals("black") ? "dark" : "light";
         // thème Auto : les deux images, le téléphone affiche la bonne ; sinon la même des deux côtés
-        v.setImageViewBitmap(R.id.img_light, image(c, s, m, w, h, theme.equals("dark")));
-        v.setImageViewBitmap(R.id.img_dark, image(c, s, m, w, h, !theme.equals("light")));
+        android.graphics.Bitmap light = image(c, s, m, w, h, theme.equals("dark"));
+        v.setImageViewBitmap(R.id.img_light, light);
+        v.setImageViewBitmap(R.id.img_dark, theme.equals("auto") ? image(c, s, m, w, h, true) : light);
+        extras(c, v, w, h, theme);
         zones(c, v, m, id);
         return v;
     }
+    /** Ce qui s'ajoute à l'image ; theme : auto | light | dark */
+    void extras(Context c, RemoteViews v, int w, int h, String theme) {}
     private android.graphics.Bitmap image(Context c, Store s, Model m, int w, int h, boolean dark) {
-        Draw d = new Draw(c, s, w, h, dark);
+        Draw d = new Draw(c, s, w, h, dark, !s.glass().equals("theme"));
         draw(d, m);
         return d.bitmap;
     }

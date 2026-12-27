@@ -13,7 +13,13 @@ import { getWeatherSettings } from './weather'
 export const ANDROID_PACKAGE = 'fr.leptigrp.app'
 const APP = 'android-app'
 const TOKEN = 'widget-token'  // « id du compte:jeton »
-export type WidgetKind = 'day' | 'week'
+const GLASS = 'widget-glass'
+export type WidgetKind = 'big' | 'day' | 'week'
+/** Fond des widgets : celui du thème (plein), ou noir / blanc à moitié transparent */
+export const GLASSES = ['theme', 'black', 'white'] as const
+export type Glass = typeof GLASSES[number]
+export const getGlass = (): Glass => { try { return GLASSES.find((g) => g === localStorage.getItem(GLASS)) ?? 'theme' } catch { return 'theme' } }
+export const setGlass = (g: Glass) => { try { localStorage.setItem(GLASS, g) } catch { /* rien */ } }
 
 /** Au démarrage : la page a-t-elle été ouverte par l'appli Android ? (Chrome l'indique dans le référent) */
 export function rememberAndroidApp() {
@@ -26,7 +32,7 @@ export const isWidgetLinked = () => saved().length === 2
 /** Lien qui transmet le jeton et les réglages à l'appli Android ; `add` = elle propose aussitôt de poser ce widget */
 export function widgetIntent(token: string, add?: WidgetKind, origin = location.origin) {
   const accent = getAccent(), c1 = appColor(accent), cal = getCalColors(), c2 = kindColor(cal, 'conv'), c3 = kindColor(cal, 'friends'), { on, city } = getWeatherSettings()
-  const q = new URLSearchParams({ theme: getTheme(), c1, c2, c3, on1: textOn(c1) === '#fff' ? '#ffffff' : '#111111', token })
+  const q = new URLSearchParams({ theme: getTheme(), c1, c2, c3, on1: textOn(c1) === '#fff' ? '#ffffff' : '#111111', glass: getGlass(), token })
   if (add) q.set('add', add)
   if (on && city) { q.set('lat', String(city.lat)); q.set('lon', String(city.lon)); q.set('city', city.name) }
   const fallback = encodeURIComponent(`${origin}/widget?absent=1`)

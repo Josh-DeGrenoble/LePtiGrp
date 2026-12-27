@@ -71,6 +71,7 @@ public class WidgetTest {
         FrameLayout host = new FrameLayout(c);
         View x = v.apply(c, host);
         host.addView(x);
+        Robolectric.setupActivity(Activity.class).setContentView(host);  // l'horloge ne s'écrit qu'une fois affichée
         host.measure(View.MeasureSpec.makeMeasureSpec(Math.round(wd * dp), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(Math.round(hd * dp), View.MeasureSpec.EXACTLY));
         host.layout(0, 0, host.getMeasuredWidth(), host.getMeasuredHeight());
         Bitmap b = Bitmap.createBitmap(host.getWidth(), host.getHeight(), Bitmap.Config.ARGB_8888);
@@ -102,6 +103,43 @@ public class WidgetTest {
         s.select(1, 3); show(new DayWidget(), 1, 380, 166, "jour-neige");
         s.select(1, 6); show(new DayWidget(), 1, 300, 130, "jour-petit");
         show(new DayWidget(), 1, 390, 230, "jour-haut");
+    }
+    private String url(View v, int zone) { return clicked(v, zone).getDataString().replace("https://le-pti-grp.vercel.app/", ""); }
+    @Test public void grand() throws Exception {
+        link("&glass=black"); data();
+        // 1 seul événement aujourd'hui : complété par le suivant, sur 2 lignes entières
+        View v = show(new BigWidget(), 3, 380, 252, "grand-noir");
+        assertEquals("calendar/e1", url(v, R.id.e0)); assertEquals("calendar/e2", url(v, R.id.e2));
+        assertEquals(View.GONE, v.findViewById(R.id.e1).getVisibility()); assertEquals(View.GONE, v.findViewById(R.id.e3).getVisibility());
+        assertEquals("meteo/" + day(0), url(v, R.id.top));
+        s.select(3, 5);  // 3 événements : 2 colonnes
+        v = show(new BigWidget(), 3, 380, 252, "grand-choisi");
+        assertEquals("calendar/e7", url(v, R.id.e2)); assertEquals("calendar?day=" + day(5), url(v, R.id.e3));
+        s.select(3, 6); show(new BigWidget(), 3, 300, 190, "grand-petit");
+        s.select(3, 0);
+        link("&glass=white"); busy(4);
+        v = show(new BigWidget(), 3, 380, 252, "grand-4-blanc");
+        assertEquals("calendar/e4", url(v, R.id.e3));
+        link("&glass=black"); busy(6);
+        v = show(new BigWidget(), 3, 380, 252, "grand-6-noir");
+        assertEquals("calendar?day=" + day(0), url(v, R.id.e3));
+        show(new BigWidget(), 3, 390, 320, "grand-haut");
+    }
+    private void busy(int n) {
+        data();
+        String[] all = {ev("e1", "Marché de Noël", 0, null, "10:30", "friends", false), ev("e2", "Resto", 0, null, "12:30", "solo", false),
+            ev("e3", "Courses", 0, null, "17:00", "solo", false), ev("e4", "Raclette", 0, null, "20:30", "conv", false), ev("e5", "Film", 0, null, "20:30", "solo", false), ev("e6", "Vaisselle", 0, null, "23:00", "conv", true)};
+        s.p.edit().putString("events", "[" + String.join(",", java.util.Arrays.copyOf(all, n)) + "," + ev("e9", "Week-end ski", 2, 4, null, "friends", false) + "]").commit();
+    }
+    @Test public void grandPasRelie() throws Exception {
+        View v = show(new BigWidget(), 3, 380, 252, "grand-pas-relie");
+        assertEquals("widget?new=1", url(v, R.id.e0)); assertEquals("widget?new=1", url(v, R.id.e2)); assertEquals("widget", url(v, R.id.top));
+    }
+    @Test public void fonds() throws Exception {
+        for (String g : new String[]{"theme", "black", "white"}) {
+            link("&theme=light&glass=" + g); data();
+            show(new BigWidget(), 3, 380, 252, "fond-4x3-" + g); show(new DayWidget(), 1, 380, 166, "fond-4x2-" + g); show(new WeekWidget(), 2, 380, 92, "fond-4x1-" + g);
+        }
     }
     @Test public void semaine() throws Exception {
         link(""); data();
