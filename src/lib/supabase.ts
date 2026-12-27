@@ -111,7 +111,9 @@ export type CalEvent = Shared & { title: string; day: string; end_day?: string |
   /** infos utiles (event-notes.sql) */
   notes?: string | null
   /** chacun ses heures (event-notes.sql) : pas d'heure fixe, chaque « je viens » a ses heures */
-  flex?: boolean }
+  flex?: boolean
+  /** événement annuel marqué « Anniversaire » (event-birthday.sql) */
+  is_birthday?: boolean }
 /** Père Noël secret (santa.sql) : `drawn_at` non nul = tirage fait ; la cible se lit dans santa_pairs (seulement la sienne) */
 export type Santa = Shared & { title: string; budget: string | null; exchange_day: string | null; drawn_at: string | null }
 export type SantaPlayer = { santa_id: string; user_id: string; wish: string | null }

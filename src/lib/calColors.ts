@@ -8,12 +8,12 @@ import { ACCENTS, appColor, getAccent, palette } from './accent'
  */
 export type CalKind = 'solo' | 'conv' | 'friends' | 'birthday'
 export type CalColors = Partial<Record<CalKind, string>> & { convs?: Record<string, string> }
-type Ev = { conversation_id: string | null; participants: string[]; birthday?: boolean }
+type Ev = { conversation_id: string | null; participants: string[]; birthday?: boolean; is_birthday?: boolean }
 
 const KEY = 'cal-colors'
 const EVENT = 'cal-colors-change'
 
-export const calKind = (e: Ev): CalKind => e.birthday ? 'birthday' : e.conversation_id ? 'conv' : e.participants.length > 1 ? 'friends' : 'solo'
+export const calKind = (e: Ev): CalKind => e.birthday || e.is_birthday ? 'birthday' : e.conversation_id ? 'conv' : e.participants.length > 1 ? 'friends' : 'solo'
 
 /** Couleurs automatiques, selon la couleur de l'appli */
 export function defaultCalColors(accent = getAccent()): Record<CalKind, string> {
@@ -40,7 +40,8 @@ export function kindColor(c: CalColors, kind: CalKind, conv?: string | null) {
   const own = (conv && c.convs?.[conv]) || c[kind]
   return own ? appColor(own) : defaultCalColors()[kind]
 }
-export const eventColor = (c: CalColors, e: Ev) => kindColor(c, calKind(e), e.conversation_id)
+/** Un anniversaire garde sa couleur, même dans une conversation qui a la sienne */
+export const eventColor = (c: CalColors, e: Ev) => { const k = calKind(e); return kindColor(c, k, k === 'conv' ? e.conversation_id : null) }
 
 /** Change une couleur (null = automatique) : une catégorie, ou une conversation avec `conv` */
 export function setCalColor(kind: CalKind, value: string | null, conv?: string) {

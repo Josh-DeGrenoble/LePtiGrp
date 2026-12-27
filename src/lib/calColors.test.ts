@@ -26,3 +26,8 @@ test('enregistrer, revenir à automatique, ignorer une valeur abîmée', () => {
   expect(parseCalColors('oups')).toEqual({})
   expect(parseCalColors('null')).toEqual({})
 })
+test('événement marqué « Anniversaire » : sa couleur, même dans une conversation qui a la sienne', () => {
+  const e = { ...conv('a'), is_birthday: true }
+  expect(eventColor({ convs: { a: '#4a5563' } }, e)).toBe(defaultCalColors().birthday)
+  expect(eventColor({ birthday: '#7d8a3a', convs: { a: '#4a5563' } }, e)).toBe('#7d8a3a')
+})
