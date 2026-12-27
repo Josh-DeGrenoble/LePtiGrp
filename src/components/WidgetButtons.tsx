@@ -32,7 +32,7 @@ export function WidgetButtons({ more, fresh }: { more?: boolean; fresh?: boolean
       </SGroup>
       <SGroup title="Fond des widgets" note="Noir et blanc sont à moitié transparents, pour voir ta photo derrière.">
         <div className="ts-chips">
-          {GLASSES.map((g) => <button key={g} className={`pref-chip${glass === g ? ' on' : ''}`} aria-pressed={glass === g} onClick={() => choose(g)}>{GLASS_LABEL[g]}</button>)}
+          {GLASSES.map((g) => <button key={g} className={`pref-chip${glass === g ? ' on' : ''}`} aria-pressed={glass === g} disabled={busy} onClick={() => choose(g)}>{GLASS_LABEL[g]}</button>)}
         </div>
       </SGroup>
     </>
