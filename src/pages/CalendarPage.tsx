@@ -172,7 +172,7 @@ export default function CalendarPage() {
 
   return (
     <Screen header={<><BackButton to={st?.from ?? '/'} /><h1>Calendrier</h1>
-      <button className="icon-btn" onClick={() => nav('/calendar/settings')} aria-label="Réglages du calendrier"><IconGear size={22} /></button><HeaderMenu /></>}>
+      <HeaderMenu /><button className="icon-btn" onClick={() => nav('/calendar/settings')} aria-label="Réglages du calendrier"><IconGear size={22} /></button></>}>
       <div className="card cal-month" {...swipe}>
         <div className="dp-head">
           <button className="icon-btn" onClick={() => shift(-1)} aria-label="Mois précédent"><IconBack size={20} /></button>
