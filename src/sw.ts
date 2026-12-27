@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 // Service worker : appli disponible hors-ligne + réception des notifications push
 import { logoPng, seasonOf } from './lib/season'
-import { precacheAndRoute, cleanupOutdatedCaches, createHandlerBoundToURL } from 'workbox-precaching'
+import { addPlugins, precacheAndRoute, cleanupOutdatedCaches, createHandlerBoundToURL } from 'workbox-precaching'
 import { NavigationRoute, registerRoute } from 'workbox-routing'
 import { clientsClaim } from 'workbox-core'
 import { ready, local, openPush, sealReply, type Body, type PushCipher } from './lib/crypto/core'
@@ -15,6 +15,15 @@ declare let self: ServiceWorkerGlobalScope
 self.skipWaiting()
 clientsClaim()
 cleanupOutdatedCaches()
+// Mise à jour reçue pile pendant une mise en ligne : l'hébergeur a pu répondre index.html à la place d'un nouveau fichier
+// (27/12 : gardé en cache, l'appli restait bloquée sur le logo à chaque ouverture). Un tel fichier n'est jamais enregistré
+// (l'ancienne version reste en place, nouvel essai plus tard) et, s'il est déjà en cache, il est ignoré et retéléchargé.
+const swapped = (req: Request, res: Response) =>
+  !/(\/|\.html)$/.test(new URL(req.url).pathname) && (res.headers.get('content-type') ?? '').includes('text/html')
+addPlugins([{
+  cacheWillUpdate: async ({ request, response }) => (response.status === 200 && !swapped(request, response) ? response : null),
+  cachedResponseWillBeUsed: async ({ request, cachedResponse }) => (cachedResponse && !swapped(request, cachedResponse) ? cachedResponse : null),
+}])
 precacheAndRoute(self.__WB_MANIFEST)
 registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html')))
 

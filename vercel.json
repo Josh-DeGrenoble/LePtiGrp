@@ -1,5 +1,5 @@
 {
-  "rewrites": [{ "source": "/manifest.webmanifest", "destination": "/api/manifest" }, { "source": "/(.*)", "destination": "/index.html" }],
+  "rewrites": [{ "source": "/manifest.webmanifest", "destination": "/api/manifest" }, { "source": "/((?!assets/).*)", "destination": "/index.html" }],
   "headers": [
     {
       "source": "/(.*)",
