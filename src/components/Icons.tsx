@@ -90,3 +90,5 @@ export const IconClock = ({ size = 18 }: P) => svg(size, <><circle cx="12" cy="1
 export const IconRepeat = ({ size = 18 }: P) => svg(size, <><path d="M17 2l4 4-4 4" /><path d="M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4" /><path d="M21 13v2a3 3 0 0 1-3 3H3" /></>)
 export const IconSpeaker = ({ size = 20 }: P) => svg(size, <><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" /><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.3 6.2a8.2 8.2 0 0 1 0 11.6" /></>)
 export const IconStop = ({ size = 20 }: P) => svg(size, <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />)
+/** Annonces des admins */
+export const IconMegaphone = ({ size = 22 }: P) => svg(size, <><path d="M3 10v4a1 1 0 0 0 1 1h3l9 4V5L7 9H4a1 1 0 0 0-1 1z" /><path d="M19.5 9a4 4 0 0 1 0 6M8 15l1.5 5H12l-1.3-4" /></>)

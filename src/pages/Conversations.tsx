@@ -23,6 +23,10 @@ import { useDecrypted, type CipherRow } from '../lib/e2ee'
 import { WeekStrip } from '../components/WeekStrip'
 import { useHomeCalendar } from '../lib/homeStrip'
 import { HomeCamera } from '../components/HomeCamera'
+import { AppLogo } from '../components/AppLogo'
+import { AdminBadge } from '../components/AnnouncementCard'
+import type { Announcement } from '../lib/announcements'
+import { useAnnouncements } from '../lib/useAnnouncements'
 import { ReminderSheet } from '../components/ReminderSheet'
 
 export default function Conversations() {
@@ -124,6 +128,13 @@ export default function Conversations() {
       pending={pendingOf(c)} typing={typingOf(c)} snaps={s.length} snapVideo={s.length > 0 && s.every((x) => x.photo.v)} onSnaps={() => setSnaps(s)} />
   }
 
+  // Conv officielle : à sa place parmi les autres, selon la date de la dernière annonce
+  const { list: annonces } = useAnnouncements()
+  const lastAnnonce = annonces[annonces.length - 1]
+  const official = lastAnnonce && (!q.trim() || norm('LePtiGrp annonces').includes(norm(q.trim())))
+    ? <OfficialRow key="annonces" last={lastAnnonce} unread={annonces.filter((a) => !a.read_at).length} /> : null
+  const officialAt = official ? others.filter((c) => Date.parse(c.last_message_at) > Date.parse(lastAnnonce.created_at)).length : 0
+
   const updateMember = async (patch: Partial<ConvSummary> & { hidden_at?: string }) => {
     if (!selected) return
     const { error } = await supabase.from('members').update(patch).eq('conversation_id', selected.id).eq('user_id', me)
@@ -161,10 +172,10 @@ export default function Conversations() {
       {favs.length > 0 && <section className="conv-section">
         <div className="conv-list">{favs.map(row)}</div>
       </section>}
-      {others.length > 0 && <section className="conv-section">
-        <div className="conv-list">{others.map(row)}</div>
+      {(others.length > 0 || official) && <section className="conv-section">
+        <div className="conv-list">{others.slice(0, officialAt).map(row)}{official}{others.slice(officialAt).map(row)}</div>
       </section>}
-      {q && shown.length === 0 && <p className="empty">Aucune discussion trouvée.</p>}
+      {q && shown.length === 0 && !official && <p className="empty">Aucune discussion trouvée.</p>}
       <Link to="/new" className="fab home-plus" aria-label="Nouveau groupe"><IconPlus size={32} /></Link>
       <Link to="/calendar/new" state={{ from: '/', root: '/' }} className="fab event-fab" aria-label="Nouvel événement"><IconCalendarPlus size={28} /></Link>
       <HomeCamera convs={convs} me={me} ask={camera} onAsked={() => setCamera(false)} />
@@ -232,6 +243,19 @@ function ConvRow({ c, last, me, onMenu, crowd, snaps, snapVideo, onSnaps, pendin
         {snapVideo ? <IconPlay size={20} /> : <IconImage size={20} />}{snaps > 1 && <small>{snaps}</small>}
       </button>}
     </div>
+  )
+}
+
+/** Ligne de la conv officielle « LePtiGrp » (annonces des admins) */
+function OfficialRow({ last, unread }: { last: Announcement; unread: number }) {
+  return (
+    <Link to="/annonces" className={`conv-row official${unread ? ' unread' : ''}`}>
+      <AppLogo size={52} className="official-logo" />
+      <div className="conv-main">
+        <div className="conv-top"><span className="conv-name">LePtiGrp <AdminBadge /></span><span className="conv-date">{shortDate(last.created_at)}</span></div>
+        <div className="conv-bottom"><span className="conv-last">📣 {last.title}</span>{unread > 0 && <span className="badge">{unread}</span>}</div>
+      </div>
+    </Link>
   )
 }
 

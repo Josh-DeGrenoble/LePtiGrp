@@ -1983,3 +1983,54 @@ button.chip { font: inherit; font-size: 12px; font-weight: 600; line-height: inh
 .cam-ask-go { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; font-size: 17px; font-weight: 600; color: #fff; }
 .cam-ask-go span { width: 132px; height: 132px; border-radius: 50%; display: grid; place-items: center; background: var(--primary); color: var(--primary-text); }
 .cam-ask-close { position: absolute; top: max(6px, env(safe-area-inset-top)); left: 8px; color: #fff; }
+
+/* Annonces des admins : conv officielle « LePtiGrp » */
+.admin-badge { display: inline-flex; align-items: center; gap: 3px; font: 700 11px/1 system-ui, sans-serif; letter-spacing: 0; padding: 3px 7px 3px 5px; border-radius: 99px; background: var(--primary); color: var(--primary-text); vertical-align: 2px; }
+.official-logo { border-radius: 28%; flex: none; display: block; }
+.conv-row.official { color: var(--text); background: color-mix(in srgb, var(--primary) 9%, var(--surface)); }
+.chat-title-text small.official-sub { display: flex; align-items: center; gap: 4px; color: var(--primary); font-weight: 600; }
+.ann-list { display: flex; flex-direction: column; gap: 10px; }
+.ann-card { background: var(--bubble); border-radius: 18px; padding: 13px 14px 14px; box-shadow: 0 1px 3px #0002; border: 1.5px solid color-mix(in srgb, var(--primary) 40%, transparent); }
+.ann-card header { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--primary); margin-bottom: 9px; }
+.ann-card time { margin-left: auto; color: var(--muted); font-size: 12px; }
+.ann-icon { width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; background: color-mix(in srgb, var(--primary) 15%, transparent); }
+.ann-card h2 { font: 700 calc(17px * var(--ts, 1))/1.3 var(--font-title); margin: 0; overflow-wrap: anywhere; }
+.ann-card p { margin: 5px 0 0; font-size: calc(15px * var(--ts, 1)); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ann-img { display: block; width: 100%; max-height: 340px; object-fit: cover; border-radius: 12px; margin-bottom: 10px; }
+.ann-img.sk { height: 180px; }
+.file-card.ann-file { width: 100%; margin: 10px 0 0; background: color-mix(in srgb, var(--primary) 11%, transparent); }
+/* Écran d'envoi (admin) */
+.ann-new { padding: 4px 4px 16px; }
+.ann-new .sgroup-title { margin-top: 18px; }
+.ann-new .sgroup-title:first-child { margin-top: 6px; }
+.ann-phones { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ann-phones button { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border-radius: 14px; background: var(--surface); opacity: .7; }
+.ann-phones button.on { opacity: 1; background: color-mix(in srgb, var(--primary) 12%, var(--bg)); box-shadow: inset 0 0 0 1.5px var(--primary); }
+.ann-phones small { color: var(--muted); font-weight: 700; }
+.ann-hint { margin: 6px 14px 0; }
+.ann-mode button { flex: 1; font-size: 14px; padding: 9px; }
+.ann-tags { display: flex; flex-wrap: wrap; gap: 7px; margin: 10px 0; }
+.ann-tags .chip { font-size: 14px; padding: 5px 12px; }
+.ann-who { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 44px; margin-top: 6px; padding: 4px 2px; font-size: 14px; text-align: left; }
+.ann-see { margin-left: auto; color: var(--primary); font-weight: 600; }
+.ann-stack { display: flex; }
+.ann-stack .avatar + .avatar { margin-left: -9px; }
+.ann-stack .avatar { box-shadow: 0 0 0 2px var(--bg); }
+.ann-new input.ann-title { font-weight: 700; margin-bottom: 8px; }
+.ann-new textarea { resize: none; field-sizing: content; min-height: 96px; max-height: 40vh; }
+.ann-add { display: flex; gap: 8px; margin-top: 10px; }
+.ann-add label { flex: 1; display: flex; gap: 7px; align-items: center; justify-content: center; min-height: 44px; border-radius: 12px; background: var(--surface); font-weight: 600; font-size: 14px; color: var(--primary); cursor: pointer; }
+.ann-warn { font-size: 13px; margin: 10px 0 0; padding: 9px 12px; border-radius: 12px; background: color-mix(in srgb, var(--pinned) 30%, var(--bg)); }
+.ann-warn button { color: var(--primary); font-weight: 600; text-align: left; }
+.ann-next { width: 100%; }
+button.conv-row { width: 100%; text-align: left; }
+.ann-meta { font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.ann-check { width: 24px; height: 24px; border-radius: 8px; border: 2px solid var(--muted); display: grid; place-items: center; flex: none; }
+.ann-check.on { background: var(--primary); border-color: var(--primary); color: var(--primary-text); }
+.ann-preview { background: var(--chat-bg); }
+.ann-preview > p { margin: 2px 4px 10px; }
+.ann-confirm { flex: none; padding: 14px 16px calc(14px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); border-radius: 20px 20px 0 0; margin-top: -18px; background: var(--bg); box-shadow: 0 -6px 24px #0002; }
+.ann-recap { display: flex; flex-direction: column; gap: 9px; padding: 12px 14px; border-radius: 14px; background: var(--surface); font-size: 15px; }
+.ann-recap > span { display: flex; gap: 9px; align-items: center; min-width: 0; }
+.ann-recap svg { flex: none; }
+.ann-names { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
