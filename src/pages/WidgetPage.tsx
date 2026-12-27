@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { BackButton } from '../components/BackButton'
+import { WidgetButtons } from '../components/WidgetButtons'
 import { ask, notify } from '../components/Dialog'
 import { Screen } from '../components/Layout'
 import { SGroup, SRow } from '../components/SettingsRow'
@@ -20,7 +21,7 @@ export default function WidgetPage() {
   const go = async () => {
     setBusy(true)
     try {
-      const u = await linkWidget(!linked)
+      const u = await linkWidget(undefined, fresh)
       setUrl(u); setLinked(true)
       location.href = u
     } catch (e) { notify(errMsg(e)) }
@@ -43,6 +44,7 @@ export default function WidgetPage() {
         <button className="btn primary wide" disabled={busy} onClick={go}>{busy ? 'Un instant…' : linked ? 'Mettre à jour les widgets' : 'Relier les widgets'}</button>
         {/* si Chrome bloque l'ouverture automatique, un vrai lien marche toujours */}
         {url && <p className="center small"><a href={url}>Rien ne s'est passé ? Touche ici</a></p>}
+        <WidgetButtons fresh={fresh && !linked} />
         <SGroup note="Le widget lit seulement tes événements des 7 prochains jours, jamais tes messages.">
           <SRow icon={null} label="Délier tous mes widgets" danger chevron={false} onClick={unlink} />
         </SGroup>

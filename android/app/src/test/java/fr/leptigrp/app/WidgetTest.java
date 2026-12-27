@@ -133,4 +133,17 @@ public class WidgetTest {
         Robolectric.buildActivity(LinkActivity.class, new Intent(Intent.ACTION_VIEW, Uri.parse("leptigrp://link?token=x%22&c1=rouge&lat=a&lon=b&theme=zz"))).create();
         assertEquals(TOKEN, s.token()); assertFalse(s.hasCity()); assertEquals("light", s.theme());
     }
+
+    @Test public void ajoutDirect() {
+        org.robolectric.shadows.ShadowAppWidgetManager m = Shadows.shadowOf(android.appwidget.AppWidgetManager.getInstance(c));
+        m.setRequestPinAppWidgetSupported(true);
+        Activity a = Robolectric.buildActivity(LinkActivity.class, new Intent(Intent.ACTION_VIEW, Uri.parse("leptigrp://link?token=" + TOKEN + "&add=week"))).setup().get();
+        assertEquals(TOKEN, s.token());
+        assertFalse(a.isFinishing());  // reste au premier plan pendant la demande
+        assertEquals(1, android.appwidget.AppWidgetManager.getInstance(c).getAppWidgetIds(new android.content.ComponentName(c, WeekWidget.class)).length);
+        m.setRequestPinAppWidgetSupported(false);
+        a = Robolectric.buildActivity(LinkActivity.class, new Intent(Intent.ACTION_VIEW, Uri.parse("leptigrp://link?token=" + TOKEN + "&add=day"))).setup().get();
+        assertTrue(a.isFinishing());
+        assertTrue(org.robolectric.shadows.ShadowToast.getTextOfLatestToast().contains("Widgets > LePtiGrp"));
+    }
 }

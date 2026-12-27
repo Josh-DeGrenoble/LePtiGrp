@@ -1,18 +1,43 @@
 package fr.leptigrp.app;
 
 import android.app.Activity;
+import android.appwidget.AppWidgetManager;
+import android.content.ComponentName;
 import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Bundle;
 import android.widget.Toast;
 
-/** Lien leptigrp://link?token=…&lat=… envoyé par la page /widget : enregistre les réglages, sans rien afficher */
+/** Lien leptigrp://link?token=…&lat=… envoyé par LePtiGrp : enregistre les réglages. Avec add=day|week, Android propose aussitôt de poser le widget,
+ *  sans passer par la liste des widgets. Activité transparente : l'appli doit être au premier plan pour cette demande. */
 public class LinkActivity extends Activity {
+    private Class<?> add;
+    private boolean asked;
+
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         Uri u = getIntent().getData();
-        if (u != null && "leptigrp".equals(u.getScheme()) && "link".equals(u.getHost())) save(u);
-        finish();
+        if (u != null && "leptigrp".equals(u.getScheme()) && "link".equals(u.getHost())) {
+            String k = u.getQueryParameter("add");
+            add = "day".equals(k) ? DayWidget.class : "week".equals(k) ? WeekWidget.class : null;
+            save(u);
+        }
+        if (add == null) finish();
+        else asked = state != null;  // recréée (rotation…) : ne pas demander deux fois
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (add == null) return;
+        if (asked) { finish(); return; }  // retour de la fenêtre d'ajout
+        asked = true;
+        AppWidgetManager m = getSystemService(AppWidgetManager.class);
+        boolean ok = false;
+        try { ok = m.isRequestPinAppWidgetSupported() && m.requestPinAppWidget(new ComponentName(this, add), null, null); } catch (IllegalStateException e) { /* plus au premier plan */ }
+        if (!ok) {
+            Toast.makeText(this, "Ton écran d'accueil ne permet pas l'ajout direct : appui long dessus > Widgets > LePtiGrp (déjà relié)", Toast.LENGTH_LONG).show();
+            finish();
+        } else getWindow().getDecorView().postDelayed(this::finish, 4000);  // la fenêtre d'ajout est affichée par le lanceur : la nôtre ne doit pas rester dessous
     }
 
     private void save(Uri u) {
@@ -35,7 +60,7 @@ public class LinkActivity extends Activity {
         } else e.remove("lat").remove("lon").remove("weather").remove("weather_at");
         e.apply();
         boolean ok = linked || s.token() != null;
-        Toast.makeText(this, !ok ? "Liaison incomplète : ouvre Paramètres > Widgets et réessaie"
+        if (add == null || !ok) Toast.makeText(this, !ok ? "Liaison incomplète : ouvre Paramètres > Widgets et réessaie"
             : BaseWidget.any(this) ? "Widgets à jour" : "C'est relié : ajoute maintenant un widget LePtiGrp sur ton écran d'accueil", Toast.LENGTH_LONG).show();
         BaseWidget.redrawAll(this);
         Sync.ask(this, 0);
