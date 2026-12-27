@@ -35,6 +35,7 @@ const pages = {
   LedgerPage: () => import('./pages/LedgerPage'),
   PollPage: () => import('./pages/PollPage'),
   CalendarPage: () => import('./pages/CalendarPage'),
+  CalendarSettings: () => import('./pages/CalendarSettings'),
   AdminPage: () => import('./pages/AdminPage'),
   EventPage: () => import('./pages/EventPage'),
   SantaPage: () => import('./pages/SantaPage'),
@@ -58,6 +59,7 @@ const NewTool = lazy(pages.NewTool)
 const LedgerPage = lazy(pages.LedgerPage)
 const PollPage = lazy(pages.PollPage)
 const CalendarPage = lazy(pages.CalendarPage)
+const CalendarSettings = lazy(pages.CalendarSettings)
 const AdminPage = lazy(pages.AdminPage)
 const EventPage = lazy(pages.EventPage)
 const SantaPage = lazy(pages.SantaPage)
@@ -140,6 +142,7 @@ function Routed() {
       <Route path="/meteo/:day" element={<WeatherPage />} />
       <Route path="/widget" element={<WidgetPage />} />
       <Route path="/calendar/new" element={<CalendarPage />} />
+      <Route path="/calendar/settings" element={<CalendarSettings />} />
       <Route path="/calendar/:id" element={<EventPage />} />
       <Route path="/santa" element={<ToolIndex key="santa" kind="santa" />} />
       <Route path="/santa/new" element={<NewTool key="santa" kind="santa" />} />
