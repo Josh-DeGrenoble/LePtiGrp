@@ -23,7 +23,7 @@ import { TEXT_SCALES, getTextScale, setTextScale } from '../lib/textScale'
 import { ACCENTS, appColor, getAccent, setAccent } from '../lib/accent'
 import { THEMES, getTheme, setTheme } from '../lib/theme'
 import { Link } from 'react-router-dom'
-import { WeatherSettings } from '../components/WeatherSettings'
+import { HomeSettings } from '../components/HomeSettings'
 import { MySafetyRow } from '../components/SafetyCode'
 import { isAndroidApp } from '../lib/widget'
 import { WidgetButtons } from '../components/WidgetButtons'
@@ -125,7 +125,7 @@ export default function Settings() {
 
         <TextSize />
 
-        <WeatherSettings />
+        <HomeSettings />
 
         {isAndroidApp() && <WidgetButtons more />}
 

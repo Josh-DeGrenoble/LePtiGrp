@@ -27,7 +27,7 @@ export default function WeatherSettingsPage() {
     </div>
   }
   return (
-    <Screen header={<><BackButton to={st?.from ?? '/settings'} /><h1>Réglages météo</h1><span className="icon-btn" /></>}>
+    <Screen header={<><BackButton to={st?.from ?? '/calendar/settings'} /><h1>Réglages météo</h1><span className="icon-btn" /></>}>
       <div className="settings-page">
         <SGroup note="Sur les 7 premiers jours de l'accueil et dans le calendrier.">
           <label className="srow toggle-row">
