@@ -30,8 +30,6 @@ export type ConvSummary = {
 
 export type Conversation = {
   id: string; is_group: boolean; name: string | null; avatar_url: string | null
-  /** Date de l'événement du groupe (AAAA-MM-JJ), facultative */
-  event_date?: string | null
   /** Les nouveaux membres reçoivent les clés des anciens messages (members.sql) */
   share_history?: boolean
   /** Photos et vidéos effacées après N jours (media-ttl.sql) ; null = gardées */
