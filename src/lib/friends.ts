@@ -29,6 +29,31 @@ export async function loadFriends(): Promise<{ friends: FriendWithTags[]; tags: 
 /** Dernière liste connue (affichage instantané avant le rechargement) */
 export const cachedFriends = () => readCache<{ friends: FriendWithTags[]; tags: Tag[] }>('friends', { friends: [], tags: [] })
 
+/** Cercle d'amis vu comme un tag automatique : ses membres parmi mes amis */
+export type CircleTag = { id: string; name: string; memberIds: string[] }
+export const cachedCircleTags = () => readCache<CircleTag[]>('circle-tags', [])
+
+/** Membres de chaque cercle dont je fais partie (l'admin de l'appli reçoit aussi les autres : ignorés) */
+export async function loadCircleTags(circles: { id: string; name: string }[], me: string): Promise<CircleTag[]> {
+  const all = await Promise.all(circles.map(async ({ id, name }) => {
+    const { data, error } = await supabase.rpc('circle_people', { circle: id })
+    if (error) throw error
+    return { id, name, memberIds: (data as { id: string; in_circle: boolean }[]).filter((p) => p.in_circle).map((p) => p.id) }
+  }))
+  const mine = all.filter((c) => c.memberIds.includes(me)).sort((a, b) => a.name.localeCompare(b.name, 'fr'))
+  writeCache('circle-tags', mine)
+  return mine
+}
+
+/** Valeur du filtre « Sans tag » */
+export const NO_TAG = 'none'
+/** Filtre de la page Amis : un tag, un cercle, ou NO_TAG = ni tag ni cercle */
+export function matchesTag(f: { id: string; tags: { id: string }[] }, circles: CircleTag[], filter: string | null) {
+  if (!filter) return true
+  const ids = [...f.tags.map((t) => t.id), ...circles.filter((c) => c.memberIds.includes(f.id)).map((c) => c.id)]
+  return filter === NO_TAG ? ids.length === 0 : ids.includes(filter)
+}
+
 export const TAG_COLORS = ['#2563eb', '#f59e0b', '#10b981', '#ec4899', '#ef4444', '#14b8a6', '#8b5cf6', '#64748b']
 
 export function friendLink(code: string) {

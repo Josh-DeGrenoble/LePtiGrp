@@ -205,6 +205,12 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--primary); 
 .picker-friend.on .tag-dot { background: var(--primary); border-color: var(--primary); }
 .picker-friend .chips .chip { font-size: 12px; padding: 0 7px; }
 .chips .chip, .chip-filter.truncate .chip { max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+/* tag automatique (cercle d'amis) et filtre « Sans tag » : neutres */
+.chip.circle-chip, .chip.no-tag { color: var(--text); border-color: var(--muted); background: color-mix(in srgb, var(--muted) 15%, transparent); }
+.chips .chip.circle-chip, .chip-filter.truncate .chip.circle-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 110px; }
+.circle-chip svg { flex: none; }
+.circle-chip span { overflow: hidden; text-overflow: ellipsis; }
+.chip.no-tag { border-style: dashed; }
 .composer-locked { padding: 14px; text-align: center; color: var(--muted); font-size: 14px; border-top: 1px solid var(--border); padding-bottom: max(14px, env(safe-area-inset-bottom)); }
 .avatar-img { position: relative; overflow: hidden; }
 .avatar-img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
