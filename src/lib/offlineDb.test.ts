@@ -69,6 +69,18 @@ describe('écritures hors ligne', () => {
     expect(notified).toHaveLength(1)
     expect(notified[0]).toContain('une dépense')
   })
+  it('session pas prête ou expirée au rejeu : gardé pour plus tard, rien de perdu', async () => {
+    const db = await load()
+    setOnline(false)
+    await db.dbWrite({ table: 'expenses', op: 'insert', values: { amount: 12 } })
+    setOnline(true)
+    for (const message of ['JWT expired', 'TypeError: Failed to fetch (session pas encore prête)']) {
+      nextResult = () => ({ error: { message } })
+      await db.flushWrites()
+      expect(db.pendingWrites()).toBe(1)
+    }
+    expect(notified).toHaveLength(0)
+  })
   it('doublon (déjà enregistré avant la coupure) : pas d’alerte', async () => {
     const db = await load()
     setOnline(false)

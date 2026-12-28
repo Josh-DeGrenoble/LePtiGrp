@@ -174,6 +174,16 @@ export function readVoice(f: FileRef): VoiceInfo | undefined {
   if (!a || !/^audio\/(mp4|webm|ogg)$/.test(f.m) || !Number.isFinite(a.d) || a.d <= 0 || typeof a.w !== 'string') return undefined
   return { d: Math.min(a.d, 3600), w: /^[0-9a-f]{1,80}$/.test(a.w) ? a.w : '1' }
 }
+/** Photo / vidéo : aperçus = images incluses seulement, tailles et type vérifiés (une valeur tordue ferait planter le chat de tous) */
+function readPhoto(p: PhotoRef | undefined): PhotoRef | undefined {
+  if (!p || typeof p.path !== 'string' || typeof p.k !== 'string') return undefined
+  const img = (s: unknown) => (typeof s === 'string' && s.startsWith('data:image/') ? s : undefined)
+  const n = (x: unknown, or = 0) => { const v = Number(x); return Number.isFinite(v) && v > 0 ? v : or }
+  const po = img(p.po)
+  return { path: p.path, k: p.k, w: n(p.w, 1), h: n(p.h, 1), th: img(p.th) ?? '',
+    ...(p.v && typeof p.v === 'object' ? { v: { m: String(p.v.m), d: n(p.v.d), s: n(p.v.s) } } : {}),
+    ...(po ? { po } : {}), ...(p.t === 'webp' ? { t: 'webp' as const } : {}) }
+}
 function readDebts(d: DebtRef | undefined): DebtRef | undefined {
   if (!d || typeof d.l !== 'string' || !/^[0-9a-f-]{36}$/i.test(d.l) || typeof d.n !== 'string' || !Array.isArray(d.t)) return undefined
   const t = d.t.filter((x) => x && [x.f, x.fn, x.to, x.tn].every((v) => typeof v === 'string') && Number.isInteger(x.c) && x.c > 0)
@@ -225,7 +235,7 @@ export function openMessage(key: Uint8Array, conv: string, epoch: number, client
     const { b, s } = JSON.parse(sodium.to_string(pt)) as Sealed
     const body = JSON.parse(b) as Body
     if (typeof body.t !== 'string' || typeof body.u !== 'string') return null
-    const p = body.p && typeof body.p.path === 'string' && typeof body.p.k === 'string' ? body.p : undefined
+    const p = readPhoto(body.p)
     const voice = body.f && typeof body.f.m === 'string' ? readVoice(body.f) : undefined
     const f = body.f && typeof body.f.path === 'string' && typeof body.f.k === 'string' && typeof body.f.n === 'string' && typeof body.f.m === 'string'
       ? { path: body.f.path, k: body.f.k, n: body.f.n.slice(0, 120), m: body.f.m, s: Number(body.f.s) || 0, ...(voice ? { a: voice } : {}) } : undefined

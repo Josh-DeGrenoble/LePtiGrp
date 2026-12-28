@@ -11,7 +11,7 @@ import { InfoDot } from '../components/InfoDot'
 import { ask, notify } from '../components/Dialog'
 import { IconClose, IconGift, IconMail, IconPlus, IconTrash } from '../components/Icons'
 import { OfflineBanner, OfflineLocked } from '../components/OfflineLocked'
-import { supabase, errMsg, type Profile, type Santa, type SantaGuest, type SantaMail, type SantaPlayer, liveChannel } from '../lib/supabase'
+import { supabase, errMsg, type Profile, type Santa, type SantaGuest, type SantaMail, type SantaPlayer, liveChannel, onResubscribe } from '../lib/supabase'
 import { readCache, writeCache, useOnResume, useOnline } from '../lib/network'
 import { useMe } from '../lib/auth'
 import { exclusionRows, type Exclusion } from '../lib/santa'
@@ -57,8 +57,8 @@ export default function SantaPage() {
   const nameOf = (uid: string) => (uid === me ? 'Moi' : guests.find((g) => g.id === uid)?.name ?? profileOf(uid)?.display_name ?? '…')
 
   const load = () => {
-    supabase.from('santas').select('*').eq('id', id).maybeSingle().then(({ data }) => {
-      if (data) { setSanta(data); writeCache(`santa:${id}`, data) } else if (navigator.onLine) setMissing(true)
+    supabase.from('santas').select('*').eq('id', id).maybeSingle().then(({ data, error }) => {
+      if (data) { setSanta(data); writeCache(`santa:${id}`, data); setMissing(false) } else if (!error) setMissing(true)
       if (data?.conversation_id) supabase.from('members').select('role').eq('conversation_id', data.conversation_id).eq('user_id', me).maybeSingle()
         .then(({ data: m }) => setRole(m?.role ?? null))
     })
@@ -71,7 +71,7 @@ export default function SantaPage() {
     supabase.from('santa_guest_mails').select('guest_id, email, status, error').eq('santa_id', id).then(({ data }) => { if (data) setMails(data as SantaMail[]) })
     supabase.from('santa_exclusions').select('giver, receiver').eq('santa_id', id).then(({ data }) => { if (data) setExclusions(data) })
     supabase.from('santa_pairs').select('receiver, receiver_guest').eq('santa_id', id).eq('giver', me).maybeSingle()
-      .then(({ data }) => setTarget(data?.receiver ?? data?.receiver_guest ?? null))
+      .then(({ data, error }) => { if (!error) setTarget(data?.receiver ?? data?.receiver_guest ?? null) })
   }
   useEffect(() => {
     load()
@@ -80,7 +80,7 @@ export default function SantaPage() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'santa_guests', filter: `santa_id=eq.${id}` }, load)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'santa_guest_mails', filter: `santa_id=eq.${id}` }, load)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'santas', filter: `id=eq.${id}` }, load)
-      .subscribe()
+      .subscribe(onResubscribe(load))
     return () => { supabase.removeChannel(ch) }
   }, [id]) // eslint-disable-line react-hooks/exhaustive-deps
   useOnResume(load)

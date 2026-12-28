@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
-import { supabase, type Profile } from './supabase'
+import { supabase, SESSION_KEY, type Profile } from './supabase'
 import { clearCache } from './network'
 import { resetWrites } from './offlineDb'
 import { forgetPushDevice } from './push'
@@ -11,8 +11,7 @@ import { readCache, writeCache } from './network'
  *  (getSession() attend le renouvellement du jeton par le réseau s'il a expiré, soit à chaque ouverture après 1 h) */
 function storedSession(): Session | null {
   try {
-    const ref = new URL(import.meta.env.VITE_SUPABASE_URL as string).hostname.split('.')[0]
-    const s = JSON.parse(localStorage.getItem(`sb-${ref}-auth-token`) ?? 'null') as Session | null
+    const s = JSON.parse(localStorage.getItem(SESSION_KEY) ?? 'null') as Session | null
     return s?.user?.id && s.refresh_token ? s : null
   } catch { return null }
 }

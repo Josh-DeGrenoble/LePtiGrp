@@ -936,13 +936,14 @@ grant execute on function public.delete_group(uuid) to authenticated;
 -- #####################################################################
 -- =====================================================================
 -- LePtiGrp - suppression de son propre compte (anonymisation). Relançable sans risque.
--- Prérequis : schema.sql, tools.sql (et e2ee.sql, push.sql, extras.sql s'ils sont installés).
+-- La fonction se sert de tables créées par des fichiers suivants (calendar, santa, scheduled, circles…) : install.sql les lance tous.
 -- =====================================================================
 -- Le compte de connexion (auth.users) est supprimé : l'email est libéré, plus aucune connexion possible.
 -- Le profil reste, anonymisé en « Compte supprimé », pour que l'historique des autres reste juste :
 -- messages, dépenses (soldes inchangés), qui a pris quoi, votes.
 -- Les clés publiques E2EE restent aussi (vérifier la signature des anciens messages).
--- Tout le reste part : amis, tags, sauvegarde des clés privées, push, rappels, outils perso, conversations quittées.
+-- Tout le reste part : amis, tags, cercles, sauvegarde des clés privées, push, rappels, messages programmés,
+-- outils perso (événements et Père Noël secret compris), conversations quittées.
 
 alter table public.profiles add column if not exists deleted_at timestamptz;
 -- Le profil ne disparaît plus avec le compte de connexion
@@ -972,6 +973,11 @@ declare
   c uuid;
 begin
   if me is null then raise exception 'Non connecté'; end if;
+  -- lu par guard_tool() (tool_rights.sql) : sans ça, avoir créé un outil dans un groupe empêchait de supprimer son compte
+  perform set_config('leptigrp.account', 'on', true);
+
+  -- Père Noël secret pas encore tiré : je ne participe plus (après le tirage, on n'y touche pas : ma cible a un cadeau à recevoir)
+  delete from santa_players p using santas s where s.id = p.santa_id and s.drawn_at is null and p.user_id = me;
 
   -- Groupes et convs : même logique que « Quitter » (promotion d'un super admin, conv vide supprimée)
   for c in select conversation_id from members where user_id = me loop
@@ -982,10 +988,14 @@ begin
   delete from lists   where conversation_id is null and participants <@ array[me];
   delete from ledgers where conversation_id is null and participants <@ array[me];
   delete from polls   where conversation_id is null and participants <@ array[me];
+  delete from events  where conversation_id is null and participants <@ array[me];
+  delete from santas  where conversation_id is null and participants <@ array[me];
   -- Outils partagés : je sors des participants, un autre devient propriétaire
   update lists   set participants = array_remove(participants, me) where me = any(participants);
   update ledgers set participants = array_remove(participants, me) where me = any(participants);
   update polls   set participants = array_remove(participants, me) where me = any(participants);
+  update events  set participants = array_remove(participants, me) where me = any(participants);
+  update santas  set participants = array_remove(participants, me) where me = any(participants);
   update lists l set owner_id = coalesce(l.participants[1],
       (select m.user_id from members m where m.conversation_id = l.conversation_id order by m.joined_at limit 1), owner_id)
    where owner_id = me;
@@ -995,17 +1005,28 @@ begin
   update polls l set owner_id = coalesce(l.participants[1],
       (select m.user_id from members m where m.conversation_id = l.conversation_id order by m.joined_at limit 1), owner_id)
    where owner_id = me;
+  update events l set owner_id = coalesce(l.participants[1],
+      (select m.user_id from members m where m.conversation_id = l.conversation_id order by m.joined_at limit 1), owner_id)
+   where owner_id = me;
+  update santas l set owner_id = coalesce(l.participants[1],
+      (select m.user_id from members m where m.conversation_id = l.conversation_id order by m.joined_at limit 1), owner_id)
+   where owner_id = me;
 
   -- Données personnelles
   delete from friendships where user_id = me or friend_id = me;
   delete from friend_tags where friend_id = me;
   delete from tags where owner_id = me;
   delete from reminders where user_id = me;
+  delete from event_reminders where user_id = me;
+  delete from scheduled_messages where author_id = me;
+  delete from circle_members where user_id = me;
+  delete from event_files where owner_id = me and not shared;  -- scellés pour moi seul : illisibles par les autres
   if to_regclass('public.push_subscriptions') is not null then execute 'delete from push_subscriptions where user_id = $1' using me; end if;
   if to_regclass('public.key_backups')        is not null then execute 'delete from key_backups where user_id = $1' using me; end if;
 
   update profiles set display_name = 'Compte supprimé', avatar_url = null, deleted_at = now() where id = me;
   delete from auth.users where id = me;
+  perform set_config('leptigrp.account', '', true);
 end $$;
 revoke all on function public.delete_my_account() from public, anon;
 grant execute on function public.delete_my_account() to authenticated;
@@ -2248,6 +2269,12 @@ returns trigger language plpgsql security definer set search_path = public as $$
 declare r jsonb := to_jsonb(coalesce(new, old)); conv uuid; kind text := tg_argv[0];
 begin
   if pg_trigger_depth() > 1 or auth.uid() is null then return coalesce(new, old); end if;
+  -- suppression de compte (account.sql) : les outils changent de propriétaire, quels que soient les droits du groupe
+  if coalesce(current_setting('leptigrp.account', true), '') = 'on' then return coalesce(new, old); end if;
+  -- un élément ou une dépense ne change jamais d'outil (l'appli ne le fait pas)
+  if tg_op = 'UPDATE' and ((r->'list_id') is distinct from (to_jsonb(old)->'list_id') or (r->'ledger_id') is distinct from (to_jsonb(old)->'ledger_id')) then
+    if tg_table_name in ('list_items', 'expenses') then raise exception 'Modification interdite'; end if;
+  end if;
   if tg_table_name = 'list_items' then conv := (select conversation_id from lists where id = (r->>'list_id')::uuid);
   elsif tg_table_name = 'expenses' then conv := (select conversation_id from ledgers where id = (r->>'ledger_id')::uuid);
   else conv := (r->>'conversation_id')::uuid; end if;
@@ -2488,6 +2515,9 @@ grant execute on function public.usage_status() to authenticated;
 create or replace function public.usage_guard_message()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
+  -- lignes écrites par le serveur (activité des outils, arrivées / départs) : jamais bloquées, sinon plus aucun outil
+  -- ne marche et on ne peut plus rien supprimer pour libérer de la place
+  if new.kind is distinct from 'msg' then return new; end if;
   if public.usage_full('db') then
     raise exception 'L''espace de l''appli est plein à 90 %% : l''envoi de messages est suspendu. Préviens l''admin.' using errcode = 'P0507';
   end if;
@@ -2599,10 +2629,10 @@ returns boolean language sql stable security definer set search_path = public as
       else u = any(participants) end from santas where id = s), false)
 $$;
 
--- Organisateur : le créateur, ou un super admin du groupe
+-- Organisateur : le créateur (tant qu'il a encore accès), ou un super admin du groupe
 create or replace function public.santa_admin(s uuid)
 returns boolean language sql stable security definer set search_path = public as $$
-  select coalesce((select owner_id = auth.uid() or (conversation_id is not null and my_role(conversation_id) = 'super_admin')
+  select coalesce((select (owner_id = auth.uid() and tool_access(conversation_id, participants)) or (conversation_id is not null and my_role(conversation_id) = 'super_admin')
                    from santas where id = s), false)
 $$;
 
@@ -3729,6 +3759,8 @@ returns public.profiles language plpgsql security definer set search_path = publ
 declare p profiles; me uuid := auth.uid();
 begin
   if me is null then raise exception 'Non connecté'; end if;
+  -- un essai à la fois par compte : des demandes simultanées passaient toutes sous la limite
+  perform pg_advisory_xact_lock(hashtextextended('friend-code:' || me, 0));
   delete from friend_code_attempts where at < now() - interval '1 day';
   if (select count(*) from friend_code_attempts where user_id = me and at > now() - interval '1 hour') >= 10 then
     raise exception 'Trop de codes faux : réessaie dans une heure.';
@@ -3742,6 +3774,28 @@ begin
   insert into friendships (user_id, friend_id) values (me, p.id), (p.id, me) on conflict do nothing;
   return p;
 end $$;
+
+-- ---------- 2 bis. Conv à deux : une seule, même si les deux amis l'ouvrent au même instant ----------
+create or replace function public.get_or_create_dm(friend uuid)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare conv uuid; me uuid := auth.uid();
+begin
+  if not public.is_friend(friend) then raise exception 'Pas dans tes amis'; end if;
+  perform pg_advisory_xact_lock(hashtextextended('dm:' || least(me, friend) || ':' || greatest(me, friend), 0));
+  select c.id into conv from conversations c
+    join members a on a.conversation_id = c.id and a.user_id = me
+    join members b on b.conversation_id = c.id and b.user_id = friend
+   where not c.is_group order by c.created_at limit 1;
+  if conv is null then
+    insert into conversations (is_group, created_by) values (false, me) returning id into conv;
+    insert into members (conversation_id, user_id, role) values (conv, me, 'super_admin'), (conv, friend, 'super_admin');
+  else
+    update members set hidden_at = null where conversation_id = conv and user_id = me;
+  end if;
+  return conv;
+end $$;
+revoke all on function public.get_or_create_dm(uuid) from public, anon;
+grant execute on function public.get_or_create_dm(uuid) to authenticated;
 
 -- ---------- 3. Outils : on ne peut plus changer le propriétaire, la conv ou les participants ----------
 -- Avant : un participant pouvait, via l'API, ajouter n'importe quel compte (même pas son ami) et lire son profil.
@@ -3941,7 +3995,7 @@ begin
   -- jsonb_populate_record ignore les colonnes absentes (fichier SQL pas encore lancé)
   new := jsonb_populate_record(new, jsonb_build_object(
     'created_at', now(), 'deleted_at', null, 'deleted_by', null,
-    'tool', null, 'tool_id', null, 'tool_name', null, 'activity_keys', null));
+    'tool', null, 'tool_id', null, 'tool_name', null, 'activity_keys', null, 'tool_new', false, 'media_expired_at', null));
   if new.poll_id is not null and new.ciphertext is null then
     select question into q from polls where id = new.poll_id;
     new.content := left('📊 Sondage : ' || coalesce(q, '?'), 4000);
@@ -4903,6 +4957,7 @@ begin
     ('ledgers', 30, 'hour'), ('expenses', 200, 'hour'),
     ('events', 30, 'hour'), ('polls', 30, 'hour'), ('poll_answers', 200, 'hour'),
     ('santas', 20, 'hour'), ('santa_guests', 60, 'day'),
+    ('reminders', 100, 'hour'), ('tags', 100, 'hour'), ('conv_epochs', 200, 'hour'),
     ('feedback', 10, 'hour')
   ) as t(tbl, lim, per) loop
     if to_regclass('public.' || r.tbl) is null then continue; end if;
@@ -5997,9 +6052,12 @@ returns boolean language sql immutable as $$
     when 'day' then true
     when 'week' then (d - p_day) % 7 = 0
     when 'month' then extract(day from d) = extract(day from p_day)
-    when 'year' then to_char(d, 'MMDD') = to_char(p_day, 'MMDD')
+    -- 29 février : le 28 les années non bissextiles
+    when 'year' then extract(month from d) = extract(month from p_day) and extract(day from d) =
+      least(extract(day from p_day), extract(day from date_trunc('month', d) + interval '1 month - 1 day'))
     else d = p_day end
 $$;
+revoke all on function public.event_starts_on(date, text, date, date) from public, anon, authenticated;
 
 create or replace function public.queue_event_reminders(p_now timestamptz default now())
 returns int language plpgsql security definer set search_path = public as $$
@@ -6354,6 +6412,8 @@ returns public.profiles language plpgsql security definer set search_path = publ
 declare p profiles; me uuid := auth.uid();
 begin
   if me is null then raise exception 'Non connecté'; end if;
+  -- un essai à la fois par compte : des demandes simultanées passaient toutes sous la limite
+  perform pg_advisory_xact_lock(hashtextextended('friend-code:' || me, 0));
   delete from friend_code_attempts where at < now() - interval '1 day';
   if (select count(*) from friend_code_attempts where user_id = me and at > now() - interval '1 hour') >= 10 then
     raise exception 'Trop de codes faux : réessaie dans une heure.';
@@ -6367,6 +6427,28 @@ begin
   insert into friendships (user_id, friend_id) values (me, p.id), (p.id, me) on conflict do nothing;
   return p;
 end $$;
+
+-- ---------- 2 bis. Conv à deux : une seule, même si les deux amis l'ouvrent au même instant ----------
+create or replace function public.get_or_create_dm(friend uuid)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare conv uuid; me uuid := auth.uid();
+begin
+  if not public.is_friend(friend) then raise exception 'Pas dans tes amis'; end if;
+  perform pg_advisory_xact_lock(hashtextextended('dm:' || least(me, friend) || ':' || greatest(me, friend), 0));
+  select c.id into conv from conversations c
+    join members a on a.conversation_id = c.id and a.user_id = me
+    join members b on b.conversation_id = c.id and b.user_id = friend
+   where not c.is_group order by c.created_at limit 1;
+  if conv is null then
+    insert into conversations (is_group, created_by) values (false, me) returning id into conv;
+    insert into members (conversation_id, user_id, role) values (conv, me, 'super_admin'), (conv, friend, 'super_admin');
+  else
+    update members set hidden_at = null where conversation_id = conv and user_id = me;
+  end if;
+  return conv;
+end $$;
+revoke all on function public.get_or_create_dm(uuid) from public, anon;
+grant execute on function public.get_or_create_dm(uuid) to authenticated;
 
 -- ---------- 3. Outils : on ne peut plus changer le propriétaire, la conv ou les participants ----------
 -- Avant : un participant pouvait, via l'API, ajouter n'importe quel compte (même pas son ami) et lire son profil.
@@ -6515,7 +6597,7 @@ begin
   -- jsonb_populate_record ignore les colonnes absentes (fichier SQL pas encore lancé)
   new := jsonb_populate_record(new, jsonb_build_object(
     'created_at', now(), 'deleted_at', null, 'deleted_by', null,
-    'tool', null, 'tool_id', null, 'tool_name', null, 'activity_keys', null));
+    'tool', null, 'tool_id', null, 'tool_name', null, 'activity_keys', null, 'tool_new', false, 'media_expired_at', null));
   if new.poll_id is not null and new.ciphertext is null then
     select question into q from polls where id = new.poll_id;
     new.content := left('📊 Sondage : ' || coalesce(q, '?'), 4000);

@@ -43,6 +43,7 @@ with c(ordre, fichier, type, a, b) as (values
 
   ( 8, 'account.sql',       'col',    'profiles', 'deleted_at'), ( 8, 'account.sql', 'fn', 'delete_my_account', null),
   ( 8, 'account.sql',       'trg',    'on_friendship_deleted_check', null), ( 8, 'account.sql', 'nofk', 'profiles_id_fkey', null),
+  ( 8, 'account.sql',       'src',    'delete_my_account', 'leptigrp.account'),
 
   ( 9, 'tools.sql',         'table',  'lists', null), ( 9, 'tools.sql', 'table', 'list_items', null),
   ( 9, 'tools.sql',         'table',  'list_claims', null), ( 9, 'tools.sql', 'table', 'ledgers', null),
@@ -85,7 +86,7 @@ with c(ordre, fichier, type, a, b) as (values
   (16, 'reactions.sql',     'table',  'message_reactions', null), (16, 'reactions.sql', 'pub', 'message_reactions', null),
 
   (17, 'tool_rights.sql',   'fn',     'tool_right', null), (17, 'tool_rights.sql', 'fn', 'guard_tool', null),
-  (17, 'tool_rights.sql',   'trg',    'guard_tool', null),
+  (17, 'tool_rights.sql',   'trg',    'guard_tool', null), (17, 'tool_rights.sql', 'src', 'guard_tool', 'leptigrp.account'),
 
   (17, 'activity-merge.sql', 'col',  'messages', 'activity_keys'), (17, 'activity-merge.sql', 'fn', 'log_activity_kv', null),
   (17, 'activity-merge.sql', 'src',  'activity_list_item', 'log_activity_kv'), (17, 'activity-merge.sql', 'src', 'activity_claim', 'log_activity_kv'),
@@ -99,6 +100,7 @@ with c(ordre, fichier, type, a, b) as (values
   (20, 'usage.sql',         'table',  'usage_alerts', null), (20, 'usage.sql', 'fn', 'app_usage', null),
   (20, 'usage.sql',         'fn',     'check_usage', null), (20, 'usage.sql', 'cron', 'check-usage', null),
   (20, 'usage.sql',         'fn',     'usage_status', null), (20, 'usage.sql', 'trg', 'usage_guard', null), (20, 'usage.sql', 'col', 'usage_alerts', 'pct'),
+  (20, 'usage.sql',         'src',    'usage_guard_message', 'new.kind'),
 
   (21, 'santa.sql',         'table',  'santas', null), (21, 'santa.sql', 'table', 'santa_players', null),
   (21, 'santa.sql',         'table',  'santa_pairs', null), (21, 'santa.sql', 'fn', 'draw_santa', null),
@@ -144,6 +146,7 @@ with c(ordre, fichier, type, a, b) as (values
   (30, 'security.sql',      'table',  'friend_code_attempts', null), (30, 'security.sql', 'fn', 'check_vote', null),
   (30, 'security.sql',      'trg',    'on_vote_check', null), (30, 'security.sql', 'trg', 'on_member_hidden_at', null),
   (30, 'security.sql',      'src',    'add_friend_by_code', 'friend_code_attempts'),
+  (30, 'security.sql',      'src',    'add_friend_by_code', 'pg_advisory_xact_lock'), (30, 'security.sql', 'src', 'get_or_create_dm', 'pg_advisory_xact_lock'),
   (30, 'security.sql',      'src',    'check_vote', 'votes_per_person'),
   (30, 'security.sql',      'src',    'set_member_role', 'me_role is null'),
   (30, 'security.sql',      'pol',    'messages', 'messages insert|polls'),
@@ -234,6 +237,7 @@ with c(ordre, fichier, type, a, b) as (values
   (54, 'event-reminders.sql', 'table', 'event_reminders', null), (54, 'event-reminders.sql', 'col', 'reminders', 'event_id'),
   (54, 'event-reminders.sql', 'fn', 'queue_event_reminders', null), (54, 'event-reminders.sql', 'cron', 'event-reminders', null),
   (54, 'event-reminders.sql', 'noexec', 'public.queue_event_reminders(timestamp with time zone)', null),
+  (54, 'event-reminders.sql', 'noexec', 'public.event_starts_on(date, text, date, date)', null),
   (55, 'notifs.sql',        'trg',    'on_reaction_push', null), (55, 'notifs.sql', 'fn', 'unread_counts', null),
   (55, 'notifs.sql',        'noexec', 'public.notif_read(uuid, uuid, timestamp with time zone)', null),
   (55, 'notifs.sql',        'noexec', 'public.notif_reply(uuid, uuid, integer, uuid, text, timestamp with time zone)', null),

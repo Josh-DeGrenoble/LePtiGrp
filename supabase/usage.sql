@@ -85,6 +85,9 @@ grant execute on function public.usage_status() to authenticated;
 create or replace function public.usage_guard_message()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
+  -- lignes écrites par le serveur (activité des outils, arrivées / départs) : jamais bloquées, sinon plus aucun outil
+  -- ne marche et on ne peut plus rien supprimer pour libérer de la place
+  if new.kind is distinct from 'msg' then return new; end if;
   if public.usage_full('db') then
     raise exception 'L''espace de l''appli est plein à 90 %% : l''envoi de messages est suspendu. Préviens l''admin.' using errcode = 'P0507';
   end if;

@@ -27,7 +27,8 @@ let ids: Record<string, number> = readCache<Record<string, number>>(IDS, {})
 let flushing: Promise<void> | null = null
 const save = () => { writeCache(KEY, queue); writeCache(IDS, ids) }
 
-const isNetwork = (m: string) => /fetch|network|Failed|Load failed|timeout/i.test(m)
+// JWT : jeton expiré pendant l'envoi, il sera renouvelé (pas un refus)
+const isNetwork = (m: string) => /fetch|network|Failed|Load failed|timeout|JWT/i.test(m)
 /** id local → vrai id, une fois la ligne enregistrée */
 const real = (v: unknown) => (typeof v === 'number' && v < 0 && ids[v] !== undefined ? ids[v] : v)
 const sub = (o?: Record<string, unknown>) => o && Object.fromEntries(Object.entries(o).map(([k, v]) => [k, real(v)]))

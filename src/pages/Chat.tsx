@@ -7,7 +7,7 @@ import { readConvBadge } from '../lib/myConversations'
 import { useBackClose } from '../lib/backClose'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { supabase, errMsg, isPinned, type Member, type Message, liveChannel } from '../lib/supabase'
+import { supabase, errMsg, isPinned, type Member, type Message, liveChannel, onResubscribe } from '../lib/supabase'
 import { useAuth, useMe } from '../lib/auth'
 import { queueMessage, readCache, writeCache, useOnResume, usePending, onSent } from '../lib/network'
 import { useConversation } from '../lib/conversation'
@@ -34,6 +34,7 @@ import { isEventCreation, useChatEvents, dispoOf, DispoLines, DispoBar, HoursShe
 import { spanLabel, toMin } from '../lib/dispo'
 import { isPhotoMsg, PhotoGrid } from './chat/Media'
 import { follows, isBarePhoto, sameAlbum, seenAfterAlbums, segsOf, type Item } from './chat/album'
+import { joinHistory, touches } from './chat/history'
 import { keepBig, MenuPreview, Fold, SwipeRow, ChatSkeleton, dayLabel } from './chat/parts'
 /** Critères combinables : des types (épinglés, sondages, photos, fichiers) OU entre eux, ET des auteurs (OU entre eux) */
 type Kind = 'pinned' | 'polls' | 'photos' | 'voices' | 'files'
@@ -44,8 +45,13 @@ const flip = <T,>(xs: T[], x: T) => xs.includes(x) ? xs.filter((y) => y !== x) :
 const PAGE = 50
 const FETCH = 100
 
-export default function Chat() {
+/** Un écran neuf par conversation : ouverte depuis une autre (notif), la nouvelle montrait un instant, voire mélangeait, les messages de l'ancienne */
+export default function ChatPage() {
   const { id = '' } = useParams()
+  return <Chat key={id} id={id} />
+}
+
+function Chat({ id }: { id: string }) {
   const backTo = (useLocation().state as { from?: string } | null)?.from ?? '/'
   const me = useMe()
   const { profile } = useAuth()
@@ -111,6 +117,9 @@ export default function Chat() {
     return () => { alive = false; clearTimeout(t) }
   }, [messages, winRows])
   const [loaded, setLoaded] = useState(() => messages.length > 0)
+  // copie du téléphone (hors ligne, réouverture) : tient compte aussi des messages reçus en direct, pas seulement du chargement
+  const [fresh, setFresh] = useState(false)
+  useEffect(() => { if (fresh) writeCache(`msgs:${id}`, messages.slice(-100)) }, [fresh, id, messages])
   // réponse en cours (glisser un message vers la droite)
   const [reply, setReply] = useState<ReplyRef | null>(null)
   useEffect(() => setReply(null), [id])
@@ -200,13 +209,9 @@ export default function Chat() {
     if (error) return
     const ms = (data as Message[]).reverse()
     // les plus anciens déjà chargés (en remontant) sont gardés
-    setMessages((prev) => {
-      if (ms.length < FETCH) return ms
-      const from = ms[0].created_at
-      return [...prev.filter((m) => m.created_at < from), ...ms]
-    })
-    setHasMore((h) => ms.length < FETCH ? false : h)
-    writeCache(`msgs:${id}`, ms.slice(-100)); setLoaded(true)
+    setMessages((prev) => joinHistory(prev, ms, FETCH))
+    setHasMore((h) => ms.length < FETCH ? false : h || !touches(msgsRef.current, ms))
+    setLoaded(true); setFresh(true)
     // épinglés plus anciens que la fenêtre chargée : juste leur date, pour le bouton ↑📌
     const pins = await supabase.from('messages').select('id, client_id, created_at, pinned_at, pinned_until').eq('conversation_id', id)
       .not('pinned_at', 'is', null).is('deleted_at', null).order('created_at')
@@ -241,10 +246,18 @@ export default function Chat() {
     if (fetchingOlder.current || !oldest) return
     fetchingOlder.current = true
     try {
-      const { data, error } = await supabase.from('messages').select('*').eq('conversation_id', id)
-        .gte('created_at', at).lt('created_at', oldest).order('created_at').limit(2000)
-      if (error) return notify(errMsg(error))
-      const ms = data as Message[]
+      // du plus récent au plus ancien, par paquets : le serveur ne renvoie jamais plus de 1000 lignes à la fois,
+      // et un paquet manquant laisserait un trou dans l'historique
+      const ms: Message[] = []
+      for (let before = oldest; ;) {
+        const { data, error } = await supabase.from('messages').select('*').eq('conversation_id', id)
+          .gte('created_at', at).lt('created_at', before).order('created_at', { ascending: false }).limit(500)
+        if (error) return notify(errMsg(error))
+        const part = (data as Message[]).reverse()
+        ms.unshift(...part)
+        if (part.length < 500) break
+        before = part[0].created_at
+      }
       pendingPin.current = key
       if (ms.length) { keepScroll(); setMessages((prev) => [...ms.filter((m) => !prev.some((x) => x.id === m.id)), ...prev]) }
     } finally { fetchingOlder.current = false }
@@ -258,13 +271,14 @@ export default function Chat() {
   useOnResume(load)
   const loadReactions = useCallback(async () => {
     const { data, error } = await supabase.from('message_reactions').select('message_id, user_id, emoji, messages!inner(conversation_id)').eq('messages.conversation_id', id)
+      .order('message_id', { ascending: false })  // 1000 au plus : les réactions récentes d'abord
     if (!error && data) setReactions((data as unknown as Reaction[]).map(({ message_id, user_id, emoji }) => ({ message_id, user_id, emoji })))
   }, [id])
   useEffect(() => {
     loadReactions()
     let t = 0
     const soon = () => { clearTimeout(t); t = window.setTimeout(loadReactions, 250) }
-    const ch = liveChannel(`reacts-${id}`).on('postgres_changes', { event: '*', schema: 'public', table: 'message_reactions' }, soon).subscribe()
+    const ch = liveChannel(`reacts-${id}`).on('postgres_changes', { event: '*', schema: 'public', table: 'message_reactions' }, soon).subscribe(onResubscribe(soon))
     return () => { clearTimeout(t); supabase.removeChannel(ch) }
   }, [id, loadReactions])
   useOnResume(loadReactions)
@@ -291,7 +305,7 @@ export default function Chat() {
         (p) => setMessages((ms) => ms.map((m) => (m.id === p.new.id ? keepBig(m, p.new as Message) : m))))
       .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'messages' },
         (p) => setMessages((ms) => ms.filter((m) => m.id !== (p.old as { id: number }).id)))
-      .subscribe()
+      .subscribe(onResubscribe(load))
     const off = onSent((m) => { if (m.conversation_id === id) setMessages((ms) => ms.some((x) => x.id === m.id) ? ms : [...ms, m]) })
     // rafraîchit les durées d'épinglage restantes
     const t = window.setInterval(() => tick((x) => x + 1), 60e3)

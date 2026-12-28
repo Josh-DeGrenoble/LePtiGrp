@@ -26,6 +26,12 @@ returns trigger language plpgsql security definer set search_path = public as $$
 declare r jsonb := to_jsonb(coalesce(new, old)); conv uuid; kind text := tg_argv[0];
 begin
   if pg_trigger_depth() > 1 or auth.uid() is null then return coalesce(new, old); end if;
+  -- suppression de compte (account.sql) : les outils changent de propriétaire, quels que soient les droits du groupe
+  if coalesce(current_setting('leptigrp.account', true), '') = 'on' then return coalesce(new, old); end if;
+  -- un élément ou une dépense ne change jamais d'outil (l'appli ne le fait pas)
+  if tg_op = 'UPDATE' and ((r->'list_id') is distinct from (to_jsonb(old)->'list_id') or (r->'ledger_id') is distinct from (to_jsonb(old)->'ledger_id')) then
+    if tg_table_name in ('list_items', 'expenses') then raise exception 'Modification interdite'; end if;
+  end if;
   if tg_table_name = 'list_items' then conv := (select conversation_id from lists where id = (r->>'list_id')::uuid);
   elsif tg_table_name = 'expenses' then conv := (select conversation_id from ledgers where id = (r->>'ledger_id')::uuid);
   else conv := (r->>'conversation_id')::uuid; end if;

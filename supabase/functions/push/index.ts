@@ -123,9 +123,9 @@ async function purgeMedia(conv: string) {
   for (;;) {
     const { data } = await db.storage.from('media').list(conv, { limit: 100 })
     if (!data?.length) break
-    const { error } = await db.storage.from('media').remove(data.map((f) => `${conv}/${f.name}`))
-    if (error) break
-    removed += data.length
+    const { data: gone, error } = await db.storage.from('media').remove(data.map((f) => `${conv}/${f.name}`))
+    if (error || !gone?.length) break  // rien d'effacé : la même liste reviendrait sans fin
+    removed += gone.length
   }
   return Response.json({ purged: removed })
 }
