@@ -5,6 +5,7 @@ import { DatePicker } from './DatePicker'
 import { IconBack, IconCalendar, IconClock, IconGift, IconPencil, IconPinMap, IconRepeat } from './Icons'
 import { ReminderPicker } from './ReminderPicker'
 import type { Remind } from '../lib/eventReminder'
+import { pickDay } from '../lib/pickDay'
 import { REPEATS } from '../lib/tools'
 import type { Repeat } from '../lib/supabase'
 
@@ -25,7 +26,7 @@ const short = (d: Date) => d.toLocaleDateString('fr-FR', { weekday: 'short', day
 
 /**
  * Formulaire d'un événement : nom, semaine sur une ligne (flèches, ou calendrier complet),
- * « Plusieurs jours » (1er toucher = début, toucher un jour après = fin),
+ * « Plusieurs jours » (1er toucher = début, toucher un jour après = fin, retoucher un jour choisi = le désélectionner),
  * heure (champ natif, comme dans les comptes), récurrence en liste déroulante, rappel, lieu, notes ; en blocs, dans <FullSheet>.
  */
 export function EventForm({ value, onChange, children }: { value: EventFields; onChange: (v: EventFields) => void; children?: ReactNode }) {
@@ -39,13 +40,13 @@ export function EventForm({ value, onChange, children }: { value: EventFields; o
   const shift = (n: number) => setWeek(new Date(week.getFullYear(), week.getMonth(), week.getDate() + 7 * n))
   const swipe = useSwipeX(() => shift(-1), () => shift(1), { canPrev: +week > +monday(today) })
   const pick = (d: Date) => {
-    // plusieurs jours : un jour après le début = la fin ; avant (ou le début lui-même) = nouveau début
-    if (multi && value.day && +d > +startOfDay(value.day)) set({ end: same(value.end, d) ? null : d })
-    else set({ day: d, end: value.end && +d < +startOfDay(value.end) ? value.end : null })
+    const next = pickDay(value, d, multi)
+    set(next)
     setWeek(monday(d))
+    if (next.day && (!multi || next.end)) setFull(false)  // choix terminé : on replie le mois
   }
   const inRange = (d: Date) => multi && !!value.day && !!value.end && +d > +startOfDay(value.day) && +d < +startOfDay(value.end)
-  const toggleMulti = () => { if (multi) set({ end: null }); setMulti(!multi) }
+  const toggleMulti = () => { if (multi) set({ day: value.day ?? value.end, end: null }); setMulti(!multi) }
   const month = days[3].toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })
 
   const timed = !!value.time && !value.flex
@@ -56,14 +57,14 @@ export function EventForm({ value, onChange, children }: { value: EventFields; o
 
       <div className="ef-card">
         <div className="week-head">
-          {full ? <b className="plain">{multi && value.day ? 'Choisis le dernier jour' : 'Choisis le jour'}</b> : <b>{month}</b>}
+          {full ? <b className="plain">{!multi ? 'Choisis le jour' : value.day ? 'Choisis le dernier jour' : 'Choisis le premier jour'}</b> : <b>{month}</b>}
           {(full || +week !== +monday(today)) && <button type="button" className="link-btn week-today" onClick={() => { setWeek(monday(today)); setReset((n) => n + 1) }}>Aujourd'hui</button>}
           <button type="button" className={`link-btn week-expand${full ? ' on' : ''}`} onClick={() => setFull(!full)}>
             <IconCalendar size={16} /> {full ? 'Semaine' : 'Mois'}
           </button>
         </div>
         {full
-          ? <DatePicker key={reset} value={[value.day, value.end].filter((d): d is Date => !!d)} onChange={(d) => { if (d[0]) { pick(d[0]); if (!multi || (value.day && +d[0] > +startOfDay(value.day))) setFull(false) } }} max={1} single />
+          ? <DatePicker key={reset} value={[value.day, value.end].filter((d): d is Date => !!d)} onChange={(d) => { if (d[0]) pick(d[0]) }} max={1} single />
           : <div className="week-strip" {...swipe}>
               <button type="button" className="icon-btn" onClick={() => shift(-1)} disabled={+week <= +monday(today)} aria-label="Semaine précédente"><IconBack size={18} /></button>
               {days.map((d, i) => (
