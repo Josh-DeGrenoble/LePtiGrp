@@ -10,6 +10,8 @@ final class Model {
     final LocalDate today = LocalDate.now();
     final int sel;
     final boolean linked, city;
+    /** Lieu de la météo ; vide tant que LePtiGrp ne l'a pas transmis */
+    final String cityName;
     final List<Days.Event> events;
     final List<Days.Bar> bars;
     final Store.Weather weather;
@@ -18,7 +20,7 @@ final class Model {
     final boolean listChosen;
 
     Model(Store s, int widget) {
-        sel = s.selected(widget); linked = s.token() != null; city = s.hasCity();
+        sel = s.selected(widget); linked = s.token() != null; city = s.hasCity(); cityName = s.p.getString("city", "");
         events = s.events(); bars = Days.bars(events, today); weather = s.weather();
         list = s.list(widget); listChosen = s.listId(widget) != null && (list != null || !s.listGone(widget));
     }

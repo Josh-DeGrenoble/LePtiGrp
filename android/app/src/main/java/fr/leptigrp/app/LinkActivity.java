@@ -60,7 +60,9 @@ public class LinkActivity extends Activity {
         if (lat != null && lon != null && lat.matches(num) && lon.matches(num)) {
             if (!lat.equals(s.p.getString("lat", null)) || !lon.equals(s.p.getString("lon", null))) e.remove("weather").remove("weather_at");
             e.putString("lat", lat).putString("lon", lon);
-        } else e.remove("lat").remove("lon").remove("weather").remove("weather_at");
+            String name = u.getQueryParameter("city");
+            if (name != null && !name.trim().isEmpty()) e.putString("city", name.trim().substring(0, Math.min(60, name.trim().length()))); else e.remove("city");
+        } else e.remove("lat").remove("lon").remove("city").remove("weather").remove("weather_at");
         e.apply();
         // pense-bête choisi : pour le widget qui va être posé, ou pour un widget déjà là (widget=son numéro)
         String list = u.getQueryParameter("list"), to = u.getQueryParameter("widget");

@@ -280,6 +280,15 @@ public class WidgetTest {
         link("&list=" + L1 + "&widget=99"); assertNull(s.listId(99));
     }
 
+    @Test public void lieuDeLaMeteo() throws Exception {
+        link("&glass=black"); data();
+        assertEquals("Grenoble", new Model(s, 3).cityName);
+        s.p.edit().putString("city", "Saint-Remy-en-Bouzemont-Saint-Genest-et-Isson").commit(); show(new BigWidget(), 3, 340, 236, "grand-lieu-long");
+        s.p.edit().remove("city").commit(); show(new BigWidget(), 3, 380, 252, "grand-sans-lieu");  // réglages envoyés par une ancienne version
+        Robolectric.buildActivity(LinkActivity.class, new Intent(Intent.ACTION_VIEW, Uri.parse("leptigrp://link?token=" + TOKEN))).create();  // météo coupée
+        assertEquals("", new Model(s, 3).cityName);
+    }
+
     /** Aperçus de Paramètres > Widgets (public/widgets/) et du choix de widgets d'Android : 10 h 08, journée type */
     @Test public void apercus() throws Exception {
         java.util.TimeZone old = java.util.TimeZone.getDefault();
