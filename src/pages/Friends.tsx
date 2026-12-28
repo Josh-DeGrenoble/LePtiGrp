@@ -7,10 +7,10 @@ import { Link, useNavigate } from 'react-router-dom'
 import { supabase, errMsg, type Tag } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { norm } from '../lib/format'
-import { loadFriends, cachedFriends, friendLink, TAG_COLORS, type FriendWithTags } from '../lib/friends'
+import { loadFriends, cachedFriends, friendLink, loadCircleTags, cachedCircleTags, matchesTag, NO_TAG, TAG_COLORS, type FriendWithTags } from '../lib/friends'
 import { Screen } from '../components/Layout'
 import { Avatar } from '../components/Avatar'
-import { TagChip } from '../components/TagChip'
+import { CircleChip, TagChip } from '../components/TagChip'
 import { IconShare, IconTag, IconSearch, IconUserPlus, IconClose, IconScan, IconPlus } from '../components/Icons'
 import { Sheet } from '../components/Sheet'
 import { QrSheet, QrScanner } from '../components/Qr'
@@ -37,6 +37,7 @@ export default function Friends() {
   const [qr, setQr] = useState(false)
   const [scan, setScan] = useState(false)
   const { circles, load: loadCircles } = useCircles()
+  const [circleTags, setCircleTags] = useState(cachedCircleTags)
   const [circle, setCircle] = useState<Circle | null>(null)
   const [creating, setCreating] = useState(false)
   const [suggestions, setSuggestions] = useState<Suggestion[]>([])
@@ -48,6 +49,15 @@ export default function Friends() {
     setEditing((e) => (e ? r.friends.find((f) => f.id === e.id) ?? null : null))
   }, [])
   useEffect(() => { load() }, [load])
+
+  // Tags automatiques : relus dès qu'un cercle change (hors ligne : dernière version connue)
+  const me = profile?.id
+  useEffect(() => {
+    if (!circles || !me) return
+    let stale = false
+    loadCircleTags(circles, me).then((r) => { if (!stale) setCircleTags(r) }).catch(() => { /* cache */ })
+    return () => { stale = true }
+  }, [circles, me])
 
   // Suggestions (au moins 3 amis en commun), chargées à l'ouverture de « Nouvel ami »
   useEffect(() => {
@@ -100,8 +110,15 @@ export default function Friends() {
     setNewTag(''); load()
   }
 
+  const circlesOf = (id: string) => circleTags.filter((c) => c.memberIds.includes(id))
+  const shownCircles = circleTags.filter((c) => friends.some((f) => c.memberIds.includes(f.id)))
+  // tag ou cercle supprimé pendant qu'il filtrait : on revient à tous les amis
+  const active = filter === NO_TAG || [...tags, ...shownCircles].some((t) => t.id === filter) ? filter : null
+  const pick = (id: string) => setFilter(active === id ? null : id)
+  const dim = (id: string) => (active && active !== id ? 'dim' : '')
+  const hasNoTag = active === NO_TAG || friends.some((f) => matchesTag(f, circleTags, NO_TAG))
   const shown = friends
-    .filter((f) => !filter || f.tags.some((t) => t.id === filter))
+    .filter((f) => matchesTag(f, circleTags, active))
     .filter((f) => norm(f.display_name).includes(norm(search.trim())))
 
   return (
@@ -168,13 +185,17 @@ export default function Friends() {
       <CircleSheets open={circle} setOpen={setCircle} creating={creating} setCreating={setCreating} reload={loadCircles} />
       <QrScanner open={scan} onClose={() => setScan(false)} />
 
-      {tags.length > 0 && (
+      {(tags.length > 0 || shownCircles.length > 0) && (
         <div className="chip-filter truncate">
           {tags.map((t) => (
-            <span key={t.id} className={filter && filter !== t.id ? 'dim' : ''}>
-              <TagChip tag={t} onClick={() => setFilter(filter === t.id ? null : t.id)} />
-            </span>
+            <span key={t.id} className={dim(t.id)}><TagChip tag={t} onClick={() => pick(t.id)} /></span>
           ))}
+          {shownCircles.map((c) => (
+            <span key={c.id} className={dim(c.id)}><CircleChip name={c.name} pressed={active === c.id} onClick={() => pick(c.id)} /></span>
+          ))}
+          {hasNoTag && <span className={dim(NO_TAG)}>
+            <button type="button" className="chip no-tag" aria-pressed={active === NO_TAG} onClick={() => pick(NO_TAG)}>Sans tag</button>
+          </span>}
         </div>
       )}
 
@@ -187,7 +208,10 @@ export default function Friends() {
             <button className="friend-main" onClick={() => openDm(f.id)}>
               <div>
                 <div className="friend-name">{f.display_name}</div>
-                <div className="chips">{f.tags.map((t) => <TagChip key={t.id} tag={t} />)}</div>
+                <div className="chips">
+                  {f.tags.map((t) => <TagChip key={t.id} tag={t} />)}
+                  {circlesOf(f.id).map((c) => <CircleChip key={c.id} name={c.name} />)}
+                </div>
               </div>
             </button>
             <button className="icon-btn" onClick={() => setEditing(f)} aria-label="Modifier"><IconTag size={20} /></button>
