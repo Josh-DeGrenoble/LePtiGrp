@@ -59,7 +59,6 @@ with c(ordre, fichier, type, a, b) as (values
   (11, 'media.sql',         'col',    'messages', 'has_media'), (11, 'media.sql', 'fn', 'media_conv', null),
   (11, 'media.sql',         'trg',    'conv_epochs_guard', null), (11, 'media.sql', 'bucket', 'media', null),
 
-  (12, 'event.sql',         'col',    'conversations', 'event_date'), (12, 'event.sql', 'fn', 'set_group_event', null),
 
   (13, 'cleanup.sql',       'fn',     'purge_media', null), (13, 'cleanup.sql', 'fn', 'purge_hidden_dm', null),
   (13, 'cleanup.sql',       'src',    'delete_group', 'purge_media'), (13, 'cleanup.sql', 'trg', 'on_dm_hidden', null),
