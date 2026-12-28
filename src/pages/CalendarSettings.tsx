@@ -135,10 +135,12 @@ function ExportEvents() {
 function PhoneCalendar() {
   const [v, setV] = useState(getAutoPhoneCal)
   const save = (x: PhoneCal | null) => { setV(x); setAutoPhoneCal(x) }
-  return <SGroup title="Calendrier du téléphone" note={v ? "Au « Je viens », l'appli calendrier s'ouvre : il reste à confirmer l'ajout." : 'Sinon : bouton « Ajouter à mon calendrier » sur chaque événement.'}>
+  return <SGroup title="Calendrier du téléphone" note={`${v ? 'Quand' : 'Si tu actives : quand'} tu réponds « Je viens » à un événement, ${v === 'google' ? "Google Agenda s'ouvre avec l'événement déjà rempli : il ne reste qu'à l'enregistrer."
+    : v === 'ics' ? "tu reçois un fichier à ouvrir avec l'agenda de ton téléphone."
+    : "LePtiGrp te propose de l'ajouter aussi à l'agenda de ton téléphone."}`}>
     <label className="srow toggle-row">
       <span className="srow-icon"><IconCalendar /></span>
-      <span className="srow-text">Ajouter quand je dis « Je viens »</span>
+      <span className="srow-text">Ajouter les événements que j'accepte</span>
       <input type="checkbox" checked={!!v} onChange={(e) => save(e.target.checked ? 'google' : null)} />
       <span className="toggle" />
     </label>
