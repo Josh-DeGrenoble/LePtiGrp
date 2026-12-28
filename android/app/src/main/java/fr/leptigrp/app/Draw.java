@@ -117,6 +117,11 @@ final class Draw {
         float mid = y1 / 2 + 5, bar = y1 + (y2 - y1) / 2;
         if (wx != null) {
             float x = w - 16;
+            if (!m.cityName.isEmpty()) {  // lieu sous les températures, qui remontent un peu
+                t.setTypeface(Typeface.DEFAULT); t.setTextSize(12);
+                put(TextUtils.ellipsize(m.cityName, t, w / 2 - 24, TextUtils.TruncateAt.END).toString(), x, mid + 22, 12, Typeface.DEFAULT, muted, Paint.Align.RIGHT);
+                mid -= 6;
+            }
             x -= put(wx.max + "°", x, mid + 10, 28, bold, text, Paint.Align.RIGHT) + 5;
             x -= put(wx.min + "° /", x, mid + 10, 18, Typeface.DEFAULT, muted, Paint.Align.RIGHT) + 6;
             icon(wx, x - 42, mid - 21, 42);
