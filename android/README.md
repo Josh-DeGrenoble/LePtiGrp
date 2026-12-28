@@ -17,6 +17,9 @@ Le jeton ne permet que de lire les événements des 7 prochains jours, et de lir
 Chrome reçoit les notifs et les confie à l'appli (`DelegationService`), qui les affiche. Les toucher ouvre l'appli grâce au filtre de liens `https` vérifié par `assetlinks.json`.
 Une ancienne version installée depuis Chrome (« Ajouter à l'écran d'accueil ») garde la priorité : il faut la désinstaller.
 
+## Une seule fenêtre
+`OpenActivity.onlyOne()` ferme les anciennes fenêtres : l'icône reprend la page ouverte, un widget, une notif ou un lien la remplace. `FocusActivity` permet à Chrome de ramener la page ouverte au premier plan.
+
 ## Construire
 SDK Android 36, JDK 17 ou plus, Gradle 8.14 :
 

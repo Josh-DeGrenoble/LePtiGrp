@@ -49,6 +49,9 @@
         </service>
         <activity android:name="com.google.androidbrowserhelper.trusted.NotificationPermissionRequestActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
+        <!-- Permet à Chrome de ramener la page déjà ouverte au premier plan (notif touchée) au lieu d'en ouvrir une autre -->
+        <activity android:name="com.google.androidbrowserhelper.trusted.FocusActivity" android:exported="false" android:excludeFromRecents="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <!-- Reçoit le jeton et les réglages envoyés par la page /widget (src/lib/widget.ts) -->
         <activity android:name=".LinkActivity" android:exported="true" android:excludeFromRecents="true" android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>
