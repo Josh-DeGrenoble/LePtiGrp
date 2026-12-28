@@ -1,26 +1,29 @@
 import { useEffect, useState } from 'react'
-import { Sheet } from './Sheet'
+import { FullSheet } from './FullSheet'
 import { LimitedInput } from './LimitedInput'
-import { IconClose } from './Icons'
+import { IconBell, IconCalendar, IconClock, IconClose, IconNext, IconPencil } from './Icons'
+import { WeekPicker } from './WeekPicker'
 import { notify } from './Dialog'
 import { errMsg } from '../lib/supabase'
 import { addReminder, cancelReminder, localReminders, syncReminders, type LocalReminder } from '../lib/reminders'
+import { momentLabel, reminderMoments } from '../lib/reminderMoments'
 import { ymdOf } from '../lib/tools'
 import { enablePush, pushState } from '../lib/push'
 
-const UNITS = [{ label: 'min', ms: 60e3 }, { label: 'heures', ms: 3600e3 }, { label: 'jours', ms: 86400e3 }]
-const QUICK = [1, 2, 3, 5, 10, 30]  // remplit le nombre ; l'unité reste celle choisie au-dessus
-const when = (d: Date) => d.toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+const isDelay = (key: string | null) => key === '10min' || key === '1h'
+const tomorrow = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1) }
 
-/** Pop-up « Notification » : programmer un rappel pour soi, reçu en notification à l'heure choisie */
+/** Écran « Nouveau rappel » : un texte, un moment tout prêt (ou un jour et une heure), reçu en notification par soi seul */
 export function ReminderSheet({ open, onClose, convId, day }: { open: boolean; onClose: () => void; convId?: string; day?: string }) {
-  // jour proposé (widget Android) : le matin de ce jour ; aujourd'hui ou passé = « Dans… » comme d'habitude
+  // jour proposé (widget Android) : le matin de ce jour ; aujourd'hui ou passé = aucun moment choisi
   const later = !!day && /^\d{4}-\d{2}-\d{2}$/.test(day) && day > ymdOf(new Date())
   const [message, setMessage] = useState('')
-  const [mode, setMode] = useState<'in' | 'at'>(later ? 'at' : 'in')
-  const [n, setN] = useState('30')
-  const [unit, setUnit] = useState(0)
-  const [at, setAt] = useState(later ? `${day}T09:00` : '')
+  const [pick, setPick] = useState<string | null>(later ? 'at' : null)  // clé d'un moment, ou « at » = jour et heure au choix
+  const [fixed, setFixed] = useState<Date | null>(null)  // « ce soir » touché à 19:29 reste ce soir, même quand la case devient « demain soir »
+  const [picker, setPicker] = useState(later)
+  const [date, setDate] = useState<Date | null>(() => later ? new Date(`${day}T00:00`) : tomorrow())
+  const [time, setTime] = useState('09:00')
+  const [now, setNow] = useState(() => new Date())
   const [upcoming, setUpcoming] = useState<LocalReminder[]>(() => localReminders())
   const [pushOn, setPushOn] = useState(true)
 
@@ -28,17 +31,24 @@ export function ReminderSheet({ open, onClose, convId, day }: { open: boolean; o
   const load = () => { setUpcoming(future(localReminders())); syncReminders().then((l) => setUpcoming(future(l))).catch(() => {}) }
   useEffect(() => {
     if (!open) return
-    load()
-    pushState().then((s) => setPushOn(s === 'on'))
+    load(); setNow(new Date())
+    // les heures affichées (« dans 10 min ») suivent l'horloge
+    const t = setInterval(() => setNow(new Date()), 10e3)
+    pushState().then((s) => setPushOn(s === 'on')).catch(() => {})
+    return () => clearInterval(t)
   }, [open])
 
-  const date = mode === 'in' ? (Number(n) > 0 ? new Date(Date.now() + Number(n) * UNITS[unit].ms) : null) : at ? new Date(at) : null
-  const valid = !!message.trim() && !!date && date.getTime() > Date.now()
+  const moments = reminderMoments(now)
+  const custom = date && time ? new Date(`${ymdOf(date)}T${time}`) : null
+  const chosenAt = (at: Date) => pick === 'at' ? custom : isDelay(pick) ? reminderMoments(at).find((m) => m.key === pick)!.date : pick ? fixed : null
+  const chosen = chosenAt(now)
+  const ok = !!chosen && +chosen > +now
 
   const save = async () => {
-    if (!valid) return
-    const p = addReminder({ message: message.trim(), remind_at: date!.toISOString(), conversation_id: convId ?? null })
-    setMessage(''); setUpcoming(future(localReminders()))
+    const at = chosenAt(new Date())  // recalculé à l'appui : « dans 10 min » part de maintenant
+    if (!message.trim() || !at || +at <= Date.now()) return
+    const p = addReminder({ message: message.trim(), remind_at: at.toISOString(), conversation_id: convId ?? null })
+    setMessage(''); setPick(null); setPicker(false); setUpcoming(future(localReminders()))
     await p; setUpcoming(future(localReminders()))
   }
   const cancel = async (r: LocalReminder) => {
@@ -49,39 +59,47 @@ export function ReminderSheet({ open, onClose, convId, day }: { open: boolean; o
     try { await enablePush(); setPushOn(true) } catch (e) { notify(errMsg(e) === 'denied' ? 'Les notifications sont bloquées dans les réglages du téléphone.' : errMsg(e)) }
   }
 
-  return (
-    <Sheet open={open} onClose={onClose} title="Rappel" form autoFocus>
-      {!pushOn && <div className="reminder-warn">Les notifications sont désactivées sur ce téléphone. <button onClick={activate}>Activer</button></div>}
-      <LimitedInput max={200} placeholder="Message du rappel" value={message} onChange={(e) => setMessage(e.target.value)} />
-      <div className="segmented reminder-mode">
-        <button className={mode === 'in' ? 'on' : ''} onClick={() => setMode('in')}>Dans…</button>
-        <button className={mode === 'at' ? 'on' : ''} onClick={() => setMode('at')}>Le…</button>
-      </div>
-      {mode === 'in' ? <>
-        <div className="reminder-in">
-          <input type="number" inputMode="numeric" min={1} value={n} onChange={(e) => setN(e.target.value)} aria-label="Durée" />
-          <div className="segmented">
-            {UNITS.map((u, i) => <button key={u.label} className={unit === i ? 'on' : ''} onClick={() => setUnit(i)}>{u.label}</button>)}
-          </div>
-        </div>
-        <div className="chip-row">
-          {QUICK.map((q) => (
-            <button key={q} className={`chip quick${Number(n) === q ? ' on' : ''}`} onClick={() => setN(String(q))}>{q}</button>
-          ))}
-        </div>
-      </> : <input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} aria-label="Date et heure" />}
-      <p className="reminder-when">{date && date.getTime() > Date.now() ? `Notification le ${when(date)}` : 'Choisis un moment à venir'}</p>
-      <button className="btn primary wide" disabled={!valid} onClick={save}>Programmer</button>
+  const label = !chosen ? (pick === 'at' ? "Choisis le jour et l'heure" : 'Choisis un moment') : ok ? `Me rappeler ${momentLabel(chosen, now)}` : 'Choisis un moment à venir'
 
-      {upcoming.length > 0 && <>
-        <div className="sheet-section">À venir</div>
-        {upcoming.map((r) => (
-          <div key={r.client_id} className="reminder-row">
-            <div><div className="reminder-msg">{r.message}</div><small>{when(new Date(r.remind_at))}</small></div>
-            <button className="icon-btn" onClick={() => cancel(r)} aria-label="Annuler le rappel"><IconClose /></button>
+  return (
+    <FullSheet open={open} onClose={onClose} title="Nouveau rappel" autoFocus action={{ label, onClick: save, disabled: !ok || !message.trim() }}>
+      <div className="reminder-form">
+        {!pushOn && <div className="reminder-warn">Les notifications sont désactivées sur ce téléphone. <button type="button" onClick={activate}>Activer</button></div>}
+        <LimitedInput className="reminder-title" max={200} placeholder="Me rappeler de…" value={message} onChange={(e) => setMessage(e.target.value)} />
+        <div className="reminder-moments">
+          {moments.map((m) => {
+            const on = pick === m.key && +m.date === +chosen!
+            return <button type="button" key={m.key} className={`reminder-moment${on ? ' on' : ''}`} aria-pressed={on}
+              onClick={() => { setPick(on ? null : m.key); setFixed(m.date); setPicker(false) }}><b>{m.label}</b><small>{m.hint}</small></button>
+          })}
+          <button type="button" className={`reminder-moment wide${pick === 'at' ? ' on' : ''}`} aria-pressed={pick === 'at'} aria-expanded={picker}
+            onClick={() => { setPicker(pick !== 'at' || !picker); setPick('at') }}>
+            <IconCalendar size={20} />
+            <b>{pick === 'at' && custom ? custom.toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : "Choisir le jour et l'heure"}</b>
+            {pick === 'at' ? <IconPencil size={18} /> : <IconNext size={18} />}
+          </button>
+        </div>
+        {picker && <div className="ef-card">
+          <WeekPicker value={date} onChange={setDate} />
+          <label className="ef-row reminder-time">
+            <IconClock size={20} /><span className="ef-label">Heure</span>
+            <input type="time" value={time} onChange={(e) => setTime(e.target.value)} aria-label="Heure" />
+          </label>
+        </div>}
+
+        {upcoming.length > 0 && <div>
+          <div className="section-title">À venir</div>
+          <div className="ef-card">
+            {upcoming.map((r) => (
+              <div key={r.client_id} className="ef-row">
+                <IconBell size={20} />
+                <div className="ef-label"><div className="reminder-msg">{r.message}</div><small className="muted">{momentLabel(new Date(r.remind_at), now).replace(/^à/, "aujourd'hui à")}</small></div>
+                <button type="button" className="icon-btn" onClick={() => cancel(r)} aria-label="Annuler le rappel"><IconClose /></button>
+              </div>
+            ))}
           </div>
-        ))}
-      </>}
-    </Sheet>
+        </div>}
+      </div>
+    </FullSheet>
   )
 }

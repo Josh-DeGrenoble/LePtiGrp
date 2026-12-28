@@ -347,12 +347,6 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--primary); 
 /* Pop-up Notification */
 .reminder-warn { background: var(--surface); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; font-size: 14px; }
 .reminder-warn button { color: var(--primary); font-weight: 700; margin-left: 4px; }
-.reminder-mode { margin: 12px 0 10px; width: 100%; }
-.reminder-mode button { flex: 1; }
-.reminder-in { display: flex; gap: 8px; align-items: center; }
-.reminder-in input { width: 80px; flex: none; text-align: center; }
-.reminder-in .segmented { flex: 1; }
-.reminder-in .segmented button { flex: 1; }
 .expense-kind { margin-bottom: 8px; }
 .expense-kind button { flex: 1; padding: 7px 9px; font-size: 13px; }
 .expense-kind-hint { margin: -2px 0 8px; }
@@ -360,12 +354,7 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--primary); 
 .chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; }
 .chip.quick { font-size: 13px; padding: 4px 10px; border-color: var(--border); background: var(--surface); color: var(--text); }
 .chip.quick.on { background: var(--primary); border-color: var(--primary); color: var(--primary-text); }
-.reminder-when { color: var(--muted); font-size: 14px; margin: 12px 2px 0; }
-.reminder-row { display: flex; align-items: center; gap: 8px; padding: 6px; border-bottom: 1px solid var(--border); }
-.reminder-row > div { flex: 1; min-width: 0; }
 .reminder-msg { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.reminder-row small { color: var(--muted); }
-.reminder-mode button, .reminder-in .segmented button { font-size: 14px; padding: 8px; }
 .note-row .chevron svg { color: var(--muted); }
 
 /* Partage d'un outil */
@@ -2032,3 +2021,21 @@ button.conv-row { width: 100%; text-align: left; }
 .ann-recap > span { display: flex; gap: 9px; align-items: center; min-width: 0; }
 .ann-recap svg { flex: none; }
 .ann-names { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Nouveau rappel : le texte en grand, puis les moments tout prêts */
+.reminder-form { display: flex; flex-direction: column; gap: 12px; }
+.reminder-form .reminder-warn { margin: 0; }
+.reminder-form .section-title { margin-top: 4px; }
+input.reminder-title { font: 600 22px/1.3 var(--font-title); background: none; border: 0; border-bottom: 2px solid var(--primary); border-radius: 0; padding: 10px 4px; }
+input.reminder-title:focus { box-shadow: none; }
+.reminder-moments { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.reminder-moment { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 12px 14px; border-radius: 16px; background: var(--surface); text-align: left; transition: background .15s, color .15s; }
+.reminder-moment b { font-weight: 600; }
+.reminder-moment small { font-size: 13.5px; color: var(--muted); }
+.reminder-moment.wide { grid-column: span 2; flex-direction: row; align-items: center; gap: 10px; }
+.reminder-moment.wide b { flex: 1; }
+.reminder-moment.wide b::first-letter { text-transform: uppercase; }
+.reminder-moment svg { flex: none; color: var(--primary); }
+.reminder-moment.on { background: var(--primary); color: var(--primary-text); }
+.reminder-moment.on :is(small, svg) { color: inherit; }
+.reminder-time { border-top: 1px solid var(--border); margin-top: 8px; }
