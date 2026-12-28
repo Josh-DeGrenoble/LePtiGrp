@@ -839,14 +839,6 @@ button.srow:active, label.srow:active { background: var(--surface2); }
 /* Fin d'épinglage, sous le message épinglé */
 .pin-until { font-size: 12px; font-weight: 600; opacity: .75; margin-top: 2px; }
 
-/* Date de l'événement d'un groupe, à côté du titre */
-.event-chip { display: inline-flex; align-items: center; gap: 5px; flex: none; padding: 4px 9px; border-radius: 99px; font-size: 12.5px; font-weight: 600;
-  color: var(--muted); border: 1px dashed var(--border); background: transparent; white-space: nowrap; }
-.event-chip.set { color: var(--primary); border: 1px solid transparent; background: color-mix(in srgb, var(--primary) 12%, transparent); }
-.event-chip:disabled { opacity: 1; }
-.title-stack { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; gap: 2px; }
-.title-stack .event-chip { padding: 2px 8px; font-size: 12px; }
-
 /* Police des titres : Sora (embarquée, marche hors ligne) */
 :root { --font-title: 'Sora', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
 h1, .chat-title-text > span, .conv-name, .me-name, .sheet-title, .sgroup-title, .logo, .title-edit span, .section-title { font-family: var(--font-title); letter-spacing: -.01em; }
