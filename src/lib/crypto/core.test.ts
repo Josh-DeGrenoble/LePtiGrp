@@ -60,6 +60,14 @@ describe('messages', () => {
     expect(open({ ...l, l: '../admin' })).toBeUndefined()
     expect(open({ ...l, i: [{ x: 3 }] })).toBeUndefined()
   })
+  it('photo mal formée : jamais de valeur qui ferait planter le chat', () => {
+    const { key } = makeEpoch(alice, 'conv', 1, members())
+    const p = { path: 'conv/c', k: 'cle', w: 800, h: 600, th: 'data:image/webp;base64,AA', v: { m: 'video/mp4', d: 3, s: 100 }, po: 'data:image/webp;base64,BB' }
+    const open = (x: unknown) => openMessage(key, 'conv', 1, 'c', sealMessage(alice, key, 'conv', 1, 'c', { t: '', m: [], a: false, p: x as typeof p }))!.body.p
+    expect(open(p)).toEqual(p)
+    expect(open({ ...p, th: { a: 1 }, po: 'https://ailleurs.fr/x.png', w: 'x', h: -1 })).toEqual({ path: 'conv/c', k: 'cle', w: 1, h: 1, th: '', v: p.v })
+    expect(open({ path: 3, k: 'cle' })).toBeUndefined()
+  })
   it('mauvaise clé : illisible', () => {
     const { key } = makeEpoch(alice, 'conv', 1, members())
     const other = makeEpoch(alice, 'conv', 1, members()).key

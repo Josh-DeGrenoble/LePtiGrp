@@ -1,5 +1,6 @@
 /** Messages vocaux : enregistrement au micro (3 min maximum), forme du son, mise au propre du fichier */
 import { reportCrash } from './crash'
+import { loadMediabunny } from './mediabunny'
 
 /** Durée maximum (choix de Jo) */
 export const VOICE_MAX = 180
@@ -108,7 +109,7 @@ const baseType = (m: string) => { const t = m.split(';')[0].toLowerCase(); retur
  *  et ses repères (sans eux, impossible d'avancer dans le vocal). En cas de souci, l'enregistrement part tel quel. */
 async function tidy(raw: Blob): Promise<Blob> {
   try {
-    const mb = await import('mediabunny')
+    const mb = await loadMediabunny()
     const input = new mb.Input({ source: new mb.BlobSource(raw), formats: mb.ALL_FORMATS })
     const track = await input.getPrimaryAudioTrack()
     if (!track) return raw

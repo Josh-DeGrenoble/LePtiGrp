@@ -47,6 +47,7 @@ begin
     ('ledgers', 30, 'hour'), ('expenses', 200, 'hour'),
     ('events', 30, 'hour'), ('polls', 30, 'hour'), ('poll_answers', 200, 'hour'),
     ('santas', 20, 'hour'), ('santa_guests', 60, 'day'),
+    ('reminders', 100, 'hour'), ('tags', 100, 'hour'), ('conv_epochs', 200, 'hour'),
     ('feedback', 10, 'hour')
   ) as t(tbl, lim, per) loop
     if to_regclass('public.' || r.tbl) is null then continue; end if;

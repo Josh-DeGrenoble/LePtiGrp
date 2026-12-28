@@ -40,7 +40,8 @@ export async function syncReminders() {
   const queue = readCache<Local[]>(QUEUE, [])
   for (const r of queue) {
     const { error } = await supabase.from('reminders').insert({ message: r.message, remind_at: r.remind_at, conversation_id: r.conversation_id, client_id: r.client_id })
-    if (error && error.code !== '23505') break  // 23505 : déjà envoyé
+    // 23505 : déjà envoyé ; autre refus sur le contenu (conv supprimée entre-temps…) : ne partira jamais, on ne bloque pas les suivants
+    if (error && !/^2[23]/.test(error.code ?? '')) break
     writeCache(QUEUE, readCache<Local[]>(QUEUE, []).filter((x) => x.client_id !== r.client_id))
   }
   const { data } = await supabase.from('reminders').select('*').is('sent_at', null).order('remind_at')

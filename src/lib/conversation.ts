@@ -1,6 +1,6 @@
 import { notify } from '../components/Dialog'
 import { useCallback, useEffect, useState } from 'react'
-import { supabase, type Conversation, type Member, type Role, liveChannel } from './supabase'
+import { supabase, type Conversation, type Member, type Role, liveChannel, errMsg, onResubscribe } from './supabase'
 import { canDo, type Action } from './permissions'
 import { readCache, writeCache } from './network'
 
@@ -17,8 +17,13 @@ export function useConversation(id: string, me: string) {
       supabase.from('members').select('*, profiles(*)').eq('conversation_id', id).order('joined_at'),
     ])
     // Hors ligne : on garde la dernière version en cache, sans message d'erreur
-    if (c.error) { if (navigator.onLine) notify(`Erreur : ${c.error.message}`); return }
+    if (c.error || m.error) {
+      const e = errMsg(c.error ?? m.error)
+      if (navigator.onLine && !/^Pas de connexion/.test(e)) notify(`Erreur : ${e}`)
+      return
+    }
     if (!c.data) { setNotFound(true); return }
+    setNotFound(false)
     setConv(c.data as Conversation)
     setMembers((m.data ?? []) as Member[])
     writeCache(`conv:${id}`, { conv: c.data, members: m.data ?? [] })
@@ -35,7 +40,7 @@ export function useConversation(id: string, me: string) {
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'members', filter: `conversation_id=eq.${id}` },
         (p) => setMembers((ms) => ms.map((m) => (m.user_id === (p.new as Member).user_id ? { ...m, ...(p.new as Member), profiles: m.profiles } : m))))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'conversations', filter: `id=eq.${id}` }, load)
-      .subscribe()
+      .subscribe(onResubscribe(load))
     return () => { supabase.removeChannel(ch) }
   }, [id, load])
 

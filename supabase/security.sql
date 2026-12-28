@@ -41,6 +41,8 @@ returns public.profiles language plpgsql security definer set search_path = publ
 declare p profiles; me uuid := auth.uid();
 begin
   if me is null then raise exception 'Non connecté'; end if;
+  -- un essai à la fois par compte : des demandes simultanées passaient toutes sous la limite
+  perform pg_advisory_xact_lock(hashtextextended('friend-code:' || me, 0));
   delete from friend_code_attempts where at < now() - interval '1 day';
   if (select count(*) from friend_code_attempts where user_id = me and at > now() - interval '1 hour') >= 10 then
     raise exception 'Trop de codes faux : réessaie dans une heure.';
@@ -54,6 +56,28 @@ begin
   insert into friendships (user_id, friend_id) values (me, p.id), (p.id, me) on conflict do nothing;
   return p;
 end $$;
+
+-- ---------- 2 bis. Conv à deux : une seule, même si les deux amis l'ouvrent au même instant ----------
+create or replace function public.get_or_create_dm(friend uuid)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare conv uuid; me uuid := auth.uid();
+begin
+  if not public.is_friend(friend) then raise exception 'Pas dans tes amis'; end if;
+  perform pg_advisory_xact_lock(hashtextextended('dm:' || least(me, friend) || ':' || greatest(me, friend), 0));
+  select c.id into conv from conversations c
+    join members a on a.conversation_id = c.id and a.user_id = me
+    join members b on b.conversation_id = c.id and b.user_id = friend
+   where not c.is_group order by c.created_at limit 1;
+  if conv is null then
+    insert into conversations (is_group, created_by) values (false, me) returning id into conv;
+    insert into members (conversation_id, user_id, role) values (conv, me, 'super_admin'), (conv, friend, 'super_admin');
+  else
+    update members set hidden_at = null where conversation_id = conv and user_id = me;
+  end if;
+  return conv;
+end $$;
+revoke all on function public.get_or_create_dm(uuid) from public, anon;
+grant execute on function public.get_or_create_dm(uuid) to authenticated;
 
 -- ---------- 3. Outils : on ne peut plus changer le propriétaire, la conv ou les participants ----------
 -- Avant : un participant pouvait, via l'API, ajouter n'importe quel compte (même pas son ami) et lire son profil.

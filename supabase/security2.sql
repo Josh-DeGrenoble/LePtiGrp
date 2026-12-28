@@ -18,7 +18,7 @@ begin
   -- jsonb_populate_record ignore les colonnes absentes (fichier SQL pas encore lancé)
   new := jsonb_populate_record(new, jsonb_build_object(
     'created_at', now(), 'deleted_at', null, 'deleted_by', null,
-    'tool', null, 'tool_id', null, 'tool_name', null, 'activity_keys', null));
+    'tool', null, 'tool_id', null, 'tool_name', null, 'activity_keys', null, 'tool_new', false, 'media_expired_at', null));
   if new.poll_id is not null and new.ciphertext is null then
     select question into q from polls where id = new.poll_id;
     new.content := left('📊 Sondage : ' || coalesce(q, '?'), 4000);

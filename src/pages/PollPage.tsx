@@ -39,12 +39,12 @@ export default function PollPage() {
   const me = useMe()
 
   const load = () => {
-    supabase.from('polls').select('*').eq('id', id).maybeSingle().then(({ data }) => {
-      if (data) { setPoll(data); writeCache(`poll:${id}`, data) }
-      else if (navigator.onLine) setMissing(true)
+    supabase.from('polls').select('*').eq('id', id).maybeSingle().then(({ data, error }) => {
+      if (data) { setPoll(data); writeCache(`poll:${id}`, data); setMissing(false) }
+      else if (!error) setMissing(true)
     })
-    supabase.from('poll_votes').select('*').eq('poll_id', id).then(({ data }) => setVotes(data ?? []))
-    supabase.from('poll_choice_votes').select('option').eq('poll_id', id).then(({ data }) => setRates(data ?? []))
+    supabase.from('poll_votes').select('*').eq('poll_id', id).then(({ data }) => { if (data) setVotes(data) })
+    supabase.from('poll_choice_votes').select('option').eq('poll_id', id).then(({ data }) => { if (data) setRates(data) })
   }
   useEffect(() => {
     load()

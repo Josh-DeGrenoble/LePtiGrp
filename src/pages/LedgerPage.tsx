@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Screen } from '../components/Layout'
 import { BackButton, goBack, toolBack } from '../components/BackButton'
@@ -11,7 +11,7 @@ import { ShareTool } from '../components/ShareTool'
 import { SendDebts } from '../components/SendDebts'
 import { IconClose, IconSend, IconTrash, IconUsers } from '../components/Icons'
 import { PeopleSheet } from '../components/PeopleSheet'
-import { supabase, errMsg, type Expense, type Ledger, liveChannel } from '../lib/supabase'
+import { supabase, errMsg, type Expense, type Ledger, liveChannel, onResubscribe } from '../lib/supabase'
 import { readCache, writeCache, useOnResume, useOnline } from '../lib/network'
 import { dbWrite, flushWrites, tempId } from '../lib/offlineDb'
 import { useMe } from '../lib/auth'
@@ -71,12 +71,14 @@ export default function LedgerPage() {
 
   const load = async () => {
     await flushWrites()
-    const [{ data: l }, { data: ex }] = await Promise.all([
+    const [{ data: l, error: e1 }, { data: ex, error: e2 }] = await Promise.all([
       supabase.from('ledgers').select('*').eq('id', id).maybeSingle(),
       supabase.from('expenses').select('*').eq('ledger_id', id).order('spent_at', { ascending: false }),
     ])
-    if (!l) { if (navigator.onLine) setMissing(true); return }
-    setLedger(l); writeCache(`ledger:${id}`, l); setExpenses(ex ?? []); writeCache(`expenses:${id}`, ex ?? [])
+    // réseau coupé en route : on garde ce qui est affiché (jamais de comptes vidés à l'écran ni dans le cache)
+    if (e1 || e2) return
+    if (!l) { setMissing(true); return }
+    setMissing(false); setLedger(l); writeCache(`ledger:${id}`, l); setExpenses(ex ?? []); writeCache(`expenses:${id}`, ex ?? [])
   }
   useOnResume(load)
   useEffect(() => { writeCache(`expenses:${id}`, expenses) }, [id, expenses])
@@ -84,7 +86,7 @@ export default function LedgerPage() {
     load()
     const ch = liveChannel(`ledger-${id}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'expenses', filter: `ledger_id=eq.${id}` }, load)
-      .subscribe()
+      .subscribe(onResubscribe(load))
     return () => { supabase.removeChannel(ch) }
   }, [id]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -321,7 +323,13 @@ export function ExpenseSheet({ expense, onClose, ledgerId, people, me, onSaved, 
   const preview = filled && mode !== 'equal' ? parts({ amount: value, split: forWhom, split_mode: mode, shares: filled }) : null
 
   const toggle = (id: string) => setSplit(forWhom.includes(id) ? forWhom.filter((x) => x !== id) : [...forWhom, id])
+  const lock = useRef(false)  // anti double appui : la même dépense partait deux fois
   const save = async () => {
+    if (lock.current) return
+    lock.current = true
+    try { await store() } finally { lock.current = false }
+  }
+  const store = async () => {
     const fields = { label: label.trim(), amount: sign * Math.round(value * 100) / 100, paid_by: paidBy, split: forWhom, spent_at: new Date(at).toISOString(),
       // envoyé seulement si utilisé (l'appli marche encore si expense_shares.sql n'est pas lancé)
       ...((mode !== 'equal' || expense?.split_mode) && { split_mode: mode === 'equal' ? null : mode, shares: mode === 'equal' ? null : mode === 'amount' ? filled!.map((v) => sign * v) : filled }),

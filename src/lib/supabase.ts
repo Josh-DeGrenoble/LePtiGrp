@@ -1,10 +1,19 @@
 import { createClient } from '@supabase/supabase-js'
+import { sessionFetch } from './sessionFetch'
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
 
 export const isConfigured = Boolean(url && key)
-export const supabase = createClient(url ?? 'http://localhost', key ?? 'missing')
+/** Session gardée par supabase-js sur le téléphone (absente = personne de connecté) */
+export const SESSION_KEY = `sb-${new URL(url ?? 'http://localhost').hostname.split('.')[0]}-auth-token`
+const guard = sessionFetch({ key: key ?? 'missing', signedIn: () => { try { return !!localStorage.getItem(SESSION_KEY) } catch { return false } } })
+export const supabase = createClient(url ?? 'http://localhost', key ?? 'missing', { global: { fetch: guard.fetch } })
+// Jeton renouvelé : ce qui avait été retenu repart comme au retour du réseau (files d'attente, pages ouvertes).
+// setTimeout : jamais d'appel à Supabase dans ce rappel (il bloquerait la connexion).
+supabase.auth.onAuthStateChange((event) => {
+  if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') setTimeout(() => { if (guard.takeBlocked()) window.dispatchEvent(new Event('online')) }, 0)
+})
 
 export type Profile = {
   id: string; display_name: string; avatar_url: string | null; friend_code: string
@@ -143,4 +152,31 @@ export type Reminder = { id: number; conversation_id: string | null; message: st
  * encore retiré (removeChannel est asynchrone), et `.on()` plantait (« cannot add postgres_changes callbacks after subscribe »).
  */
 let chanSeq = 0
-export const liveChannel = (name: string) => supabase.channel(`${name}:${++chanSeq}`)
+export function liveChannel(name: string) {
+  const ch = supabase.channel(`${name}:${++chanSeq}`)
+  // Abonnement seulement une fois la session prête : parti sans compte, le serveur le refuse (« invalid column for filter »)
+  // et l'écran ne se met plus à jour en direct. Canal retiré entre-temps : on ne s'abonne pas.
+  const subscribe = ch.subscribe.bind(ch), unsubscribe = ch.unsubscribe.bind(ch)
+  let gone = false
+  ch.subscribe = (cb, timeout) => {
+    void sessionReady().then(() => supabase.realtime.setAuth()).then(() => { if (!gone) subscribe(cb, timeout) })
+    return ch
+  }
+  ch.unsubscribe = (timeout) => { gone = true; return unsubscribe(timeout) }
+  return ch
+}
+
+/** Attend un jeton valable (tout de suite s'il l'est déjà) */
+async function sessionReady() {
+  if ((await supabase.auth.getSession()).data.session) return
+  await new Promise<void>((resolve) => {
+    const { data } = supabase.auth.onAuthStateChange((_, s) => { if (s) setTimeout(() => { data.subscription.unsubscribe(); resolve() }, 0) })
+  })
+}
+
+/** Rappel de subscribe() : `fn` à chaque réabonnement après une coupure du direct, pour rattraper ce qui a été manqué
+ *  (pas au 1er, l'écran vient de charger, sauf s'il a tardé) */
+export function onResubscribe(fn: () => void) {
+  let quietUntil = Date.now() + 2000
+  return (status: string) => { if (status === 'SUBSCRIBED') { if (Date.now() > quietUntil) fn(); quietUntil = 0 } }
+}

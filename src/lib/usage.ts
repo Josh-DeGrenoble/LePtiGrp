@@ -21,7 +21,9 @@ export const FULL_STORAGE = "Le stockage de l'appli est plein à 90 % : l'envoi 
 export async function spaceBlock(media: boolean): Promise<string | null> {
   if (!navigator.onLine) return null
   try {
-    const s = await status()
+    // réseau très lent : on n'attend pas plus (le texte n'est encore dans aucune file : appli fermée ici = message perdu)
+    const s = await Promise.race([status(), new Promise<null>((r) => setTimeout(r, 1500, null))])
+    if (!s) return null
     if (s.db) return FULL_DB
     if (media && s.storage) return FULL_STORAGE
   } catch { /* réseau : on laisse le serveur décider */ }

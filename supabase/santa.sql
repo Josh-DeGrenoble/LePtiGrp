@@ -89,10 +89,10 @@ returns boolean language sql stable security definer set search_path = public as
       else u = any(participants) end from santas where id = s), false)
 $$;
 
--- Organisateur : le créateur, ou un super admin du groupe
+-- Organisateur : le créateur (tant qu'il a encore accès), ou un super admin du groupe
 create or replace function public.santa_admin(s uuid)
 returns boolean language sql stable security definer set search_path = public as $$
-  select coalesce((select owner_id = auth.uid() or (conversation_id is not null and my_role(conversation_id) = 'super_admin')
+  select coalesce((select (owner_id = auth.uid() and tool_access(conversation_id, participants)) or (conversation_id is not null and my_role(conversation_id) = 'super_admin')
                    from santas where id = s), false)
 $$;
 

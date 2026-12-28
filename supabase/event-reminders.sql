@@ -39,9 +39,12 @@ returns boolean language sql immutable as $$
     when 'day' then true
     when 'week' then (d - p_day) % 7 = 0
     when 'month' then extract(day from d) = extract(day from p_day)
-    when 'year' then to_char(d, 'MMDD') = to_char(p_day, 'MMDD')
+    -- 29 février : le 28 les années non bissextiles
+    when 'year' then extract(month from d) = extract(month from p_day) and extract(day from d) =
+      least(extract(day from p_day), extract(day from date_trunc('month', d) + interval '1 month - 1 day'))
     else d = p_day end
 $$;
+revoke all on function public.event_starts_on(date, text, date, date) from public, anon, authenticated;
 
 create or replace function public.queue_event_reminders(p_now timestamptz default now())
 returns int language plpgsql security definer set search_path = public as $$

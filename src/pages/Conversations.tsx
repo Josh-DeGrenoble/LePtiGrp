@@ -4,7 +4,7 @@ import { HeaderMenu } from '../components/HeaderMenu'
 import { ask, notify } from '../components/Dialog'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { supabase, errMsg, type ConvSummary, liveChannel } from '../lib/supabase'
+import { supabase, errMsg, type ConvSummary, liveChannel, onResubscribe } from '../lib/supabase'
 import { useMe } from '../lib/auth'
 import { norm, shortDate, deletedLabel, toolLine, fileLabel } from '../lib/format'
 import { Screen } from '../components/Layout'
@@ -79,7 +79,7 @@ export default function Conversations() {
     const ch = liveChannel('convs-list')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, soon)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'members', filter: `user_id=eq.${me}` }, soon)
-      .subscribe()
+      .subscribe(onResubscribe(soon))
     return () => { clearTimeout(t); supabase.removeChannel(ch) }
   }, [load, me])
 

@@ -13,7 +13,7 @@ import { EventForm, type EventFields } from '../components/EventForm'
 import { ask, notify } from '../components/Dialog'
 import { ShareTool } from '../components/ShareTool'
 import { IconBell, IconCalendar, IconNext, IconTrash } from '../components/Icons'
-import { supabase, errMsg, type CalEvent, type EventReply, liveChannel } from '../lib/supabase'
+import { supabase, errMsg, type CalEvent, type EventReply, liveChannel, onResubscribe } from '../lib/supabase'
 import { readCache, writeCache, useOnResume, useOnline } from '../lib/network'
 import { dbWrite, flushWrites } from '../lib/offlineDb'
 import { useMe } from '../lib/auth'
@@ -55,8 +55,8 @@ export default function EventPage() {
 
   const load = async () => {
     await flushWrites()
-    supabase.from('events').select('*').eq('id', id).maybeSingle().then(({ data }) => {
-      if (data) { setEv(data); writeCache(`event:${id}`, data) } else if (navigator.onLine) setMissing(true)
+    supabase.from('events').select('*').eq('id', id).maybeSingle().then(({ data, error }) => {
+      if (data) { setEv(data); writeCache(`event:${id}`, data); setMissing(false) } else if (!error) setMissing(true)
     })
     supabase.from('event_replies').select('*').eq('event_id', id).then(({ data }) => {
       if (data) { setReplies(data); writeCache(`event-replies:${id}`, data) }
@@ -67,7 +67,7 @@ export default function EventPage() {
     const ch = liveChannel(`event-${id}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'event_replies', filter: `event_id=eq.${id}` }, load)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'events', filter: `id=eq.${id}` }, load)
-      .subscribe()
+      .subscribe(onResubscribe(load))
     return () => { supabase.removeChannel(ch) }
   }, [id]) // eslint-disable-line react-hooks/exhaustive-deps
   useOnResume(load)

@@ -4,6 +4,7 @@ import { ready, sealFile, openFile, type PhotoRef, type FileRef } from './crypto
 import { detectType, cleanName, downloadName } from './eventFiles'
 import { zip, type ZipEntry } from './zip'
 import { reportCrash } from './crash'
+import { loadMediabunny } from './mediabunny'
 import type { Voice } from './voice'
 
 export type { PhotoRef, FileRef }
@@ -311,7 +312,7 @@ const VIDEO_BITRATE = 1_200_000
 export async function compressVideo(file: File, onPct?: (pct: number) => void): Promise<File | null> {
   if (typeof VideoEncoder === 'undefined') return null
   try {
-    const mb = await import('mediabunny')
+    const mb = await loadMediabunny()
     const input = new mb.Input({ source: new mb.BlobSource(file), formats: mb.ALL_FORMATS })
     const output = new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: 'in-memory' }), target: new mb.BufferTarget() })
     const conv = await mb.Conversion.init({

@@ -12,7 +12,7 @@ import { ShareTool } from '../components/ShareTool'
 import { SendTodo } from '../components/SendTodo'
 import { Sheet, SheetButton } from '../components/Sheet'
 import { ExpenseSheet } from './LedgerPage'
-import { supabase, errMsg, type Ledger, type List, type ListItem, liveChannel } from '../lib/supabase'
+import { supabase, errMsg, type Ledger, type List, type ListItem, liveChannel, onResubscribe } from '../lib/supabase'
 import { readCache, writeCache, useOnResume, useOnline } from '../lib/network'
 import { cachedTools, itemStatus, useGhosts, usePeople, forgetTool } from '../lib/tools'
 import { between, categoryCheck, sections } from '../lib/notes'
@@ -72,13 +72,14 @@ export default function NoteList() {
   const load = async () => {
     await flushWrites()
     loadPhotos()
-    const [{ data: l }, { data: its, error }] = await Promise.all([
+    const [{ data: l, error: e1 }, { data: its, error }] = await Promise.all([
       supabase.from('lists').select('*').eq('id', id).maybeSingle(),
       supabase.from('list_items').select('*, list_claims(*)').eq('list_id', id),
     ])
-    if (!l) { if (navigator.onLine) setMissing(true); return }
-    setList(l); writeCache(`list:${id}`, l)
-    if (error) return notify(errMsg(error))
+    // réseau coupé en route : on garde ce qui est affiché
+    if (e1 || error) return
+    if (!l) { setMissing(true); return }
+    setMissing(false); setList(l); writeCache(`list:${id}`, l)
     setItems(normalize(its)); writeCache(`items:${id}`, its ?? [])
     if (!its?.length) setEditing(true)  // liste vide : on commence par la remplir
   }
@@ -101,7 +102,7 @@ export default function NoteList() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'list_items', filter: `list_id=eq.${id}` }, soon)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'list_claims' }, soon)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'lists', filter: `id=eq.${id}` }, soon)
-      .subscribe()
+      .subscribe(onResubscribe(soon))
     // canal à part : si la table n'existe pas encore, les coches restent en direct
     const pch = liveChannel(`list-photos-${id}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'list_photos', filter: `list_id=eq.${id}` }, loadPhotos)

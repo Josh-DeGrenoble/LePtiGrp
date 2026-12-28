@@ -127,7 +127,7 @@ export async function flushOutbox() {
       }
       if (!error) { set(outbox.filter((x) => x.client_id !== p.client_id)); continue }
       // Erreur réseau : on réessaiera ; erreur refusée par le serveur (droits…) : on la signale
-      if (!navigator.onLine || /fetch|network|Failed/i.test(error.message)) break
+      if (!navigator.onLine || /fetch|network|Failed|JWT/i.test(error.message)) break
       set(outbox.map((x) => (x.client_id === p.client_id ? { ...x, failed: error.message } : x)))
     }
   } finally { flushing = false }
