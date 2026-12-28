@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { APK, announcementType, countLabel, recipients, withTag, type AdminUser } from './announcements'
+import { APK, countLabel, prepareAnnFile, realName, recipients, withTag, type AdminUser } from './announcements'
 import { detectType } from './eventFiles'
 import type { FriendWithTags } from './friends'
 
@@ -33,13 +33,24 @@ describe('destinataires d\'une annonce', () => {
 })
 
 describe('.apk', () => {
-  const zip = new Uint8Array([0x50, 0x4b, 3, 4, 0, 0])
+  const apk = (name: string) => new File([new Uint8Array([0x50, 0x4b, 3, 4]), 'x'.repeat(5000), 'AndroidManifest.xml', 'fin'], name)
+  const named = async (name: string) => { const r = await prepareAnnFile(apk(name)); return r && [r.file.name, r.m] }
   it('accepté dans une annonce, toujours refusé ailleurs', async () => {
-    const f = new File([zip], 'LePtiGrp.apk')
-    expect(await announcementType(f)).toBe(APK)
-    expect(await detectType(f)).toBeNull()
+    expect(await named('LePtiGrp.apk')).toEqual(['LePtiGrp.apk', APK])
+    expect(await detectType(apk('LePtiGrp.apk'))).toBeNull()
   })
-  it('faux .apk refusé', async () => {
-    expect(await announcementType(new File(['bonjour'], 'x.apk'))).toBeNull()
+  it('renommé par Android : reconnu, et nom installable retrouvé', async () => {
+    expect(await named('-1141454788_LePtiGrp-1.8.apk_temp')).toEqual(['LePtiGrp-1.8.apk', APK])
+    expect(await named('document')).toEqual(['document.apk', APK])
+    expect(await named('LePtiGrp.apk.zip')).toEqual(['LePtiGrp.apk.zip.apk', APK])
+  })
+  it('faux .apk refusé (texte, ou simple zip)', async () => {
+    expect(await prepareAnnFile(new File(['bonjour'], 'x.apk'))).toBeNull()
+    expect(await prepareAnnFile(new File([new Uint8Array([0x50, 0x4b, 3, 4, 0])], 'x.apk'))).toBeNull()
+  })
+  it('les autres fichiers renommés passent aussi, les noms normaux ne changent pas', async () => {
+    const r = await prepareAnnFile(new File(['%PDF-1.7'], '1234567_billet.pdf_temp'))
+    expect([r?.file.name, r?.m]).toEqual(['billet.pdf', 'application/pdf'])
+    expect(realName('2026_photo.jpg')).toBe('2026_photo.jpg')
   })
 })

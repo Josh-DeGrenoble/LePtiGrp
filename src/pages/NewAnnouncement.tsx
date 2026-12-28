@@ -10,7 +10,7 @@ import { notify } from '../components/Dialog'
 import { IconCheck, IconClip, IconClose, IconImage, IconPhone, IconSearch, IconTag, IconUsers } from '../components/Icons'
 import { useIsAdmin } from '../lib/admin'
 import { useBackClose } from '../lib/backClose'
-import { ANN_FILE_MAX, ANN_FILES, APK, announcementType, byPhone, countLabel, recipients, removeAnnFiles, uploadAnnFile, withTag, type AdminUser, type AnnFile, type Mode, type Phones } from '../lib/announcements'
+import { ANN_FILE_MAX, ANN_FILES, APK, byPhone, countLabel, prepareAnnFile, recipients, removeAnnFiles, uploadAnnFile, withTag, type AdminUser, type AnnFile, type Mode, type Phones } from '../lib/announcements'
 import { cleanName, fileSize } from '../lib/eventFiles'
 import { cachedFriends, loadFriends } from '../lib/friends'
 import { norm } from '../lib/format'
@@ -53,12 +53,12 @@ export default function NewAnnouncement() {
 
   const add = async (list: FileList | null) => {
     const next = [...files]
-    for (const file of Array.from(list ?? [])) {
+    for (const raw of Array.from(list ?? [])) {
       if (next.length >= ANN_FILES) { notify(`${ANN_FILES} fichiers maximum.`); break }
-      const m = await announcementType(file)
-      if (!file.size || !m) { notify(`« ${file.name} » n'est pas accepté. Formats possibles : .apk, PDF, image, billet Wallet ou texte.`); continue }
-      if (file.size > ANN_FILE_MAX) { notify(`« ${file.name} » est trop gros : 20 Mo maximum.`); continue }
-      next.push({ key: crypto.randomUUID(), file, m })
+      if (raw.size > ANN_FILE_MAX) { notify(`« ${raw.name} » est trop gros : 20 Mo maximum.`); continue }
+      const ok = raw.size ? await prepareAnnFile(raw) : null
+      if (!ok) { notify(`« ${raw.name} » n'est pas accepté. Formats possibles : .apk, PDF, image, billet Wallet ou texte.`); continue }
+      next.push({ key: crypto.randomUUID(), ...ok })
     }
     setFiles(next)
   }

@@ -55,11 +55,26 @@ export function annFileBlob(f: AnnFile): Promise<Blob> {
   return p
 }
 
-/** Type vérifié du fichier (extension + premiers octets). Les .apk ne sont acceptés QUE dans les annonces des admins. */
-export async function announcementType(file: File): Promise<string | null> {
-  if (!/\.apk$/i.test(file.name)) return detectType(file)
+/** Certains sélecteurs de fichiers Android donnent une copie temporaire renommée : « -1141454788_LePtiGrp-1.8.apk_temp » */
+export const realName = (name: string) => name.replace(/^-?\d{6,}_(?=.)/, '').replace(/(\.[a-z0-9]{2,6})[._]te?mp$/i, '$1')
+
+/** Vrai .apk : archive zip dont le sommaire (à la fin) cite AndroidManifest.xml ; le nom du fichier ne compte pas */
+async function isApk(file: File) {
   const b = new Uint8Array(await file.slice(0, 4).arrayBuffer())
-  return b[0] === 0x50 && b[1] === 0x4b && b[2] === 3 && b[3] === 4 ? APK : null  // un .apk est une archive zip
+  if (!(b[0] === 0x50 && b[1] === 0x4b && b[2] === 3 && b[3] === 4)) return false
+  const end = await file.slice(Math.max(0, file.size - 2 * 1024 * 1024)).arrayBuffer()
+  return new TextDecoder('latin1').decode(end).includes('AndroidManifest.xml')
+}
+
+/** Fichier prêt à joindre : nom d'origine retrouvé et type vérifié d'après le contenu ; null : type non accepté.
+ *  Les .apk ne sont acceptés QUE dans les annonces des admins, et finissent toujours par .apk (sinon pas installables). */
+export async function prepareAnnFile(raw: File): Promise<{ file: File; m: string } | null> {
+  const name = realName(raw.name)
+  const named = (n: string) => (n === raw.name ? raw : new File([raw], n, { type: raw.type }))
+  if (await isApk(raw)) return { file: named(/\.apk$/i.test(name) ? name : `${name}.apk`), m: APK }
+  const file = named(name)
+  const m = await detectType(file)
+  return m ? { file, m } : null
 }
 
 export async function uploadAnnFile(file: File, m: string): Promise<AnnFile> {
