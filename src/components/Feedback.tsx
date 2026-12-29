@@ -40,8 +40,12 @@ export function DevSection() {
   const [kind, setKind] = useState<Kind | null>(null)
   const [text, setText] = useState('')
 
+  const [busy, setBusy] = useState(false)
   const send = async () => {
+    if (busy) return  // double appui
+    setBusy(true)
     const { error } = await supabase.from('feedback').insert({ kind, message: text.trim() })
+    setBusy(false)
     if (error) return notify(errMsg(error))
     setKind(null); setText('')
     notify(kind === 'bug' ? 'Merci ! Je vais faire semblant de chercher 🕵️' : 'Merci pour l\'idée ! 🙌')
@@ -66,7 +70,7 @@ export function DevSection() {
       <textarea rows={5} maxLength={2000} placeholder={TEXT[kind].placeholder} value={text} onChange={(e) => setText(e.target.value)} />
       <div className="inline-form">
         <button className="btn" onClick={() => setKind(null)}>Annuler</button>
-        <button className="btn primary wide" disabled={!text.trim()} onClick={send}>Envoyer</button>
+        <button className="btn primary wide" disabled={!text.trim() || busy} onClick={send}>Envoyer</button>
       </div>
     </Popup>}
   </>
