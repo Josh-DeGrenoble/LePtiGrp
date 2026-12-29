@@ -8,7 +8,7 @@ import { getWeatherSettings, hasCity, type WeatherSettings } from './weather'
 /**
  * Widgets Android (dossier android/) : l'appli Android ne peut pas lire les réglages de la page (ville, thème, couleurs).
  * On les lui passe par un lien `intent:` réservé à son nom de paquet, avec un jeton qui ne permet que de lire
- * les événements d'une semaine, et de lire et cocher les pense-bêtes choisis pour un widget (supabase/widget.sql). Ni mot de passe, ni session, ni clé de chiffrement.
+ * les événements d'une semaine, les anniversaires visibles dans le calendrier, et de lire et cocher les pense-bêtes choisis pour un widget (supabase/widget.sql). Ni mot de passe, ni session, ni clé de chiffrement.
  */
 export const ANDROID_PACKAGE = 'fr.leptigrp.app'
 const APP = 'android-app'
@@ -39,8 +39,8 @@ export function widgetCities({ city, favs }: Pick<WeatherSettings, 'city' | 'fav
 
 /** Lien qui transmet le jeton et les réglages à l'appli Android ; `add` = elle propose aussitôt de poser ce widget */
 export function widgetIntent(token: string, add?: WidgetKind, origin = location.origin, list?: WidgetList) {
-  const accent = getAccent(), c1 = appColor(accent), cal = getCalColors(), c2 = kindColor(cal, 'conv'), c3 = kindColor(cal, 'friends'), weather = getWeatherSettings(), { on, city } = weather
-  const q = new URLSearchParams({ theme: getTheme(), c1, c2, c3, on1: textOn(c1) === '#fff' ? '#ffffff' : '#111111', glass: getGlass(), token })
+  const accent = getAccent(), c1 = appColor(accent), cal = getCalColors(), c2 = kindColor(cal, 'conv'), c3 = kindColor(cal, 'friends'), c4 = kindColor(cal, 'birthday'), c5 = kindColor(cal, 'holiday'), weather = getWeatherSettings(), { on, city } = weather
+  const q = new URLSearchParams({ theme: getTheme(), c1, c2, c3, c4, c5, on1: textOn(c1) === '#fff' ? '#ffffff' : '#111111', glass: getGlass(), token })
   if (add) q.set('add', add)
   if (list) { q.set('list', list.id); if (list.widget) q.set('widget', list.widget) }
   if (on && city) { q.set('lat', String(city.lat)); q.set('lon', String(city.lon)); q.set('city', city.name); q.set('cities', JSON.stringify(widgetCities(weather).map((c) => [c.name, String(c.lat), String(c.lon)]))) }

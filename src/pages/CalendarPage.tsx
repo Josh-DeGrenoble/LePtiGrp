@@ -23,12 +23,13 @@ import { EmptyState } from '../components/EmptyState'
 import { WeatherIcon } from '../components/WeatherIcon'
 import { calKind, eventColor, useCalColors } from '../lib/calColors'
 import { ageOn, useBirthdays, type BirthdayEvent } from '../lib/birthdays'
+import { holidayEvents } from '../lib/holidays'
 import { useWeather } from '../lib/weather'
 
-type Row = CalEvent & { event_replies: { user_id: string; going: boolean }[]; event_files?: { id: string }[]; birthday?: true }
+type Row = CalEvent & { event_replies: { user_id: string; going: boolean }[]; event_files?: { id: string }[]; birthday?: true; holiday?: true; off?: boolean }
 const DOW = ['L', 'M', 'M', 'J', 'V', 'S', 'D']
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-/** « À venir » : anniversaires des amis des 60 prochains jours seulement (les autres se voient en changeant de mois) */
+/** « À venir » : anniversaires des amis, jours fériés et fêtes des 60 prochains jours seulement (les autres se voient en changeant de mois) */
 const BIRTHDAYS_AHEAD = 60
 const hour = (t: string | null) => (t ? t.slice(0, 5).replace(':', 'h').replace(/h00$/, 'h') : '')
 
@@ -41,7 +42,7 @@ export default function CalendarPage() {
   const st = useLocation().state as { from?: string; root?: string } | null
   const [saved, setEvents] = useState<Row[]>(() => readCache<Row[]>('calendar', []))
   const [convs, setConvs] = useState<ConvSummary[]>(cachedConversations)
-  const events: Row[] = [...saved, ...useBirthdays()]
+  const birthdays = useBirthdays()
   const colors = useCalColors()
   const tint = (e: Row) => ({ '--ev': eventColor(colors, e) }) as React.CSSProperties
   const today = ymd(new Date())
@@ -50,6 +51,8 @@ export default function CalendarPage() {
   const isNew = !!useMatch('/calendar/new')
   const dayParam = !isNew && /^\d{4}-\d{2}-\d{2}$/.test(params.get('day') ?? '') ? params.get('day') : null
   const [month, setMonth] = useState(() => { const d = dayParam ? new Date(`${dayParam}T12:00:00`) : new Date(); return new Date(d.getFullYear(), d.getMonth(), 1) })
+  const year = new Date().getFullYear()
+  const events: Row[] = [...saved, ...birthdays, ...holidayEvents(year, year + 1, month.getFullYear())]
   const [picked, setPicked] = useState<string | null>(dayParam)
   const wx = useWeather()
   const [past, setPast] = useState(false)
@@ -112,6 +115,7 @@ export default function CalendarPage() {
   const convName = new Map(convs.map((c) => [c.id, c.name ?? 'Discussion']))
   const refused = (e: Row) => e.event_replies.some((r) => r.user_id === me && !r.going)
   const Scope = ({ e }: { e: Row }) => {
+    if (e.holiday) return <span className="event-scope"><IconCalendar size={13} />{e.off ? 'Jour férié' : 'Fête'}</span>
     // événement marqué « Anniversaire » : le cadeau, avec le nom de la conv ou des amis s'il est partagé
     const gift = calKind(e) === 'birthday'
     const k = e.birthday ? 'birthday' : calKind({ ...e, is_birthday: false })
@@ -151,10 +155,10 @@ export default function CalendarPage() {
     .flatMap((d) => (byDay.get(d) ?? []).map((e) => ({ e, on: occurrenceStart(e, d)! }))))
   const occs: Occ[] = picked ? events.filter((e) => occursOn(e, picked)).map((e) => ({ e, on: occurrenceStart(e, picked)! }))
     : monthOnly ? (past ? inMonth(true).reverse() : inMonth(false))
-    : past ? events.filter((e) => !nextOccurrence(e, today))
+    : past ? events.filter((e) => !e.holiday && !nextOccurrence(e, today))
         .map((e) => ({ e, on: e.repeat ? e.repeat_until ?? e.day : e.day })).sort((a, b) => b.on.localeCompare(a.on))
-    : events.map((e) => ({ e, on: nextOccurrence(e, today) })).filter((o): o is Occ => !!o.on && (!o.e.birthday || o.e.owner_id === me || o.on <= soon))
-        .sort((a, b) => a.on.localeCompare(b.on) || (a.e.at_time ?? '').localeCompare(b.e.at_time ?? ''))
+    : events.map((e) => ({ e, on: nextOccurrence(e, today) })).filter((o): o is Occ => !!o.on && ((!o.e.birthday && !o.e.holiday) || o.e.owner_id === me || o.on <= soon))
+        .sort((a, b) => a.on.localeCompare(b.on) || Number(!!a.e.holiday) - Number(!!b.e.holiday) || (a.e.at_time ?? '').localeCompare(b.e.at_time ?? ''))
   const list = occs
   const groups = new Map<string, Occ[]>()
   for (const o of list) {
@@ -163,6 +167,7 @@ export default function CalendarPage() {
   }
   // hors ligne, un événement partagé s'ouvre en lecture seule
   const open = async (e: Row) => {
+    if (e.holiday) return setPicked(e.day)
     if (!e.birthday) return nav(`/calendar/${e.id}`, { state: { from: '/calendar', root: st?.root } })
     if ((e as BirthdayEvent).friend_id === me) return nav('/settings')  // le mien : se change dans le profil
     // anniversaire : ouvre la conversation avec cet ami, pour lui souhaiter
@@ -215,7 +220,7 @@ export default function CalendarPage() {
         <button className="link-btn" onClick={() => setPicked(null)}>Tout voir</button>
       </div>}
 
-      {list.length === 0 && (picked || past ? <p className="empty">{picked ? 'Rien ce jour-là.' : 'Aucun événement passé.'}</p>
+      {(list.length === 0 || (!picked && !past && !monthOnly && list.every((o) => o.e.holiday))) && (picked || past ? <p className="empty">{picked ? 'Rien ce jour-là.' : 'Aucun événement passé.'}</p>
         : <EmptyState icon={<IconCalendar size={34} />} title="Aucun événement à venir" text="Propose une sortie, un repas, un anniversaire…"
           action={<Link to="/calendar/new" className="btn primary with-icon"><IconPlus size={18} /> Proposer un événement</Link>} />)}
       {[...groups.entries()].map(([title, rows]) => (

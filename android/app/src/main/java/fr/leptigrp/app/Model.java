@@ -32,7 +32,7 @@ final class Model {
         sel = weeks ? s.offset(widget) : s.selected(widget); week = weeks ? Math.floorDiv(sel, 7) : 0; linked = s.token() != null; city = s.hasCity(); cityName = s.p.getString("city", "");
         LocalDate from = today.plusDays(week * 7L);
         loading = week != 0 && linked && !s.hasWeek(from);
-        events = week == 0 ? s.events() : s.week(from); bars = Days.bars(events, from); weather = s.weather();
+        events = week == 0 ? s.events() : s.week(from); events.addAll(Holidays.between(from, from.plusDays(6))); bars = Days.bars(events, from); weather = s.weather();
         list = s.list(widget); listChosen = s.listId(widget) != null && (list != null || !s.listGone(widget));
     }
     LocalDate day(int i) { return today.plusDays(i); }

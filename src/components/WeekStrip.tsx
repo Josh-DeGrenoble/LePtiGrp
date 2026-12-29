@@ -6,6 +6,7 @@ import { readCache, useOnResume, writeCache } from '../lib/network'
 import { monthBars, occursOn, ymdOf } from '../lib/tools'
 import { eventColor, useCalColors } from '../lib/calColors'
 import { useBirthdays } from '../lib/birthdays'
+import { holidayEvents } from '../lib/holidays'
 import { useWeather } from '../lib/weather'
 import { WeatherIcon } from './WeatherIcon'
 import { IconBack } from './Icons'
@@ -22,7 +23,8 @@ export function WeekStrip() {
   const nav = useNavigate()
   const me = useMe()
   const [saved, setEvents] = useState<Row[]>(() => readCache<Row[]>('calendar', []))
-  const events: Row[] = [...saved, ...useBirthdays()]
+  const year = new Date().getFullYear()
+  const events: Row[] = [...saved, ...useBirthdays(), ...holidayEvents(year, year + 1)]
   const colors = useCalColors()
   const [away, setAway] = useState(false)
   const bar = useRef<HTMLDivElement>(null)

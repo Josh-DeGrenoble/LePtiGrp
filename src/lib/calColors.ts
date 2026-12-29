@@ -3,22 +3,24 @@ import { ACCENTS, appColor, getAccent, palette } from './accent'
 
 /**
  * Couleurs du calendrier (Calendrier > Réglages), gardées sur cet appareil.
- * Rien de choisi = couleurs automatiques de palette() : perso, conversations, amis, anniversaires.
+ * Rien de choisi = couleurs automatiques de palette() : perso, conversations, amis, anniversaires ; jours fériés et fêtes en gris.
  * Le rouge (--danger) reste réservé à « Je ne viens pas ».
  */
-export type CalKind = 'solo' | 'conv' | 'friends' | 'birthday'
+export type CalKind = 'solo' | 'conv' | 'friends' | 'birthday' | 'holiday'
 export type CalColors = Partial<Record<CalKind, string>> & { convs?: Record<string, string> }
-type Ev = { conversation_id: string | null; participants: string[]; birthday?: boolean; is_birthday?: boolean }
+type Ev = { conversation_id: string | null; participants: string[]; birthday?: boolean; is_birthday?: boolean; holiday?: boolean }
 
 const KEY = 'cal-colors'
 const EVENT = 'cal-colors-change'
 
-export const calKind = (e: Ev): CalKind => e.birthday || e.is_birthday ? 'birthday' : e.conversation_id ? 'conv' : e.participants.length > 1 ? 'friends' : 'solo'
+export const calKind = (e: Ev): CalKind => e.holiday ? 'holiday' : e.birthday || e.is_birthday ? 'birthday' : e.conversation_id ? 'conv' : e.participants.length > 1 ? 'friends' : 'solo'
 
+/** Jours fériés et fêtes : gris lisible sur clair et sur sombre */
+export const HOLIDAY = '#8b94a3'
 /** Couleurs automatiques, selon la couleur de l'appli */
 export function defaultCalColors(accent = getAccent()): Record<CalKind, string> {
   const [solo, conv, friends, birthday = appColor('#c0607a')] = palette(accent)
-  return { solo, conv, friends, birthday }
+  return { solo, conv, friends, birthday, holiday: HOLIDAY }
 }
 
 const ok = (c: unknown): c is string => typeof c === 'string' && ACCENTS.includes(c)
@@ -26,7 +28,7 @@ export function parseCalColors(raw: string | null): CalColors {
   try {
     const v = JSON.parse(raw ?? '{}') as CalColors | null
     const out: CalColors = {}
-    for (const k of ['solo', 'conv', 'friends', 'birthday'] as const) if (ok(v?.[k])) out[k] = v[k]
+    for (const k of ['solo', 'conv', 'friends', 'birthday', 'holiday'] as const) if (ok(v?.[k])) out[k] = v[k]
     const convs = Object.fromEntries(Object.entries(v?.convs ?? {}).filter(([, c]) => ok(c)))
     if (Object.keys(convs).length) out.convs = convs
     return out

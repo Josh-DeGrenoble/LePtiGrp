@@ -46,7 +46,7 @@ export default function WidgetPage() {
         {/* si Chrome bloque l'ouverture automatique, un vrai lien marche toujours */}
         {url && <p className="center small"><a href={url}>Rien ne s'est passé ? Touche ici</a></p>}
         <WidgetButtons fresh={fresh && !linked} pick={/^\d+$/.test(params.get('pick') ?? '') ? params.get('pick')! : undefined} />
-        <SGroup note="Les widgets lisent tes événements, et lisent et cochent les pense-bêtes que tu as choisis. Jamais tes messages.">
+        <SGroup note="Les widgets lisent tes événements et les anniversaires de ton calendrier, et lisent et cochent les pense-bêtes que tu as choisis. Jamais tes messages.">
           <SRow icon={null} label="Délier tous mes widgets" danger chevron={false} onClick={unlink} />
         </SGroup>
       </div>

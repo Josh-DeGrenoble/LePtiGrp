@@ -21,7 +21,7 @@ describe('lien vers les widgets Android', () => {
     expect(u.split('#')[0]).not.toContain('+')
     const q = parse(u)
     expect(q.get('token')).toBe('abc'); expect(q.get('add')).toBe('day'); expect(q.get('city')).toBe('Saint-Martin d’Hères'); expect(q.get('lat')).toBe('45.17')
-    expect(q.get('theme')).toBe('dark'); expect(q.get('c1')).toMatch(/^#[0-9a-f]{6}$/)
+    expect(q.get('theme')).toBe('dark'); for (const k of ['c1', 'c2', 'c3', 'c4', 'c5']) expect(q.get(k)).toMatch(/^#[0-9a-f]{6}$/)
   })
   it('météo désactivée : pas de ville ; simple mise à jour : pas d’ajout', () => {
     store.set('weather', JSON.stringify({ on: false, city: { name: 'Lyon', lat: 1, lon: 2 } }))

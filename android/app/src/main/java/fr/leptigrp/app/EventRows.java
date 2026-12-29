@@ -29,7 +29,9 @@ final class EventRows implements RemoteViewsService.RemoteViewsFactory {
         s = new Store(c);
         LocalDate today = LocalDate.now();
         int week = (int) Math.floorDiv(day.toEpochDay() - today.toEpochDay(), 7L);
-        events = Days.on(week == 0 ? s.events() : s.week(today.plusDays(week * 7L)), day);
+        List<Days.Event> all = week == 0 ? s.events() : s.week(today.plusDays(week * 7L));
+        all.addAll(Holidays.between(day, day));
+        events = Days.on(all, day);
         size = new BigWidget().size(AppWidgetManager.getInstance(c), widget);
     }
     @Override public int getCount() { return (events.size() + 1) / 2; }
@@ -46,7 +48,7 @@ final class EventRows implements RemoteViewsService.RemoteViewsFactory {
         return v;
     }
     private void opens(RemoteViews v, int zone, Days.Event e) {
-        v.setOnClickFillInIntent(zone, new Intent().setData(Uri.parse(c.getString(R.string.site) + "calendar/" + e.id)));
+        v.setOnClickFillInIntent(zone, new Intent().setData(Uri.parse(c.getString(R.string.site) + Days.page(e, day))));
         v.setContentDescription(zone, e.title);
     }
     @Override public RemoteViews getLoadingView() { return new RemoteViews(c.getPackageName(), R.layout.widget_event_row); }

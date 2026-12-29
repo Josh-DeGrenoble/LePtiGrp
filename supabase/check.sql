@@ -229,6 +229,7 @@ with c(ordre, fichier, type, a, b) as (values
   (51, 'widget.sql',        'fn',     'widget_unlink', null), (51, 'widget.sql', 'anonexec', 'public.widget_events(text, date)', null),
   (51, 'widget.sql',        'col',    'widget_tokens', 'lists'), (51, 'widget.sql', 'fn', 'widget_allow_list', null),
   (51, 'widget.sql',        'anonexec', 'public.widget_lists(text)', null), (51, 'widget.sql', 'anonexec', 'public.widget_check(text, bigint, boolean)', null),
+  (51, 'widget.sql',        'src',    'widget_events', 'birthdays'),
   (52, 'birthdays.sql',     'table',  'birthdays', null), (52, 'birthdays.sql', 'con', 'birthdays_date_check', 'make_date'),
   (52, 'birthdays.sql',     'svc',    'birthdays', null),
   (53, 'list_photos.sql',   'table',  'list_photos', null), (53, 'list_photos.sql', 'svc', 'list_photos', null),
