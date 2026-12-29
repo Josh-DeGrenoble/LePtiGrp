@@ -8,7 +8,12 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.widget.Toast;
 
-/** Lien leptigrp://link?token=…&lat=… envoyé par LePtiGrp : enregistre les réglages. Avec add=day|week|big|list, Android propose aussitôt de poser le widget,
+import org.json.JSONArray;
+import org.json.JSONException;
+
+import java.util.Collections;
+
+/** Lien leptigrp://link?token=…&lat=… envoyé par LePtiGrp : enregistre les réglages. Avec add=day|week|big|list|meteo, Android propose aussitôt de poser le widget,
  *  sans passer par la liste des widgets. Activité transparente : l'appli doit être au premier plan pour cette demande. */
 public class LinkActivity extends Activity {
     private Class<?> add;
@@ -19,7 +24,7 @@ public class LinkActivity extends Activity {
         Uri u = getIntent().getData();
         if (u != null && "leptigrp".equals(u.getScheme()) && "link".equals(u.getHost())) {
             String k = u.getQueryParameter("add");
-            add = "day".equals(k) ? DayWidget.class : "week".equals(k) ? WeekWidget.class : "big".equals(k) ? BigWidget.class : "list".equals(k) ? ListWidget.class : null;
+            add = "day".equals(k) ? DayWidget.class : "week".equals(k) ? WeekWidget.class : "big".equals(k) ? BigWidget.class : "list".equals(k) ? ListWidget.class : "meteo".equals(k) ? MeteoWidget.class : null;
             save(u);
         }
         if (add == null) finish();
@@ -40,10 +45,25 @@ public class LinkActivity extends Activity {
         } else getWindow().getDecorView().postDelayed(this::finish, 4000);  // la fenêtre d'ajout est affichée par le lanceur : la nôtre ne doit pas rester dessous
     }
 
+    /** Villes favorites [[nom, latitude, longitude], …] : seulement celles qui sont bien écrites */
+    private static String cities(String raw, String num) {
+        JSONArray out = new JSONArray();
+        try {
+            JSONArray a = new JSONArray(raw == null ? "[]" : raw);
+            for (int i = 0; i < a.length() && out.length() < MeteoWidget.MAX_CITIES; i++) {
+                JSONArray x = a.getJSONArray(i);
+                String name = x.getString(0).trim(), lat = x.getString(1), lon = x.getString(2);
+                if (!name.isEmpty() && lat.matches(num) && lon.matches(num)) out.put(new JSONArray().put(name.substring(0, Math.min(60, name.length()))).put(lat).put(lon));
+            }
+        } catch (JSONException e) { /* on garde ce qui a été lu */ }
+        return out.toString();
+    }
+
     private void save(Uri u) {
         Store s = new Store(this);
         SharedPreferences.Editor e = s.p.edit();
         String token = u.getQueryParameter("token");
+        s.keepWeeks(Collections.emptySet());
         boolean linked = token != null && token.matches("[0-9a-f]{64}");
         if (linked) e.putString("token", token).remove("events").remove("synced");
         if (linked && !token.equals(s.token())) e.remove("lists").remove("checks");
@@ -62,7 +82,8 @@ public class LinkActivity extends Activity {
             e.putString("lat", lat).putString("lon", lon);
             String name = u.getQueryParameter("city");
             if (name != null && !name.trim().isEmpty()) e.putString("city", name.trim().substring(0, Math.min(60, name.trim().length()))); else e.remove("city");
-        } else e.remove("lat").remove("lon").remove("city").remove("weather").remove("weather_at");
+            e.putString("cities", cities(u.getQueryParameter("cities"), num));
+        } else e.remove("lat").remove("lon").remove("city").remove("cities").remove("weather").remove("weather_at");
         e.apply();
         // pense-bête choisi : pour le widget qui va être posé, ou pour un widget déjà là (widget=son numéro)
         String list = u.getQueryParameter("list"), to = u.getQueryParameter("widget");

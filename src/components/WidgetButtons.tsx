@@ -14,9 +14,10 @@ import { ZoomImage } from './ZoomImage'
 const GLASS_LABEL = { theme: 'Plein', black: 'Noir', white: 'Blanc' }
 // mêmes noms que dans la liste des widgets d'Android (android/app/src/main/res/values/strings.xml)
 const WIDGETS: { kind: WidgetKind; size: string; name: string; sub: string }[] = [
-  { kind: 'big', size: '4x3', name: 'Heure + météo + calendrier', sub: 'Et les événements du jour choisi' },
+  { kind: 'big', size: '4x3', name: 'Heure + météo + calendrier', sub: 'Tes événements semaine par semaine, et 3 boutons' },
   { kind: 'list', size: '4x3', name: 'Pense-bête', sub: "À cocher sans ouvrir l'appli" },
   { kind: 'day', size: '4x2', name: 'Météo + calendrier', sub: 'Et les événements du jour choisi' },
+  { kind: 'meteo', size: '4x2', name: 'Météo détaillée', sub: 'Pluie, soleil, température et vent sur 2 semaines, dans tes villes favorites' },
   { kind: 'week', size: '4x1', name: 'Météo 7 jours', sub: 'Avec les jours où tu as quelque chose' },
 ]
 /** Aperçus dessinés par l'appli Android elle-même (WidgetTest.apercus) */

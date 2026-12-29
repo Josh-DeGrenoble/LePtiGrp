@@ -28,6 +28,14 @@ describe('lien vers les widgets Android', () => {
     const q = parse(widgetIntent('abc', undefined, 'https://x.fr'))
     expect(q.has('lat')).toBe(false); expect(q.has('add')).toBe(false)
   })
+  it('favorites au choix dans le widget météo, 6 au plus, ville affichée comprise', () => {
+    const c = (name: string, i: number) => ({ name, lat: i, lon: i }), favs = 'ABCDEFG'.split('').map(c)
+    store.set('weather', JSON.stringify({ on: true, city: c('Z', 9), favs }))
+    const q = () => (JSON.parse(parse(widgetIntent('abc', 'meteo', 'https://x.fr')).get('cities')!) as string[][]).map((x) => x[0]).join('')
+    expect(q()).toBe('ZABCDE')
+    store.set('weather', JSON.stringify({ on: true, city: favs[2], favs: favs.slice(0, 3) }))
+    expect(q()).toBe('ABC')
+  })
   it('fond du thème par défaut, noir ou blanc transparent au choix', () => {
     const glass = () => parse(widgetIntent('abc', 'big', 'https://x.fr')).get('glass')
     expect(glass()).toBe('theme')

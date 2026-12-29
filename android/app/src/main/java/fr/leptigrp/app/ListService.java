@@ -13,9 +13,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-/** Lignes du widget pense-bête (liste qui défile) */
+/** Lignes des widgets qui défilent : pense-bête (ici) et événements du 4 × 3 (EventRows) */
 public class ListService extends RemoteViewsService {
-    @Override public RemoteViewsFactory onGetViewFactory(Intent i) { return new Rows(getApplicationContext(), Integer.parseInt(i.getData().getLastPathSegment())); }
+    /** widget://list/numéro (pense-bête) ou widget://events/numéro/jour (4 × 3) */
+    @Override public RemoteViewsFactory onGetViewFactory(Intent i) {
+        java.util.List<String> path = i.getData().getPathSegments();
+        int widget = Integer.parseInt(path.get(0));
+        return "events".equals(i.getData().getHost()) ? new EventRows(getApplicationContext(), widget, java.time.LocalDate.parse(path.get(1))) : new Rows(getApplicationContext(), widget);
+    }
 
     static final class Rows implements RemoteViewsFactory {
         private final Context c;

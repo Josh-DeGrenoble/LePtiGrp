@@ -7,9 +7,11 @@
     <string name="widget_day">4x2 Météo + calendrier</string>
     <string name="widget_day_desc">Météo du jour, 7 prochains jours et événements. Touche un jour pour le voir.</string>
     <string name="widget_big">4x3 Heure + météo + calendrier</string>
-    <string name="widget_big_desc">Heure, météo du jour, 7 prochains jours et événements.</string>
+    <string name="widget_big_desc">Heure, météo, événements semaine par semaine, et trois boutons : événement, rappel, photo.</string>
     <string name="widget_week">4x1 Météo 7 jours</string>
     <string name="widget_week_desc">Météo et événements des 7 prochains jours.</string>
+    <string name="widget_meteo">4x2 Météo détaillée</string>
+    <string name="widget_meteo_desc">Pluie, soleil, température et vent sur 2 semaines, pour tes villes favorites.</string>
     <string name="widget_list">4x3 Pense-bête</string>
     <string name="widget_list_desc">Un pense-bête à cocher sans ouvrir l\'appli.</string>
 </resources>

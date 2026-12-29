@@ -49,6 +49,9 @@
         </service>
         <activity android:name="com.google.androidbrowserhelper.trusted.NotificationPermissionRequestActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
+        <!-- Permet à Chrome de ramener la page déjà ouverte au premier plan (notif touchée) au lieu d'en ouvrir une autre -->
+        <activity android:name="com.google.androidbrowserhelper.trusted.FocusActivity" android:exported="false" android:excludeFromRecents="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <!-- Reçoit le jeton et les réglages envoyés par la page /widget (src/lib/widget.ts) -->
         <activity android:name=".LinkActivity" android:exported="true" android:excludeFromRecents="true" android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>
@@ -66,6 +69,14 @@
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_day" />
+        </receiver>
+        <receiver android:name=".MeteoWidget" android:exported="false" android:label="@string/widget_meteo">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_meteo" />
         </receiver>
         <receiver android:name=".WeekWidget" android:exported="false" android:label="@string/widget_week">
             <intent-filter>
