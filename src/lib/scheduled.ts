@@ -14,12 +14,11 @@ export type Scheduled = {
 
 export async function scheduleMessage(p: { conversation_id: string; author_id: string; content: string; mentions: string[]; mention_all: boolean; reply?: ReplyRef }, at: Date) {
   if (!navigator.onLine) throw new Error('Il faut du réseau pour programmer un message.')
-  // trop long : un morceau par minute (le serveur date pareil tout ce qu'il envoie d'un coup : l'ordre serait perdu)
   const rows = []
-  for (const [k, x] of splitMessage(p).entries()) {
+  for (const x of splitMessage(p)) {
     const enc = await encryptMessage(x)
     rows.push({
-      conversation_id: x.conversation_id, author_id: x.author_id, send_at: new Date(at.getTime() + k * 60e3).toISOString(), client_id: x.client_id,
+      conversation_id: x.conversation_id, author_id: x.author_id, send_at: at.toISOString(), client_id: x.client_id,
       epoch: enc.epoch, ciphertext: enc.ciphertext, mentions: x.mentions, mention_all: x.mention_all,
     })
   }

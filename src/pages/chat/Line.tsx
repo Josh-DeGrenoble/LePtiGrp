@@ -100,7 +100,7 @@ export const sameLine = (a: LineProps, b: LineProps) => a.m === b.m && a.mine ==
 export const Line = memo(LineView, sameLine)
 export function LineView({ m, plain, mine, names, onMenu, onPhoto, last, onTap, reactions, me, onReactions, replyName, onJump, gone, onRead }: LineProps) {
   // appui court = réagir / épingler (sauf sur une photo, un sondage, un lien ou un bouton) ; appui long = toutes les options
-  const press = useLongPress(onMenu, (e) => { if (!(e.target as HTMLElement).closest('button, a, input, .poll, .photo, .file-card, .react-chips')) onTap() })
+  const press = useLongPress(onMenu, (e) => { if (!(e.target as HTMLElement).closest('button, a, input, .lm-cut, .poll, .photo, .file-card, .react-chips')) onTap() })
   const pollEmoji = usePollEmoji(m.poll_id)  // logo du type de sondage dans « 📊 Sondage : … »
   const pinned = isPinned(m)
   const photo = plain?.photo
@@ -119,7 +119,7 @@ export function LineView({ m, plain, mine, names, onMenu, onPhoto, last, onTap, 
       {photo && <Photo photo={photo} onOpen={() => onPhoto(photo)} />}
       {plain?.file && (plain.file.a ? <VoiceCard f={plain.file} /> : <FileCard f={plain.file} />)}
       {plain?.expired && <div className="bubble-text"><i className="muted">⌛ {m.media_kind === 'video' ? 'Vidéo expirée' : 'Photo expirée'}</i>{!plain.text && <span className="msg-meta">{hhmm(new Date(m.created_at))}</span>}</div>}
-      {simple ? <LongText text={plain.text} meta={meta} part={plain.part} onRead={onRead}>{renderMentions(plain.text, names)}</LongText>
+      {simple ? <LongText text={plain.text} meta={meta} more={!!plain.part && plain.part.n > 1 && plain.part.i === 1} onRead={onRead}>{renderMentions(plain.text, names)}</LongText>
         : !(photo && !plain.text) && !(plain?.expired && !plain.text) && <div className="bubble-text">{!plain ? <i className="muted">🔒 Déchiffrement…</i>
         : plain.status === 'locked' ? <i className="muted">🔒 Message illisible : envoyé avant ton arrivée ou avec une ancienne phrase</i>
         : plain.status === 'invalid' ? <i className="muted">⚠️ Message altéré ou signature invalide</i>
@@ -207,7 +207,7 @@ export function PendingLine({ p, replyName, names, onRead }: { p: Pending; reply
       {p.file && (p.file.a ? <VoiceCard f={p.file} /> : <FileCard f={p.file} />)}
       {/* même mise en page que le message envoyé (heure + coche grisée) : rien ne bouge quand il arrive */}
       {p.content && (p.debts || p.todo ? <div className="bubble-text">{p.debts ? <DebtCard debts={p.debts} me={p.author_id ?? ''} conv={p.conversation_id} /> : <TodoCard todo={p.todo!} conv={p.conversation_id} />}{meta}</div>
-        : <LongText text={p.content} meta={meta} part={p.part} onRead={onRead}>{renderMentions(p.content, names)}</LongText>)}
+        : <LongText text={p.content} meta={meta} more={p.part?.i === 1} onRead={onRead}>{renderMentions(p.content, names)}</LongText>)}
       {p.failed ? <>
         <div className="line-status">⚠️ Non envoyé</div>
         <div className="pending-actions">

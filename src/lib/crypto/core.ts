@@ -188,7 +188,7 @@ function readPhoto(p: PhotoRef | undefined): PhotoRef | undefined {
 }
 function readPart(s: PartRef | undefined): PartRef | undefined {
   if (!s || typeof s.g !== 'string' || !Number.isInteger(s.i) || !Number.isInteger(s.n) || s.i < 1 || s.n < 2 || s.i > s.n || s.n > 999) return undefined
-  return { g: s.g, i: s.i, n: s.n }
+  return { g: s.g, i: s.i, n: s.n, ...(typeof s.x === 'string' ? { x: s.x.slice(0, 200) } : {}) }
 }
 function readDebts(d: DebtRef | undefined): DebtRef | undefined {
   if (!d || typeof d.l !== 'string' || !/^[0-9a-f-]{36}$/i.test(d.l) || typeof d.n !== 'string' || !Array.isArray(d.t)) return undefined

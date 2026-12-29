@@ -9,7 +9,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { supabase, errMsg, isPinned, type Member, type Message, liveChannel, onResubscribe } from '../lib/supabase'
 import { useAuth, useMe } from '../lib/auth'
-import { queueMessage, readCache, writeCache, useOnResume, usePending, onSent } from '../lib/network'
+import { cancelPending, hiddenPending, pendingParts, queueMessage, readCache, writeCache, useOnResume, usePending, onSent } from '../lib/network'
+import { joinParts, partIndex } from '../lib/longText'
 import { useConversation } from '../lib/conversation'
 import { fileLabel } from '../lib/format'
 import { Screen } from '../components/Layout'
@@ -384,7 +385,31 @@ function Chat({ id }: { id: string }) {
   const hiddenAt = c.mine?.hidden_at ?? null
   // Outils : seules leur création et leur suppression (tool_new, tool-created.sql) s'affichent. Les modifs ne servent
   // qu'aux notifs du téléphone (fonction push).
-  const visible = messages.filter((m) => (!hiddenAt || m.created_at > hiddenAt) && (m.kind !== 'activity' || m.tool_new))
+  // Message trop long enregistré en morceaux : seul le premier s'affiche, les autres sont lus dans la même pop-up
+  const parts = new Map<string, Map<number, { m?: Message; text: string }>>()
+  const addPart = (pl: { text: string; part?: { g: string; i: number } } | undefined, m?: Message) => {
+    if (!pl?.part) return
+    const all = parts.get(pl.part.g) ?? new Map<number, { m?: Message; text: string }>()
+    if (!all.has(pl.part.i)) all.set(pl.part.i, { m, text: pl.text })
+    parts.set(pl.part.g, all)
+  }
+  winRows.forEach((m) => addPart(plainOf(m), m))
+  waiting.forEach((p) => addPart({ text: p.content, part: p.part }))
+  const isNextPart = (m: Message) => {
+    const part = plainOf(m)?.part
+    if (!part) return partIndex(m.client_id) > 1  // pas encore déchiffré, illisible ou supprimé
+    // premier morceau introuvable alors que tout l'historique est chargé : celui-ci s'affiche comme un message normal
+    return part.i > 1 && (parts.get(part.g)?.has(1) || hasMore || messages.length > winRows.length)
+  }
+  /** Texte entier (tous les morceaux à la suite) ; `missing` : il en manque */
+  const fullText = (pl: { text: string; part?: { g: string; i: number; n: number } }) => {
+    const all = pl.part?.i === 1 ? parts.get(pl.part.g) : undefined
+    if (!all) return { text: pl.text, missing: false }
+    const texts: string[] = []
+    for (let i = 1; all.has(i); i++) texts.push(all.get(i)!.text)
+    return { text: joinParts(texts), missing: texts.length < pl.part!.n }
+  }
+  const visible = messages.filter((m) => (!hiddenAt || m.created_at > hiddenAt) && !isNextPart(m) && (m.kind !== 'activity' || m.tool_new))
   // fenêtre dessinée : les `limit` derniers (tout, quand un filtre est actif)
   const shown = active ? visible : visible.slice(-limit)
   const oldestAt = messages[0]?.created_at ?? ''
@@ -419,7 +444,7 @@ function Chat({ id }: { id: string }) {
   // Clé = client_id quand il existe : l'envoi en cours devient le message reçu sans rien redessiner.
   const items: Item[] = [
     ...shown.filter((m) => !isHiddenSnap(m, me)).map((m) => ({ key: m.client_id ?? `m${m.id}`, m, author: m.author_id, created_at: m.created_at })),
-    ...waiting.map((p) => ({ key: p.client_id, p, author: p.author_id, created_at: p.created_at })),
+    ...waiting.filter((p) => !hiddenPending(p, waiting)).map((p) => ({ key: p.client_id, p, author: p.author_id, created_at: p.created_at })),
   ]
   const bare = (it: Item) => isBarePhoto(it, it.m && plainOf(it.m))
   const seenBy = seenAfterAlbums(items, seenRaw, bare)
@@ -643,17 +668,10 @@ function Chat({ id }: { id: string }) {
         const it = reading && items.find((x) => x.key === reading.key)
         const p = it && (it.m ? plainOf(it.m) : { text: it.p!.content, part: it.p!.part })
         if (!it || !p?.text || it.m?.deleted_at) return null
-        const part = p.part
-        const go = (d: number) => {
-          const o = part && items.find((x) => {
-            const q = x.author !== it.author ? undefined : x.m ? plainOf(x.m)?.part : x.p!.part
-            return q?.g === part.g && q.i === part.i + d
-          })
-          return o && !o.m?.deleted_at ? () => setReading({ key: o.key, read: 0, top: true }) : undefined
-        }
         const m = it.m
-        return <LongReader key={it.key} text={p.text} names={names} read={reading.read} top={reading.top} part={part} at={it.created_at}
-          author={whoName(it.author)} avatarName={names.get(it.author ?? '') ?? '?'} avatar={c.members.find((x) => x.user_id === it.author)?.profiles?.avatar_url} onPart={{ prev: go(-1), next: go(1) }}
+        const full = fullText(p)
+        return <LongReader key={it.key} text={full.text} missing={full.missing} names={names} read={reading.read} top={reading.top} at={it.created_at}
+          author={whoName(it.author)} avatarName={names.get(it.author ?? '') ?? '?'} avatar={c.members.find((x) => x.user_id === it.author)?.profiles?.avatar_url}
           onReply={m && c.mine && c.can('write') && !active ? () => { setReply({ c: it.key, a: it.author, x: p.text.slice(0, 140) }); setReading(null) } : undefined}
           onReact={m ? () => { setReading(null); setEmojiFor(m) } : undefined} onClose={() => setReading(null)} />
       })()}
@@ -751,13 +769,22 @@ function Chat({ id }: { id: string }) {
             const x = pl?.text ? (m.poll_id ? withPollEmoji(pl.text, pollEmojiOf(m.poll_id)) : pl.text).slice(0, 140) : pl?.photo ? (pl.photo.v ? '🎬 Vidéo' : '📷 Photo') : pl?.file ? fileLabel(pl.file) : m.poll_id ? `${pollEmojiOf(m.poll_id)} Sondage` : '…'
             setReply({ c: m.client_id ?? `m${m.id}`, a: m.author_id, x }); setSelected(null)
           } : undefined}
-          listen={pl?.text || undefined}
-          onCopy={pl?.text ? () => { navigator.clipboard?.writeText(pl.text); setSelected(null) } : undefined}
+          listen={pl?.text ? fullText(pl).text : undefined}
+          onCopy={pl?.text ? () => { navigator.clipboard?.writeText(fullText(pl).text); setSelected(null) } : undefined}
           pin={m && c.can('pin') ? { pinned: isPinned(m), until: m.pinned_until, onPin: pin, onUnpin: () => act(() => supabase.rpc('unpin_message', { msg: m.id })) } : undefined}
           onDelete={m && (mineSel || c.can('delete_others')) ? async () => {
             setSelected(null)  // le menu se ferme : la confirmation reste bien visible
             const what = pl?.photo ? (pl.photo.v ? 'cette vidéo' : 'cette photo') : pl?.file ? (pl.file.a ? 'ce vocal' : 'ce fichier') : 'ce message'
-            if (await ask(`Supprimer ${what} pour tout le monde ?`)) act(() => supabase.rpc('delete_message', { msg: m.id }))
+            if (await ask(`Supprimer ${what} pour tout le monde ?`)) {
+              // message en morceaux : tous supprimés, les suivants d'abord (et ceux pas encore partis annulés)
+              const g = pl?.part?.i === 1 ? pl.part.g : null
+              if (g) pendingParts(g).forEach((p) => cancelPending(p.client_id))
+              const ids = g ? [...(parts.get(g)?.values() ?? [])].flatMap((x) => x.m && x.m.id !== m.id ? [x.m.id] : []) : []
+              act(async () => {
+                for (const id of [...ids, m.id]) { const r = await supabase.rpc('delete_message', { msg: id }); if (r.error) return r }
+                return { error: null }
+              })
+            }
           } : undefined}
           readers={mineSel || c.conv?.is_group ? readers : null}
           reacts={m ? reactsOf(m.id).map((r) => { const p = c.members.find((x) => x.user_id === r.user_id)?.profiles

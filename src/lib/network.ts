@@ -3,7 +3,7 @@ import { supabase, type Message } from './supabase'
 import { encryptMessage, forgetDevice } from './e2ee'
 import type { PhotoRef, FileRef, ReplyRef, DebtRef, TodoRef } from './crypto/core'
 import { takeNotifReplies, REPLIES } from './notifReplies'
-import { splitText, type PartRef } from './longText'
+import { partId, splitText, type PartRef } from './longText'
 import { setBadge } from './badge'
 
 // ---------- État de la connexion ----------
@@ -67,13 +67,13 @@ export function useAllPending() {
   return outbox
 }
 
-/** Texte trop long : plusieurs messages à la suite. Pièce jointe, citation et mentions restent sur le premier. */
+/** Texte trop long : enregistré en plusieurs messages, montrés comme un seul. Pièce jointe, citation et mentions restent sur le premier. */
 export function splitMessage<T extends { content: string; mentions: string[]; mention_all: boolean; client_id?: string; photo?: PhotoRef; file?: FileRef; reply?: ReplyRef }>(m: T): (T & { client_id: string; part?: PartRef })[] {
   const client_id = m.client_id ?? crypto.randomUUID()
   const texts = splitText(m.content, m.photo || m.file ? JSON.stringify([m.photo, m.file]).length : 0)
   if (texts.length < 2) return [{ ...m, client_id }]
   return texts.map((content, k) => ({
-    ...m, content, client_id: k ? crypto.randomUUID() : client_id, part: { g: client_id, i: k + 1, n: texts.length },
+    ...m, content, client_id: k ? partId(k + 1) : client_id, part: { g: client_id, i: k + 1, n: texts.length, ...(k ? { x: texts[0].slice(0, 120) } : {}) },
     ...(k ? { mentions: [], mention_all: false, photo: undefined, file: undefined, reply: undefined } : {}),
   }))
 }
@@ -86,12 +86,19 @@ export function queueMessage(m: Omit<Pending, 'client_id' | 'created_at'> & { cl
 
 export function dropPending(clientId: string) { set(outbox.filter((p) => p.client_id !== clientId)) }
 
+/** Morceau d'un message séparé, montré avec le premier ; visible seul seulement si lui seul n'est pas parti */
+export const hiddenPending = (p: Pending, all: Pending[]) =>
+  !!p.part && p.part.i > 1 && (!p.failed || all.some((x) => x.client_id === p.part!.g && x.failed))
+export const pendingParts = (g: string) => outbox.filter((p) => p.part?.g === g)
+
 /** Annule un message en cours d'envoi : il disparaît tout de suite et complètement. Encore dans la file :
  *  il ne part jamais. Déjà en route : effacé du serveur dès qu'il y arrive (cancel_message, cancel.sql).
  *  Sa photo / vidéo / son fichier, déjà envoyé dans le stockage, est effacé aussi. */
 export function cancelPending(clientId: string) {
   const p = outbox.find((x) => x.client_id === clientId)
   if (!p) return
+  // message séparé : ses autres morceaux partent avec lui
+  if (p.part?.i === 1) outbox.filter((x) => x.part && x.part.i > 1 && x.part.g === clientId).forEach((x) => cancelPending(x.client_id))
   if (inFlight === clientId) cancelled.add(clientId)
   else if (p.photo || p.file) void supabase.storage.from('media').remove([`${p.conversation_id}/${clientId}`]).catch(() => {})
   dropPending(clientId)
@@ -100,7 +107,7 @@ const eraseSent = (clientId: string) => supabase.rpc('cancel_message', { cid: cl
   if (error) console.warn('annulation', error.message)
 }, () => {})
 export function retryPending(clientId: string) {
-  set(outbox.map((p) => (p.client_id === clientId ? { ...p, failed: undefined } : p))); flushOutbox()
+  set(outbox.map((p) => (p.client_id === clientId || p.part?.g === clientId ? { ...p, failed: undefined } : p))); flushOutbox()
 }
 
 /** Envoie les messages en attente, dans l'ordre. Sans réseau, on garde tout pour plus tard. */

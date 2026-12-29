@@ -449,6 +449,9 @@ const fits = (versions: object[]) => {
 async function sendMessage(event: string, message_id: number) {
   let { data: msg } = await db.from('messages').select('*').eq('id', message_id).single()
   if (!msg) return new Response('no message')
+  // Suite d'un message trop long, enregistré en plusieurs morceaux (client_id « version 8 », voir src/lib/longText.ts) :
+  // la notif du premier suffit
+  if (event === 'message' && msg.client_id?.[14] === '8') return new Response('part')
   // activité des outils : on laisse finir les clics rapides (cocher / décocher, vient / vient pas…) pour
   // notifier l'état final ; un aller-retour efface le message (activity-merge.sql) : pas de notif du tout
   if (event === 'message' && msg.kind === 'activity') {
