@@ -7,7 +7,7 @@ create or replace function public.share_tool(kind text, tool uuid, add uuid[])
 returns uuid[] language plpgsql security definer set search_path = public as $$
 declare
   tbl text := case kind when 'notes' then 'lists' when 'accounts' then 'ledgers' when 'polls' then 'polls' when 'calendar' then 'events' end;
-  conv uuid; parts uuid[]; added uuid[]; secret text;
+  conv uuid; parts uuid[]; added uuid[];
 begin
   if tbl is null then raise exception 'Outil inconnu'; end if;
   execute format('select conversation_id, participants from %I where id = $1 for update', tbl) into conv, parts using tool;
@@ -19,15 +19,7 @@ begin
   if cardinality(parts) + cardinality(added) > 100 then raise exception 'Trop de participants'; end if;
   parts := parts || added;
   execute format('update %I set participants = $1 where id = $2', tbl) using parts, tool;
-
-  -- notif aux nouveaux venus (fonction push, événement « shared »)
-  select decrypted_secret into secret from vault.decrypted_secrets where name = 'push_secret';
-  if secret is not null then
-    perform net.http_post(
-      url := 'https://jsxwhyhriyeizlnmiknf.supabase.co/functions/v1/push',
-      headers := jsonb_build_object('Content-Type', 'application/json', 'x-push-secret', secret),
-      body := jsonb_build_object('event', 'shared', 'kind', kind, 'tool_id', tool, 'actor', auth.uid(), 'to', to_jsonb(added)));
-  end if;
+  -- carte + notif dans le chat avec chacun des nouveaux venus : trigger de tool-dm.sql
   return parts;
 end $$;
 revoke all on function public.share_tool(text, uuid, uuid[]) from public, anon;

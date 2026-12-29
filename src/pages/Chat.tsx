@@ -475,7 +475,8 @@ function Chat({ id }: { id: string }) {
   const eventCard = (ev: string) => {
     const flex = chatEvents.flexOf(ev)
     const e = chatEvents.eventOf(ev)
-    const people = c.members.map((m) => ({ id: m.user_id, name: m.profiles?.display_name ?? '?', avatar: m.profiles?.avatar_url }))
+    const people = chatEvents.guestsOf(ev)?.map((p) => ({ id: p.id, name: p.display_name, avatar: p.avatar_url }))
+      ?? c.members.map((m) => ({ id: m.user_id, name: m.profiles?.display_name ?? '?', avatar: m.profiles?.avatar_url }))
     const d = dispoOf(ev, chatEvents.replies, people, me)
     const mine = chatEvents.replies.find((r) => r.event_id === ev && r.user_id === me)
     return {
