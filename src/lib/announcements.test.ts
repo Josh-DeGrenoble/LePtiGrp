@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { APK, announcementType, countLabel, recipients, withTag, type AdminUser } from './announcements'
+import { APK, announcementType, countLabel, recipients, inCircles, type AdminUser } from './announcements'
 import { detectType } from './eventFiles'
 import type { FriendWithTags } from './friends'
 
@@ -16,14 +16,14 @@ describe('destinataires d\'une annonce', () => {
     expect(ids(recipients(users, android, 'all', new Set(), []))).toBe('a,c')
     expect(ids(recipients(users, iphone, 'all', new Set(), []))).toBe('b,c')
   })
-  it('le téléphone filtre aussi les tags et les personnes choisies', () => {
+  it('le téléphone filtre aussi les cercles et les personnes choisies', () => {
     const friends = [{ id: 'a', tags: [{ id: 't1' }] }, { id: 'b', tags: [{ id: 't1' }, { id: 't2' }] }] as FriendWithTags[]
-    expect(ids(recipients(users, both, 'tag', withTag(friends, ['t1']), []))).toBe('a,b')
-    expect(ids(recipients(users, android, 'tag', withTag(friends, ['t1']), []))).toBe('a')
+    expect(ids(recipients(users, both, 'circle', inCircles(friends, ['t1']), []))).toBe('a,b')
+    expect(ids(recipients(users, android, 'circle', inCircles(friends, ['t1']), []))).toBe('a')
     expect(ids(recipients(users, android, 'pick', new Set(), ['b', 'c']))).toBe('c')
   })
-  it('aucun tag ou personne choisi : personne', () => {
-    expect(recipients(users, both, 'tag', new Set(), ['a'])).toEqual([])
+  it('aucun cercle ou personne choisi : personne', () => {
+    expect(recipients(users, both, 'circle', new Set(), ['a'])).toEqual([])
     expect(recipients(users, both, 'pick', new Set(['a']), [])).toEqual([])
   })
   it('résumé', () => {

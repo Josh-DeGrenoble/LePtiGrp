@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from 'react'
 import { supabase, errMsg } from '../lib/supabase'
-import { circleLink } from '../lib/friends'
+import { circleLink, listCircles, type Circle } from '../lib/friends'
 import { shareLink } from '../lib/share'
 import { SGroup, SRow } from './SettingsRow'
 import { Sheet } from './Sheet'
@@ -12,12 +12,11 @@ import { Avatar } from './Avatar'
 import { norm } from '../lib/format'
 
 type Person = { id: string; display_name: string; avatar_url: string | null; in_circle: boolean }
-export type Circle = { id: string; token: string; name: string; active: boolean; created_at: string; members: number }
 
-/** Mes cercles d'amis (tous pour l'admin) */
-export function useCircles() {
+/** Tous les cercles (espace admin) */
+function useCircles() {
   const [circles, setCircles] = useState<Circle[] | null>(null)
-  const load = () => supabase.rpc('list_circles').then(({ data, error }) => { if (!error) setCircles(data as Circle[]) })
+  const load = () => listCircles().then(setCircles, () => { /* pas de réseau */ })
   useEffect(() => { load() }, [])
   return { circles, load }
 }
@@ -25,9 +24,11 @@ export function useCircles() {
 /**
  * Fenêtres d'un cercle : son QR et son lien, ses membres (ajouter / retirer), désactiver, supprimer ; et la création.
  * Créateur et membres peuvent tout faire : une modif vaut pour tout le monde.
+ * `linkOnly` : page Cercles, où le nom, les membres et la suppression sont déjà à l'écran.
  */
-export function CircleSheets({ open, setOpen, creating, setCreating, reload }: {
-  open: Circle | null; setOpen: (c: Circle | null) => void; creating: boolean; setCreating: (v: boolean) => void; reload: () => void
+export function CircleSheets({ open, setOpen, creating, setCreating, reload, linkOnly = false, onCreated }: {
+  open: Circle | null; setOpen: (c: Circle | null) => void; creating: boolean; setCreating: (v: boolean) => void; reload: () => unknown
+  linkOnly?: boolean; onCreated?: (c: Circle) => void
 }) {
   const load = reload
   const [name, setName] = useState('')
@@ -67,7 +68,8 @@ export function CircleSheets({ open, setOpen, creating, setCreating, reload }: {
     const { data, error } = await supabase.rpc('create_circle', { circle_name: name.trim() })
     if (error) return notify(errMsg(error))
     setCreating(false); setName(''); await load()
-    setOpen({ ...(data as Circle), members: 1 })
+    const c = { ...(data as Circle), members: 1 }
+    if (onCreated) onCreated(c); else setOpen(c)
   }
   const share = async (c: Circle) => {
     const r = await shareLink({ text: `Rejoins « ${c.name} » sur LePtiGrp : tu seras ami avec tout le groupe !`, url: circleLink(c.token) })
@@ -95,13 +97,13 @@ export function CircleSheets({ open, setOpen, creating, setCreating, reload }: {
         <p className="muted small center">{open.members} personne{open.members > 1 ? 's' : ''} dans ce cercle</p>
       </div>}
       {open && <div className="sgroup-card circle-actions">
-        <SRow icon={<IconUsers size={20} />} label="Gérer les membres" onClick={() => manage(open)} />
+        {!linkOnly && <SRow icon={<IconUsers size={20} />} label="Gérer les membres" onClick={() => manage(open)} />}
         {open.active && <SRow icon={<IconShare size={20} />} label={copied ? 'Lien copié ✓' : 'Partager le lien'} chevron={false} onClick={() => share(open)} />}
-        <SRow icon={<IconPencil size={20} />} label="Renommer" chevron={false} onClick={() => rename(open)} />
+        {!linkOnly && <SRow icon={<IconPencil size={20} />} label="Renommer" chevron={false} onClick={() => rename(open)} />}
         <SRow icon={open.active ? <IconLock size={20} /> : <IconLink size={20} />} label={open.active ? 'Désactiver le lien' : 'Réactiver le lien'} chevron={false}
           onClick={() => run('set_circle_active', { circle: open.id, on_: !open.active })} />
-        <SRow icon={<span className="danger"><IconTrash size={20} /></span>} label="Supprimer le cercle" danger chevron={false}
-          onClick={async () => { if (await ask(`Supprimer le cercle « ${open.name} » pour tout le monde ? Les amitiés déjà créées restent.`)) run('delete_circle', { circle: open.id }) }} />
+        {!linkOnly && <SRow icon={<span className="danger"><IconTrash size={20} /></span>} label="Supprimer le cercle" danger chevron={false}
+          onClick={async () => { if (await ask(`Supprimer le cercle « ${open.name} » pour tout le monde ? Les amitiés déjà créées restent.`)) run('delete_circle', { circle: open.id }) }} />}
       </div>}
     </Sheet>
 
@@ -147,6 +149,6 @@ export function AdminCircles() {
 }
 
 export const CircleRow = ({ c, onClick }: { c: Circle; onClick: () => void }) => (
-  <SRow icon={<IconUsers size={18} />} label={c.name} onClick={onClick}
+  <SRow icon={<span style={{ color: c.color, display: 'inline-flex' }}><IconUsers size={18} /></span>} label={c.name} onClick={onClick}
     sub={`${c.members} personne${c.members > 1 ? 's' : ''}${c.active ? '' : ' · lien désactivé'}`} />
 )

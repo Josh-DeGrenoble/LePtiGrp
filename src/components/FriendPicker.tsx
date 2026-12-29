@@ -22,7 +22,7 @@ async function loadGroups(): Promise<Group[]> {
   return [...map.values()].filter((g) => g.memberIds.length > 2).sort((a, b) => a.name.localeCompare(b.name, 'fr'))
 }
 
-/** Sélection d'amis : recherche, sélection rapide par tag ou par groupe existant, tags visibles sur chaque ami */
+/** Sélection d'amis : recherche, sélection rapide par cercle ou par groupe existant, cercles visibles sur chaque ami */
 export function FriendPicker({ selected, onChange, exclude = [] }: { selected: string[]; onChange: (ids: string[]) => void; exclude?: string[] }) {
   const [friends, setFriends] = useState<FriendWithTags[]>(() => cachedFriends().friends)
   const [tags, setTags] = useState<Tag[]>(() => cachedFriends().tags)

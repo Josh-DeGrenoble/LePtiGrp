@@ -2,56 +2,53 @@ import { supabase, type Profile, type Tag } from './supabase'
 import { readCache, writeCache } from './network'
 import { notify } from '../components/Dialog'
 
+/** Cercle d'amis. `mine` : j'en suis membre (l'admin de l'appli reçoit aussi les autres) ; `member_ids` : seulement moi et mes amis */
+export type Circle = { id: string; token: string; name: string; active: boolean; created_at: string; members: number; color: string; mine: boolean; member_ids: string[] }
+/** `tags` : mes cercles dont cet ami fait partie, affichés en couleur */
 export type FriendWithTags = Profile & { tags: Tag[] }
+type Friends = { friends: FriendWithTags[]; tags: Tag[]; circles: Circle[] }
 
-/** Mes amis + mes tags (privés) posés sur chacun */
-export async function loadFriends(): Promise<{ friends: FriendWithTags[]; tags: Tag[] }> {
-  const [f, t, ft] = await Promise.all([
+export async function listCircles(): Promise<Circle[]> {
+  const { data, error } = await supabase.rpc('list_circles')
+  if (error) throw error
+  // circles.sql pas encore relancé : pas de couleur ni de membres
+  return ((data ?? []) as Circle[]).map((c) => ({ ...c, color: c.color ?? TAG_COLORS[0], mine: c.mine ?? false, member_ids: c.member_ids ?? [] }))
+}
+
+/** Pose sur chaque ami les cercles dont je suis membre, par ordre alphabétique */
+export function withCircles(friends: Profile[], circles: Circle[]): Friends {
+  const mine = circles.filter((c) => c.mine).sort((a, b) => a.name.localeCompare(b.name, 'fr'))
+  const tag = ({ id, name, color }: Circle): Tag => ({ id, name, color })
+  return { circles, tags: mine.map(tag), friends: friends.map((f) => ({ ...f, tags: mine.filter((c) => c.member_ids.includes(f.id)).map(tag) })) }
+}
+
+/** Mes amis, avec leurs cercles */
+export async function loadFriends(): Promise<Friends> {
+  const [f, circles] = await Promise.all([
     supabase.from('friendships').select('friend:profiles!friendships_friend_id_fkey(*)'),
-    supabase.from('tags').select('id,name,color').order('name'),
-    supabase.from('friend_tags').select('tag_id,friend_id'),
+    listCircles(),
   ])
-  const err = f.error ?? t.error ?? ft.error
-  if (err) throw err
-  const tags = (t.data ?? []) as Tag[]
-  const byId = new Map(tags.map((x) => [x.id, x]))
-  const links = (ft.data ?? []) as { tag_id: string; friend_id: string }[]
-  const friends = ((f.data ?? []) as unknown as { friend: Profile }[])
-    .map(({ friend }) => ({
-      ...friend,
-      tags: links.filter((l) => l.friend_id === friend.id).map((l) => byId.get(l.tag_id)!).filter(Boolean),
-    }))
+  if (f.error) throw f.error
+  const friends = ((f.data ?? []) as unknown as { friend: Profile }[]).map((x) => x.friend)
     .sort((a, b) => a.display_name.localeCompare(b.display_name, 'fr'))
-  writeCache('friends', { friends, tags })
-  return { friends, tags }
+  const r = withCircles(friends, circles)
+  writeCache('friends', r)
+  return r
 }
 
 /** Dernière liste connue (affichage instantané avant le rechargement) */
-export const cachedFriends = () => readCache<{ friends: FriendWithTags[]; tags: Tag[] }>('friends', { friends: [], tags: [] })
-
-/** Cercle d'amis vu comme un tag automatique : ses membres parmi mes amis */
-export type CircleTag = { id: string; name: string; memberIds: string[] }
-export const cachedCircleTags = () => readCache<CircleTag[]>('circle-tags', [])
-
-/** Membres de chaque cercle dont je fais partie (l'admin de l'appli reçoit aussi les autres : ignorés) */
-export async function loadCircleTags(circles: { id: string; name: string }[], me: string): Promise<CircleTag[]> {
-  const all = await Promise.all(circles.map(async ({ id, name }) => {
-    const { data, error } = await supabase.rpc('circle_people', { circle: id })
-    if (error) throw error
-    return { id, name, memberIds: (data as { id: string; in_circle: boolean }[]).filter((p) => p.in_circle).map((p) => p.id) }
-  }))
-  const mine = all.filter((c) => c.memberIds.includes(me)).sort((a, b) => a.name.localeCompare(b.name, 'fr'))
-  writeCache('circle-tags', mine)
-  return mine
+export function cachedFriends(): Friends {
+  const c = readCache<Friends>('friends', { friends: [], tags: [], circles: [] })
+  // cache d'avant les cercles en couleur : il contient les anciens tags perso, à ne plus montrer
+  return c.circles ? c : withCircles(c.friends, [])
 }
 
-/** Valeur du filtre « Sans tag » */
-export const NO_TAG = 'none'
-/** Filtre de la page Amis : un tag, un cercle, ou NO_TAG = ni tag ni cercle */
-export function matchesTag(f: { id: string; tags: { id: string }[] }, circles: CircleTag[], filter: string | null) {
+/** Valeur du filtre « Sans cercle » */
+export const NO_CIRCLE = 'none'
+/** Filtre de la page Amis : un cercle, ou NO_CIRCLE = dans aucun de mes cercles */
+export function matchesCircle(f: { tags: { id: string }[] }, filter: string | null) {
   if (!filter) return true
-  const ids = [...f.tags.map((t) => t.id), ...circles.filter((c) => c.memberIds.includes(f.id)).map((c) => c.id)]
-  return filter === NO_TAG ? ids.length === 0 : ids.includes(filter)
+  return filter === NO_CIRCLE ? f.tags.length === 0 : f.tags.some((t) => t.id === filter)
 }
 
 export const TAG_COLORS = ['#2563eb', '#f59e0b', '#10b981', '#ec4899', '#ef4444', '#14b8a6', '#8b5cf6', '#64748b']

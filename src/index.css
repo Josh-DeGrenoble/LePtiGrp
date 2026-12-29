@@ -105,7 +105,7 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--primary); 
 @keyframes up { from { transform: translateY(40px); opacity: 0; } }
 @keyframes fade { from { opacity: 0; } }
 
-/* Amis & tags */
+/* Amis & cercles */
 .me-card { display: flex; align-items: center; gap: 12px; }
 .me-info { flex: 1; }
 .me-name { font-weight: 700; font-size: 18px; }
@@ -115,8 +115,6 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--primary); 
 .friend-main { flex: 1; align-self: stretch; display: flex; align-items: center; gap: 12px; padding: 10px 4px 10px 12px; text-align: left; }
 .friend-avatar { padding: 10px 0 10px 4px; display: flex; }
 .friend-name { font-weight: 600; }
-.tag-row { display: flex; justify-content: space-between; align-items: center; padding: 14px 6px; border-bottom: 1px solid var(--border); color: var(--text); }
-.tag-checks { display: flex; flex-direction: column; }
 .friend-check { border-bottom: 1px solid var(--border); }
 .colors { display: flex; gap: 8px; flex-wrap: wrap; }
 .color { width: 30px; height: 30px; border-radius: 50%; border: 3px solid transparent; }
@@ -166,7 +164,7 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--primary); 
 .dialog-actions { display: flex; gap: 8px; justify-content: flex-end; }
 .danger-btn { background: var(--danger); color: #fff; }
 
-/* Page Tags */
+/* Page Cercles */
 .tag-bar { display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px 10px; margin: 0 -10px; padding-inline: 10px; scrollbar-width: none; }
 .tag-tab { flex: none; display: flex; align-items: center; gap: 4px; max-width: 130px; padding: 3px 10px; border-radius: 99px; border: 2px solid; font-weight: 700; font-size: 12px; white-space: nowrap; }
 .tag-tab-name { overflow: hidden; text-overflow: ellipsis; }
@@ -176,6 +174,8 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--primary); 
 .tag-settings { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px; background: var(--surface); border-radius: 16px; }
 .tag-settings .title-edit { font-size: 20px; max-width: 100%; }
 .title-edit span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.circle-links { display: flex; }
+.circle-hint { margin: 8px 4px 0; }
 .small-colors .color { width: 24px; height: 24px; }
 .search { margin: 12px 0 2px; }
 .tag-friend { display: flex; align-items: center; gap: 12px; padding: 7px 8px; border-radius: 12px; text-align: left; opacity: .5; filter: grayscale(1); transition: .15s; }
@@ -204,13 +204,9 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--primary); 
 .picker-friend.on { background: var(--mention); }
 .picker-friend.on .tag-dot { background: var(--primary); border-color: var(--primary); }
 .picker-friend .chips .chip { font-size: 12px; padding: 0 7px; }
-.chips .chip, .chip-filter.truncate .chip { max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
-/* tag automatique (cercle d'amis) et filtre « Sans tag » : neutres */
-.chip.circle-chip, .chip.no-tag { color: var(--text); border-color: var(--muted); background: color-mix(in srgb, var(--muted) 15%, transparent); }
-.chips .chip.circle-chip, .chip-filter.truncate .chip.circle-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 110px; }
-.circle-chip svg { flex: none; }
-.circle-chip span { overflow: hidden; text-overflow: ellipsis; }
-.chip.no-tag { border-style: dashed; }
+.chips .chip, .chip-filter.truncate .chip { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+/* filtre « Sans cercle » : neutre */
+.chip.no-tag { color: var(--text); border-color: var(--muted); background: color-mix(in srgb, var(--muted) 15%, transparent); border-style: dashed; }
 .composer-locked { padding: 14px; text-align: center; color: var(--muted); font-size: 14px; border-top: 1px solid var(--border); padding-bottom: max(14px, env(safe-area-inset-bottom)); }
 .avatar-img { position: relative; overflow: hidden; }
 .avatar-img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
@@ -240,7 +236,7 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--primary); 
 .small-btn { width: 32px; height: 32px; }
 .search-bar .btn { min-width: 108px; }
 
-/* Animation au changement de tag */
+/* Animation au changement de cercle */
 .tag-tab { transition: background .25s, color .25s, transform .2s; }
 .tag-tab.on { transform: scale(1.06); }
 .slide-right { animation: slide-r .28s cubic-bezier(.2,.8,.3,1); }
@@ -1609,7 +1605,7 @@ button.section-title { display: flex; }
 .card .poll-text.on { border-color: var(--primary); }
 .poll-none { margin: 2px 0; }
 
-/* Bande de couleur à gauche, fine et qui s'efface vers le bas (même style partout : outils, tags, refus du calendrier) */
+/* Bande de couleur à gauche, fine et qui s'efface vers le bas (même style partout : outils, cercles, refus du calendrier) */
 .fade-bar, .tool-fam, .event-row.refused, .tag-settings { background-image: linear-gradient(var(--bar, var(--primary)), color-mix(in srgb, var(--bar, var(--primary)) 0%, transparent)); background-size: 3px 100%; background-repeat: no-repeat; }
 .poll-left { margin: 2px 2px 0; font-size: 12px; font-weight: 700; opacity: .8; }
 .poll-text { position: relative; }

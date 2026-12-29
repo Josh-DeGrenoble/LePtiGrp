@@ -24,7 +24,7 @@ import ResetPassword from './pages/ResetPassword'
 const pages = {
   Friends: () => import('./pages/Friends'),
   AddFriend: () => import('./pages/AddFriend'),
-  Tags: () => import('./pages/Tags'),
+  CirclesPage: () => import('./pages/CirclesPage'),
   NewGroup: () => import('./pages/NewGroup'),
   Settings: () => import('./pages/Settings'),
   GroupSettings: () => import('./pages/GroupSettings'),
@@ -51,7 +51,7 @@ const pages = {
 }
 const Friends = lazy(pages.Friends)
 const AddFriend = lazy(pages.AddFriend)
-const Tags = lazy(pages.Tags)
+const CirclesPage = lazy(pages.CirclesPage)
 const NewGroup = lazy(pages.NewGroup)
 const Settings = lazy(pages.Settings)
 const GroupSettings = lazy(pages.GroupSettings)
@@ -132,7 +132,7 @@ function Routed() {
       <Route path="/friends" element={<Friends />} />
       <Route path="/add/:code" element={<AddFriend />} />
       <Route path="/cercle/:token" element={<JoinCircle />} />
-      <Route path="/tags" element={<Tags />} />
+      <Route path="/cercles" element={<CirclesPage />} />
       <Route path="/settings" element={<Settings />} />
       <Route path="/new" element={<NewGroup />} />
       <Route path="/c/:id" element={<Chat />} />

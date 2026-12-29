@@ -10,7 +10,7 @@ import { notify } from '../components/Dialog'
 import { IconCheck, IconClip, IconClose, IconImage, IconPhone, IconSearch, IconTag, IconUsers } from '../components/Icons'
 import { useIsAdmin } from '../lib/admin'
 import { useBackClose } from '../lib/backClose'
-import { ANN_FILE_MAX, ANN_FILES, APK, announcementType, byPhone, countLabel, recipients, removeAnnFiles, uploadAnnFile, withTag, type AdminUser, type AnnFile, type Mode, type Phones } from '../lib/announcements'
+import { ANN_FILE_MAX, ANN_FILES, APK, announcementType, byPhone, countLabel, recipients, removeAnnFiles, uploadAnnFile, inCircles, type AdminUser, type AnnFile, type Mode, type Phones } from '../lib/announcements'
 import { cleanName, fileSize } from '../lib/eventFiles'
 import { cachedFriends, loadFriends } from '../lib/friends'
 import { norm } from '../lib/format'
@@ -21,7 +21,7 @@ import { supabase, errMsg } from '../lib/supabase'
 type Draft = { key: string; file: File; m: string; up?: AnnFile }
 const DRAFT = 'announce-draft'
 const PHONES: { k: keyof Phones; label: string }[] = [{ k: 'android', label: '🤖 Android' }, { k: 'iphone', label: '🍏 iPhone' }]
-const MODES: { k: Mode; label: string }[] = [{ k: 'all', label: 'Tous' }, { k: 'tag', label: 'Par tag' }, { k: 'pick', label: 'Choisir' }]
+const MODES: { k: Mode; label: string }[] = [{ k: 'all', label: 'Tous' }, { k: 'circle', label: 'Par cercle' }, { k: 'pick', label: 'Choisir' }]
 
 /** Admin : écrire une annonce, choisir à qui, vérifier l'aperçu, puis envoyer */
 export default function NewAnnouncement() {
@@ -30,7 +30,7 @@ export default function NewAnnouncement() {
   const [{ friends, tags }, setFriends] = useState(cachedFriends)
   const [ph, setPh] = useState<Phones>({ android: true, iphone: true })
   const [mode, setMode] = useState<Mode>('all')
-  const [tagIds, setTagIds] = useState<string[]>([])
+  const [circleIds, setCircleIds] = useState<string[]>([])
   const [picked, setPicked] = useState<string[]>([])
   const [text, setText] = useState(() => readCache(DRAFT, { title: '', body: '' }))
   const [files, setFiles] = useState<Draft[]>([])
@@ -43,7 +43,7 @@ export default function NewAnnouncement() {
   }, [])
   const write = (patch: Partial<typeof text>) => { const t = { ...text, ...patch }; setText(t); writeCache(DRAFT, t) }
 
-  const tagged = useMemo(() => withTag(friends, tagIds), [friends, tagIds])
+  const tagged = useMemo(() => inCircles(friends, circleIds), [friends, circleIds])
   const to = recipients(users, ph, mode, tagged, picked)
   const count = countLabel(to)
   const hasApk = files.some((f) => f.m === APK)
@@ -67,7 +67,7 @@ export default function NewAnnouncement() {
 
   const target = [
     ph.android && ph.iphone ? 'Android et iPhone' : ph.android ? 'Android seulement' : 'iPhone seulement',
-    mode === 'all' ? 'tous' : mode === 'tag' ? `tags ${tags.filter((t) => tagIds.includes(t.id)).map((t) => t.name).join(', ')}` : 'personnes choisies',
+    mode === 'all' ? 'tous' : mode === 'circle' ? `cercles ${tags.filter((t) => circleIds.includes(t.id)).map((t) => t.name).join(', ')}` : 'personnes choisies',
   ]
   const send = async (test: boolean) => {
     const fresh: string[] = []
@@ -106,8 +106,8 @@ export default function NewAnnouncement() {
         <h2 className="sgroup-title">Destinataires</h2>
         <div className="segmented ann-mode">{MODES.map(({ k, label }) => <button key={k} type="button" className={mode === k ? 'on' : ''} aria-pressed={mode === k}
           onClick={() => { setMode(k); if (k === 'pick') setSheet('pick') }}>{label}</button>)}</div>
-        {mode === 'tag' && (tags.length ? <div className="ann-tags">{tags.map((t) => <TagChip key={t.id} tag={t} filled={tagIds.includes(t.id)} onClick={() => setTagIds(flip(tagIds, t.id))} />)}</div>
-          : <p className="muted small ann-hint">Tu n'as pas encore de tag (Amis &gt; Tags).</p>)}
+        {mode === 'circle' && (tags.length ? <div className="ann-tags">{tags.map((t) => <TagChip key={t.id} tag={t} filled={circleIds.includes(t.id)} onClick={() => setCircleIds(flip(circleIds, t.id))} />)}</div>
+          : <p className="muted small ann-hint">Tu n'as pas encore de cercle (Amis &gt; Cercles).</p>)}
         <button type="button" className="ann-who" disabled={!to.length && mode !== 'pick'} onClick={() => setSheet(mode === 'pick' ? 'pick' : 'see')}>
           <span className="ann-stack">{to.slice(0, 4).map((u) => <Avatar key={u.id} name={u.display_name} url={u.avatar_url} size={28} />)}</span>
           <span><b>{to.length ? count.n : 'Personne pour l\'instant'}</b>{count.detail && ` : ${count.detail}`}</span>
@@ -150,14 +150,14 @@ function PersonRow({ u, tags = [], on, onClick }: { u: AdminUser; tags?: Friends
   return onClick ? <button type="button" className="conv-row" role="checkbox" aria-checked={on} onClick={onClick}>{body}</button> : <div className="conv-row">{body}</div>
 }
 
-/** Cocher des personnes : recherche, filtre par téléphone et par tag */
+/** Cocher des personnes : recherche, filtre par téléphone et par cercle */
 function PeopleSheet({ open, onClose, users, friends, tags, ph, flipPhone, picked, toggle }: {
   open: boolean; onClose: () => void; users: AdminUser[]; friends: Friends['friends']; tags: Friends['tags']
   ph: Phones; flipPhone: (k: keyof Phones) => void; picked: string[]; toggle: (id: string) => void
 }) {
   const [q, setQ] = useState('')
   const [only, setOnly] = useState<string[]>([])
-  const tagged = withTag(friends, only)
+  const tagged = inCircles(friends, only)
   const shown = users.filter((u) => norm(u.display_name).includes(norm(q.trim())) && (!only.length || tagged.has(u.id)))
   const n = users.filter((u) => picked.includes(u.id)).length
   return (
@@ -202,7 +202,7 @@ function Preview({ text, files, n, phones, who, onClose, onSend }: {
         <div className="sheet-title">Envoyer à {n} ?</div>
         <div className="ann-recap">
           <span><IconPhone />{phones}</span>
-          <span>{who.startsWith('tags') ? <IconTag size={18} /> : <IconUsers size={18} />}{who[0].toUpperCase() + who.slice(1)}</span>
+          <span>{who.startsWith('cercles') ? <IconTag size={18} /> : <IconUsers size={18} />}{who[0].toUpperCase() + who.slice(1)}</span>
           {files.length > 0 && <span><IconClip size={18} /><span className="ann-names">{files.map((f) => `${f.file.name} (${fileSize(f.file.size)})`).join(', ')}</span></span>}
         </div>
         <button type="button" className="btn primary wide" disabled={busy} onClick={() => go(false)}>{busy ? <><span className="spinner" aria-hidden /> Envoi…</> : 'Envoyer maintenant'}</button>
