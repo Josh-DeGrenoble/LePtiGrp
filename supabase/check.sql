@@ -77,7 +77,7 @@ with c(ordre, fichier, type, a, b) as (values
   (15, 'calendar.sql',      'col',    'events', 'repeat'), (15, 'calendar.sql', 'col', 'events', 'end_day'),
   (15, 'calendar.sql',      'upd',    'events', 'end_day'), (15, 'calendar.sql', 'src', 'activity_event', 'end_day'),
   (15, 'calendar.sql',      'fn',     'can_access_event', null),
-  (15, 'calendar.sql',      'trg',    'on_event_activity', null), (15, 'calendar.sql', 'trg', 'on_event_invite', null),
+  (15, 'calendar.sql',      'trg',    'on_event_activity', null),
 
   (15, 'event_files.sql',   'table',  'event_files', null), (15, 'event_files.sql', 'bucket', 'event-files', null),
   (15, 'event_files.sql',   'fn',     'event_file_ok', null), (15, 'event_files.sql', 'trg', 'on_event_file_deleted', null),
@@ -250,6 +250,11 @@ with c(ordre, fichier, type, a, b) as (values
   (57, 'announcements.sql', 'fn', 'admin_users', null), (57, 'announcements.sql', 'fn', 'read_announcements', null),
   (57, 'announcements.sql', 'pub', 'announcement_recipients', null), (57, 'announcements.sql', 'svc', 'announcement_recipients', null),
   (57, 'announcements.sql', 'noexec', 'public.announcement_unused(jsonb)', null),
+
+  (58, 'tool-dm.sql',       'fn',     'tool_dm_cards', null), (58, 'tool-dm.sql', 'trg', 'zz_on_tool_dm', null),
+  (58, 'tool-dm.sql',       'trg',    'on_tool_dm_deleted', null), (58, 'tool-dm.sql', 'trg', 'on_event_dm_pin', null),
+  (58, 'tool-dm.sql',       'src',    'shares_tool', 'santas'), (58, 'tool-dm.sql', 'src', 'share_tool', 'tool-dm.sql'),
+  (58, 'tool-dm.sql',       'noexec', 'public.tool_dm_cards()', null),
 
   -- contrôles généraux (pas un fichier) : toutes les tables protégées par RLS, aucun compte de test (outils/seed.sql)
   (99, 'contrôles généraux', 'rls', 'public', null), (99, 'contrôles généraux', 'notest', null, null),

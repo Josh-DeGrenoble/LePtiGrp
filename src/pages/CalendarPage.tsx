@@ -5,7 +5,7 @@ import { Screen } from '../components/Layout'
 import { BackButton, goBack } from '../components/BackButton'
 import { HeaderMenu } from '../components/HeaderMenu'
 import { IconBack, IconPlus, IconUser, IconUsers, IconUserPlus, IconCalendar, IconClip, IconGear, IconGift } from '../components/Icons'
-import { FullSheet } from '../components/FullSheet'
+import { CreateSheet } from '../components/CreateSheet'
 import { NewEventFiles, type NewFile } from '../components/EventFiles'
 import { cleanName, uploadEventFile } from '../lib/eventFiles'
 import { saveReminder } from '../lib/eventReminder'
@@ -57,7 +57,7 @@ export default function CalendarPage() {
   const wx = useWeather()
   const [past, setPast] = useState(false)
   const [monthOnly, setMonthOnly] = useState(false)
-  // création (pop-up) : ouverte par le +, ou par /calendar/new?day&q&conv (depuis un sondage de dates)
+  // création (pop-up) : ouverte par le +, ou par /calendar/new?day&q&conv (depuis un sondage de dates) ; &type=rappel = ouvert sur « Rappel perso » (widget)
   const [form, setForm] = useState<EventFields | null>(null)
   const [share, setShare] = useState<Share>({ mode: 'me', conv: null, ids: [] })
   const [files, setFiles] = useState<NewFile[]>([])
@@ -69,9 +69,10 @@ export default function CalendarPage() {
   useEffect(() => { if (isNew) startNew(params.get('day') ?? today, params.get('q') ?? '', params.get('conv')) }, [isNew]) // eslint-disable-line react-hooks/exhaustive-deps
   const closeNew = () => { setForm(null); if (isNew) { if (st?.from) goBack(nav, st.from); else nav('/calendar', { replace: true, state: st }) } }
   // une saisie commencée n'est pas perdue par erreur
-  const askClose = async () => {
+  const askClose = async (reminderTyped: boolean) => {
     if (busy) return
-    if (form && (files.length || form.title.trim() || form.place.trim() || form.notes.trim()) && !(await ask('Fermer sans créer l\'événement ?'))) return
+    const eventTyped = !!form && !!(files.length || form.title.trim() || form.place.trim() || form.notes.trim())
+    if ((eventTyped || reminderTyped) && !(await ask(`Fermer sans créer ${eventTyped ? "l'événement" : 'le rappel'} ?`))) return
     closeNew()
   }
   const create = async () => {
@@ -251,18 +252,21 @@ export default function CalendarPage() {
           </div>
         </div>
       ))}
-      <button className="fab" onClick={() => startNew(picked ?? today)} aria-label="Nouvel événement"><IconPlus size={32} /></button>
+      <button className="fab" onClick={() => startNew(picked ?? today)} aria-label="Nouvel événement ou rappel"><IconPlus size={32} /></button>
 
-      <FullSheet open={!!form} onClose={askClose} title="Nouvel événement" autoFocus
-        action={{ label: busy ? (files.length ? 'Envoi des fichiers…' : 'Création…') : 'Créer', onClick: create, disabled: busy || !form?.title.trim() || !form.day || (share.mode === 'conv' && !share.conv) }}>
-        {form && <EventForm value={form} onChange={setForm}>
-          <NewEventFiles value={files} onChange={setFiles} shared={share.mode !== 'me'} />
-          <div className="ef-card ef-share">
-            <div className="ef-row"><IconUsers size={20} /><span className="ef-label">Partagé avec</span></div>
-            <ShareChooser value={share} onChange={setShare} />
-          </div>
-        </EventForm>}
-      </FullSheet>
+      {form && <CreateSheet start={isNew && params.get('type') === 'rappel' ? 'reminder' : 'event'} day={isNew ? params.get('day') : picked}
+        convId={isNew ? params.get('conv') : null} onClose={askClose}
+        event={{
+          busy,
+          action: { label: busy ? (files.length ? 'Envoi des fichiers…' : 'Création…') : 'Créer', onClick: create, disabled: busy || !form.title.trim() || !form.day || (share.mode === 'conv' && !share.conv) },
+          body: <EventForm value={form} onChange={setForm}>
+            <NewEventFiles value={files} onChange={setFiles} shared={share.mode !== 'me'} />
+            <div className="ef-card ef-share">
+              <div className="ef-row"><IconUsers size={20} /><span className="ef-label">Partagé avec</span></div>
+              <ShareChooser value={share} onChange={setShare} />
+            </div>
+          </EventForm>,
+        }} />}
     </Screen>
   )
 }

@@ -128,22 +128,8 @@ drop trigger if exists on_event_reply_activity on public.event_replies;
 create trigger on_event_reply_activity after insert or update or delete on public.event_replies
   for each row execute function public.activity_event_reply();
 
--- ---------- Invitation « avec des amis » : notif aux invités ----------
-create or replace function public.notify_event_invite()
-returns trigger language plpgsql security definer set search_path = public as $$
-declare secret text;
-begin
-  if new.conversation_id is not null or cardinality(new.participants) < 2 then return null; end if;
-  select decrypted_secret into secret from vault.decrypted_secrets where name = 'push_secret';
-  if secret is null then return null; end if;
-  perform net.http_post(
-    url := 'https://jsxwhyhriyeizlnmiknf.supabase.co/functions/v1/push',
-    headers := jsonb_build_object('Content-Type', 'application/json', 'x-push-secret', secret),
-    body := jsonb_build_object('event', 'invite', 'event_id', new.id));
-  return null;
-end $$;
+-- ---------- Invitation « avec des amis » : carte + notif dans le chat avec chacun (tool-dm.sql) ----------
 drop trigger if exists on_event_invite on public.events;
-create trigger on_event_invite after insert on public.events
-  for each row execute function public.notify_event_invite();
+drop function if exists public.notify_event_invite();
 
-revoke all on function public.activity_event(), public.activity_event_reply(), public.notify_event_invite() from public, anon, authenticated;
+revoke all on function public.activity_event(), public.activity_event_reply() from public, anon, authenticated;

@@ -1916,6 +1916,9 @@ button.chip { font: inherit; font-size: 12px; font-weight: 600; line-height: inh
 .event-remind > svg { flex: none; color: var(--primary); }
 .event-remind > span { flex: 1; display: flex; flex-direction: column; }
 .full-sheet .topbar h1 { font-size: 19px; }
+/* « Événement | Rappel perso » à la place du titre, sur une ligne même à 320 px */
+.create-kind { flex: 1; min-width: 0; background: var(--surface2); }
+.create-kind button { flex: 1; min-width: 0; padding: 9px 4px; font-size: clamp(13px, 4vw, 15px); white-space: nowrap; }
 .ef-share .segmented button { font-size: 13.5px; padding: 8px 4px; white-space: nowrap; }
 .ef-card .reminder-warn { margin: 0; padding: 0 0 10px; }
 .ef-file-add:disabled { opacity: .5; }
