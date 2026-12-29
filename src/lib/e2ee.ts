@@ -1,4 +1,5 @@
 /** Chiffrement de bout en bout : liaison avec Supabase (clés publiques, sauvegarde des clés, epochs, messages) */
+import { MAX_TEXT, type PartRef } from './longText'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { supabase } from './supabase'
 import {
@@ -444,14 +445,14 @@ async function sendEpoch(conv: string): Promise<{ epoch: number; key: Uint8Array
   throw new Error('Impossible de préparer la clé de la conversation, réessaie.')
 }
 
-export async function encryptMessage(p: { conversation_id: string; client_id: string; content: string; mentions: string[]; mention_all: boolean; photo?: PhotoRef; file?: FileRef; reply?: ReplyRef; debts?: DebtRef; todo?: TodoRef }) {
-  if (p.content.length > 4000) throw new Error('Message trop long (4000 caractères max).')
+export async function encryptMessage(p: { conversation_id: string; client_id: string; content: string; mentions: string[]; mention_all: boolean; photo?: PhotoRef; file?: FileRef; reply?: ReplyRef; debts?: DebtRef; todo?: TodoRef; part?: PartRef }) {
+  if (p.content.length > MAX_TEXT) throw new Error(`Message trop long (${MAX_TEXT} caractères max).`)
   await ready()
   const { epoch, key } = await sendEpoch(p.conversation_id)
   // Mon propre message : déjà connu en clair, pas besoin de le déchiffrer à son retour (pas de « Déchiffrement… » qui clignote)
   plainCache.set(cacheKey({ conversation_id: p.conversation_id, client_id: p.client_id, epoch, author_id: null, content: null }),
-    { status: 'ok', text: p.content, mentions: p.mentions, mention_all: p.mention_all, photo: p.photo, file: p.file, reply: p.reply, debts: p.debts, todo: p.todo })
-  return { epoch, ciphertext: sealMessage(me!, key, p.conversation_id, epoch, p.client_id, { t: p.content, m: p.mentions, a: p.mention_all, ...(p.photo ? { p: p.photo } : {}), ...(p.file ? { f: p.file } : {}), ...(p.reply ? { r: p.reply } : {}), ...(p.debts ? { d: p.debts } : {}), ...(p.todo ? { l: p.todo } : {}) }) }
+    { status: 'ok', text: p.content, mentions: p.mentions, mention_all: p.mention_all, photo: p.photo, file: p.file, reply: p.reply, debts: p.debts, todo: p.todo, part: p.part })
+  return { epoch, ciphertext: sealMessage(me!, key, p.conversation_id, epoch, p.client_id, { t: p.content, m: p.mentions, a: p.mention_all, ...(p.photo ? { p: p.photo } : {}), ...(p.file ? { f: p.file } : {}), ...(p.reply ? { r: p.reply } : {}), ...(p.debts ? { d: p.debts } : {}), ...(p.todo ? { l: p.todo } : {}), ...(p.part ? { s: p.part } : {}) }) }
 }
 
 // ---------- Déchiffrement ----------
@@ -459,7 +460,7 @@ export async function encryptMessage(p: { conversation_id: string; client_id: st
 /** ok : chiffré et signé par une clé de confiance · unverified : signature valide mais clé non confirmée
  *  legacy : ancien message en clair · locked : clé indisponible · invalid : altéré ou signature fausse */
 /** expired : photo / vidéo effacée par la durée de vie des médias de la conv (media-ttl.sql) */
-export type Plain = { status: 'ok' | 'unverified' | 'legacy' | 'locked' | 'invalid'; text: string; mentions: string[]; mention_all: boolean; photo?: PhotoRef; file?: FileRef; reply?: ReplyRef; debts?: DebtRef; todo?: TodoRef; expired?: boolean }
+export type Plain = { status: 'ok' | 'unverified' | 'legacy' | 'locked' | 'invalid'; text: string; mentions: string[]; mention_all: boolean; photo?: PhotoRef; file?: FileRef; reply?: ReplyRef; debts?: DebtRef; todo?: TodoRef; part?: PartRef; expired?: boolean }
 export type CipherRow = {
   conversation_id: string; author_id: string | null; content: string | null
   ciphertext?: string | null; epoch?: number | null; client_id?: string | null; mentions?: string[]; mention_all?: boolean
@@ -530,7 +531,7 @@ async function decryptNow(todo: CipherRow[], early: boolean) {
       continue
     }
     const status = signer && trusted(author, signer.sign_pk) ? 'ok' : 'unverified'
-    plainCache.set(cacheKey(r), { status, text: opened.body.t, mentions: opened.body.m, mention_all: opened.body.a, photo: opened.body.p, file: opened.body.f, reply: opened.body.r, debts: opened.body.d, todo: opened.body.l })
+    plainCache.set(cacheKey(r), { status, text: opened.body.t, mentions: opened.body.m, mention_all: opened.body.a, photo: opened.body.p, file: opened.body.f, reply: opened.body.r, debts: opened.body.d, todo: opened.body.l, part: opened.body.s })
   }
   return stale
 }

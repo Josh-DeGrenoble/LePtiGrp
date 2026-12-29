@@ -29,6 +29,7 @@ import { EmptyState } from '../components/EmptyState'
 import { pollEmojiOf, withPollEmoji } from '../lib/polls'
 import { eventWhen, repeatLabel } from '../lib/tools'
 import { TOOL_PATH, type Reaction, Line, Activity, SeenRow, QuickBar, PendingLine, EMOJIS } from './chat/Line'
+import { LongReader } from './chat/LongText'
 import { Composer } from './chat/Composer'
 import { isEventCreation, useChatEvents, dispoOf, DispoLines, DispoBar, HoursSheet, saveReply } from '../components/EventDispo'
 import { spanLabel, toMin } from '../lib/dispo'
@@ -89,6 +90,8 @@ function Chat({ id }: { id: string }) {
     document.addEventListener('pointerdown', close, true)
     return () => document.removeEventListener('pointerdown', close, true)
   }, [quick])
+  // long message ouvert en entier (clé du message, ce qui en était déjà lisible dans la bulle)
+  const [reading, setReading] = useState<{ key: string; read: number; top: boolean } | null>(null)
   const [viewPhoto, setViewPhoto] = useState<PhotoRef | null>(null)
   // photos / vidéos des autres pas encore ouvertes : cachées (vignette « à voir ») jusqu'à leur ouverture
   const [snaps, setSnaps] = useState<Snap[] | null>(null)
@@ -612,9 +615,10 @@ function Chat({ id }: { id: string }) {
                     return <Fold key={it.key} line hidden={!keep(it)} dataKey={it.key} mid={it.m?.id} arrive={j > 0 && !mine && recent(it.created_at)}>
                     {it.m ? <Line m={it.m} plain={plainOf(it.m)} mine={mine} names={names} last={j === g.length - 1} onPhoto={setViewPhoto}
                         replyName={whoName} onJump={jumpStable} gone={(k) => goneKeys.has(k)} minute={minute}
+                        onRead={(read, top) => setReading({ key: it.key, read, top })}
                         onMenu={() => setSelected(it.m!)} onTap={() => setQuick((q) => q?.id === it.m!.id ? null : it.m!)}
                         reactions={reactsOf(it.m.id)} me={me} onReactions={(e) => { setReactsFor([it.m!.id]); setReactTab(e) }} />
-                      : <PendingLine p={it.p!} replyName={whoName} />}
+                      : <PendingLine p={it.p!} replyName={whoName} names={names} onRead={(read, top) => setReading({ key: it.key, read, top })} />}
                   </Fold>
                   })}
                 </div>
@@ -635,6 +639,24 @@ function Chat({ id }: { id: string }) {
       {/* Visionneuse : toutes les photos de la conv, de la plus ancienne à la plus récente (balayer pour passer de l'une à l'autre) */}
       <Lightbox photo={viewPhoto} photos={viewPhoto ? visible.filter((m) => !isHiddenSnap(m, me)).map((m) => plainOf(m)?.photo).filter((p): p is PhotoRef => !!p) : undefined}
         onClose={() => setViewPhoto(null)} dateOf={(p) => visible.find((m) => plainOf(m)?.photo?.path === p.path)?.created_at} />
+      {(() => {
+        const it = reading && items.find((x) => x.key === reading.key)
+        const p = it && (it.m ? plainOf(it.m) : { text: it.p!.content, part: it.p!.part })
+        if (!it || !p?.text || it.m?.deleted_at) return null
+        const part = p.part
+        const go = (d: number) => {
+          const o = part && items.find((x) => {
+            const q = x.author !== it.author ? undefined : x.m ? plainOf(x.m)?.part : x.p!.part
+            return q?.g === part.g && q.i === part.i + d
+          })
+          return o && !o.m?.deleted_at ? () => setReading({ key: o.key, read: 0, top: true }) : undefined
+        }
+        const m = it.m
+        return <LongReader key={it.key} text={p.text} names={names} read={reading.read} top={reading.top} part={part} at={it.created_at}
+          author={whoName(it.author)} avatarName={names.get(it.author ?? '') ?? '?'} avatar={c.members.find((x) => x.user_id === it.author)?.profiles?.avatar_url} onPart={{ prev: go(-1), next: go(1) }}
+          onReply={m && c.mine && c.can('write') && !active ? () => { setReply({ c: it.key, a: it.author, x: p.text.slice(0, 140) }); setReading(null) } : undefined}
+          onReact={m ? () => { setReading(null); setEmojiFor(m) } : undefined} onClose={() => setReading(null)} />
+      })()}
       <SnapViewer snaps={snaps} onClose={() => setSnaps(null)} />
       <Sheet top open={filterOpen} onClose={() => setFilterOpen(false)} title="Filtrer les messages">
         <div className="filter-sheet">

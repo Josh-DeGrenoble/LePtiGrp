@@ -17,6 +17,7 @@ import { TodoCard } from '../../components/TodoCard'
 import { FileCard } from '../../components/FileCard'
 import { VoiceCard } from '../../components/Voice'
 import { type Plain, type ReplyRef } from '../../lib/e2ee'
+import { LongText, type OnRead } from './LongText'
 import { usePollEmoji, withPollEmoji } from '../../lib/polls'
 
 export type Reaction = { message_id: number; user_id: string; emoji: string }
@@ -84,6 +85,8 @@ export type LineProps = {
   m: Message; plain: Plain | undefined; mine: boolean; names: Map<string, string>; onMenu: () => void; onPhoto: (p: PhotoRef) => void; last: boolean
   onTap: () => void; reactions: Reaction[]; me: string; onReactions: (emoji: string | null) => void
   replyName: (uid: string | null) => string; onJump: (key: string) => void; gone: (key: string) => boolean
+  /** long message : ouvre la lecture en entier */
+  onRead: OnRead
   minute: number
 }
 /** Redessinée seulement si son message, son texte, ses réactions ou ses noms changent (pas à chaque action dans le chat).
@@ -95,12 +98,16 @@ export const sameLine = (a: LineProps, b: LineProps) => a.m === b.m && a.mine ==
   && (!isPinned(b.m) || a.minute === b.minute)
 /** Une ligne d'une bulle = un message (appui long : épingler, supprimer…) ; petite coche quand il est arrivé */
 export const Line = memo(LineView, sameLine)
-export function LineView({ m, plain, mine, names, onMenu, onPhoto, last, onTap, reactions, me, onReactions, replyName, onJump, gone }: LineProps) {
+export function LineView({ m, plain, mine, names, onMenu, onPhoto, last, onTap, reactions, me, onReactions, replyName, onJump, gone, onRead }: LineProps) {
   // appui court = réagir / épingler (sauf sur une photo, un sondage, un lien ou un bouton) ; appui long = toutes les options
   const press = useLongPress(onMenu, (e) => { if (!(e.target as HTMLElement).closest('button, a, input, .poll, .photo, .file-card, .react-chips')) onTap() })
   const pollEmoji = usePollEmoji(m.poll_id)  // logo du type de sondage dans « 📊 Sondage : … »
   const pinned = isPinned(m)
   const photo = plain?.photo
+  const meta = <span className="msg-meta">{hhmm(new Date(m.created_at))}
+    {mine && last && <span className="tick" aria-label="Envoyé">✓</span>}</span>
+  // texte simple (ni sondage, ni comptes, ni pense-bête) : raccourci dans la bulle s'il est long
+  const simple = !!plain && !!plain.text && plain.status !== 'locked' && plain.status !== 'invalid' && !plain.debts && !plain.todo && !m.poll_id
   if (m.deleted_at) return (
     <div className="line deleted"><div className="bubble-text"><i className="muted">🚫 {deletedLabel(m.media_kind)}{m.deleted_by && m.deleted_by !== m.author_id
       ? ` par ${m.deleted_by === me ? 'toi' : names.get(m.deleted_by) ?? 'un admin'}` : ''}</i>
@@ -112,14 +119,14 @@ export function LineView({ m, plain, mine, names, onMenu, onPhoto, last, onTap, 
       {photo && <Photo photo={photo} onOpen={() => onPhoto(photo)} />}
       {plain?.file && (plain.file.a ? <VoiceCard f={plain.file} /> : <FileCard f={plain.file} />)}
       {plain?.expired && <div className="bubble-text"><i className="muted">⌛ {m.media_kind === 'video' ? 'Vidéo expirée' : 'Photo expirée'}</i>{!plain.text && <span className="msg-meta">{hhmm(new Date(m.created_at))}</span>}</div>}
-      {!(photo && !plain.text) && !(plain?.expired && !plain.text) && <div className="bubble-text">{!plain ? <i className="muted">🔒 Déchiffrement…</i>
+      {simple ? <LongText text={plain.text} meta={meta} part={plain.part} onRead={onRead}>{renderMentions(plain.text, names)}</LongText>
+        : !(photo && !plain.text) && !(plain?.expired && !plain.text) && <div className="bubble-text">{!plain ? <i className="muted">🔒 Déchiffrement…</i>
         : plain.status === 'locked' ? <i className="muted">🔒 Message illisible : envoyé avant ton arrivée ou avec une ancienne phrase</i>
         : plain.status === 'invalid' ? <i className="muted">⚠️ Message altéré ou signature invalide</i>
         : plain.debts ? <DebtCard debts={plain.debts} me={me} conv={m.conversation_id} names={names} />
         : plain.todo ? <TodoCard todo={plain.todo} conv={m.conversation_id} />
         : renderMentions(m.poll_id ? withPollEmoji(plain.text, pollEmoji) : plain.text, names)}
-        <span className="msg-meta">{hhmm(new Date(m.created_at))}
-          {mine && last && <span className="tick" aria-label="Envoyé">✓</span>}</span></div>}
+        {meta}</div>}
       {photo && !plain.text && <span className="msg-meta photo-meta">{hhmm(new Date(m.created_at))}
         {mine && last && <span className="tick" aria-label="Envoyé">✓</span>}</span>}
       {m.poll_id && <PollCard pollId={m.poll_id} compact />}
@@ -190,15 +197,17 @@ export function useSlow(since: string) {
 
 /** Message en cours d'envoi : affiché tout de suite comme les autres (fondu doux). L'état « en attente de réseau »
  *  n'apparaît que hors ligne ou si l'envoi traîne plus de 2 secondes ; en cas d'échec, Réessayer / Supprimer. */
-export function PendingLine({ p, replyName }: { p: Pending; replyName: (uid: string | null) => string }) {
+export function PendingLine({ p, replyName, names, onRead }: { p: Pending; replyName: (uid: string | null) => string; names: Map<string, string>; onRead: OnRead }) {
   const slow = useSlow(p.created_at)
+  const meta = <span className="msg-meta">{hhmm(new Date(p.created_at))}<span className="tick wait" aria-label="Envoi…">✓</span></span>
   return (
     <div className={`line new${p.failed ? ' failed' : slow ? ' slow' : ''}`}>
       {p.reply && <Quote r={p.reply} name={replyName(p.reply.a)} />}
       {p.photo && <Photo photo={p.photo} />}
       {p.file && (p.file.a ? <VoiceCard f={p.file} /> : <FileCard f={p.file} />)}
       {/* même mise en page que le message envoyé (heure + coche grisée) : rien ne bouge quand il arrive */}
-      {p.content && <div className="bubble-text">{p.debts ? <DebtCard debts={p.debts} me={p.author_id ?? ''} conv={p.conversation_id} /> : p.todo ? <TodoCard todo={p.todo} conv={p.conversation_id} /> : linkify(p.content)}<span className="msg-meta">{hhmm(new Date(p.created_at))}<span className="tick wait" aria-label="Envoi…">✓</span></span></div>}
+      {p.content && (p.debts || p.todo ? <div className="bubble-text">{p.debts ? <DebtCard debts={p.debts} me={p.author_id ?? ''} conv={p.conversation_id} /> : <TodoCard todo={p.todo!} conv={p.conversation_id} />}{meta}</div>
+        : <LongText text={p.content} meta={meta} part={p.part} onRead={onRead}>{renderMentions(p.content, names)}</LongText>)}
       {p.failed ? <>
         <div className="line-status">⚠️ Non envoyé</div>
         <div className="pending-actions">

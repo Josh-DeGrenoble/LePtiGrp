@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
 // Service worker : appli disponible hors-ligne + réception des notifications push
+import { MAX_TEXT } from './lib/longText'
 import { logoPng, seasonOf } from './lib/season'
 import { addPlugins, precacheAndRoute, cleanupOutdatedCaches, createHandlerBoundToURL } from 'workbox-precaching'
 import { NavigationRoute, registerRoute } from 'workbox-routing'
@@ -363,7 +364,7 @@ async function replyFromNotif(n: Notification, text: string) {
   await ready()
   const me = await local.identity()
   if (!me) return self.clients.openWindow(d.url)
-  const ciphertext = text.length > 4000 ? null : sealReply(me, await local.epochKey(conv, d.r!.e), d.r!.k, conv, d.r!.e, cid, text)
+  const ciphertext = text.length > MAX_TEXT ? null : sealReply(me, await local.epochKey(conv, d.r!.e), d.r!.k, conv, d.r!.e, cid, text)
   const result = ciphertext ? await callPush({ event: 'notif_reply', ticket: d.tk, client_id: cid, epoch: d.r!.e, ciphertext }) : 'epoch'
   // Répondre = avoir lu. dismiss() réaffiche puis ferme : sans ça Android garde la notif avec sa roue d'attente
   if (d.at) await setRead(conv, d.at)

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase, type Message } from './supabase'
 import { encryptMessage } from './e2ee'
-import { onSentEmit, useOnResume } from './network'
+import { onSentEmit, splitMessage, useOnResume } from './network'
 import type { ReplyRef } from './crypto/core'
 
 /** Message programmé (scheduled.sql) : chiffré par le téléphone, envoyé par le serveur à l'heure dite */
@@ -14,12 +14,16 @@ export type Scheduled = {
 
 export async function scheduleMessage(p: { conversation_id: string; author_id: string; content: string; mentions: string[]; mention_all: boolean; reply?: ReplyRef }, at: Date) {
   if (!navigator.onLine) throw new Error('Il faut du réseau pour programmer un message.')
-  const client_id = crypto.randomUUID()
-  const enc = await encryptMessage({ ...p, client_id })
-  const { error } = await supabase.from('scheduled_messages').insert({
-    conversation_id: p.conversation_id, author_id: p.author_id, send_at: at.toISOString(), client_id,
-    epoch: enc.epoch, ciphertext: enc.ciphertext, mentions: p.mentions, mention_all: p.mention_all,
-  })
+  // trop long : un morceau par minute (le serveur date pareil tout ce qu'il envoie d'un coup : l'ordre serait perdu)
+  const rows = []
+  for (const [k, x] of splitMessage(p).entries()) {
+    const enc = await encryptMessage(x)
+    rows.push({
+      conversation_id: x.conversation_id, author_id: x.author_id, send_at: new Date(at.getTime() + k * 60e3).toISOString(), client_id: x.client_id,
+      epoch: enc.epoch, ciphertext: enc.ciphertext, mentions: x.mentions, mention_all: x.mention_all,
+    })
+  }
+  const { error } = await supabase.from('scheduled_messages').insert(rows)
   if (error) throw new Error(/scheduled_messages/.test(error.message) && /exist|schema cache/.test(error.message)
     ? 'Envoi programmé pas encore activé : lance supabase/scheduled.sql dans Supabase.' : error.message)
 }

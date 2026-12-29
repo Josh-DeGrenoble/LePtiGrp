@@ -3,6 +3,7 @@ import { ask, notify } from '../../components/Dialog'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { errMsg, type Member } from '../../lib/supabase'
 import { queueMessage, readCache, writeCache } from '../../lib/network'
+import { MAX_TEXT, splitText } from '../../lib/longText'
 import { spaceBlock } from '../../lib/usage'
 import { Avatar } from '../../components/Avatar'
 import { IconClose, IconSend, IconCamera, IconImage, IconTrash, IconClock, IconReply, IconClip, IconMic } from '../../components/Icons'
@@ -31,6 +32,8 @@ export function Composer({ convId, members, me, canMentionAll, reply, replyName,
     return () => clearTimeout(t)
   }, [text, convId])
   const input = useRef<HTMLTextAreaElement>(null)
+  // au-delà de la limite, le message part en plusieurs morceaux : on prévient avant l'envoi
+  const parts = useMemo(() => text.length > MAX_TEXT / 4 ? splitText(text.trim()).length : 1, [text])
   useEffect(() => { if (reply) input.current?.focus() }, [reply])
   const others = useMemo(() => members.filter((m) => m.user_id !== me && m.profiles), [members, me])
 
@@ -174,6 +177,7 @@ export function Composer({ convId, members, me, canMentionAll, reply, replyName,
         <IconReply size={18} /><Quote r={reply} name={replyName} />
         <button className="icon-btn" onClick={onCancelReply} aria-label="Annuler la réponse"><IconClose size={18} /></button>
       </div>}
+      {parts > 1 && <div className="split-hint">Message long ({text.trim().length.toLocaleString('fr-FR')} caractères) : il partira en {parts} messages.</div>}
       {file && <PhotoEditor file={file} onCancel={() => setFile(null)} onSend={sendPhoto} />}
       <AttachSheet attach={attach} onClose={() => setAttach(null)} onSend={sendAttach} />
       {recording ? <VoiceRecorder onClose={() => setRecording(false)} onSend={sendVoice} /> : <div className="composer">
@@ -212,6 +216,7 @@ export function ScheduledList({ open, onClose, list, names }: { open: boolean; o
           const p = plainOf(s)
           return <div key={s.id} className="sched-item">
             <div className="sched-when"><IconClock size={15} /> {whenLabel(s.send_at)}</div>
+            {p?.part && <div className="lm-part">Partie {p.part.i} sur {p.part.n}</div>}
             <div className="sched-text">{!p ? '🔒 Déchiffrement…' : p.text ? renderMentions(p.text, names) : '…'}</div>
             <div className="sched-actions">
               <button onClick={() => run(() => sendScheduledNow(s))}><IconSend size={16} /> Envoyer</button>
