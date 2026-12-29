@@ -15,9 +15,13 @@ final class Days {
         String time;  // HH:MM ou null
         LocalDate day, end, until;
         boolean refused;
+        int born;  // anniversaire : année de naissance, 0 = inconnue
 
         long span() { return end != null && end.isAfter(day) ? ChronoUnit.DAYS.between(day, end) : 0; }
     }
+
+    /** Page à ouvrir : l'événement, ou le calendrier ce jour-là pour un anniversaire ou une fête (calculés, sans page) */
+    static String page(Event e, LocalDate d) { return e.id.equals("birthday") || e.id.equals("holiday") ? "calendar?day=" + d : "calendar/" + e.id; }
 
     static final class Bar {
         Event e;
@@ -33,7 +37,8 @@ final class Days {
             case "day": return true;
             case "week": return ChronoUnit.DAYS.between(e.day, d) % 7 == 0;
             case "month": return d.getDayOfMonth() == e.day.getDayOfMonth();
-            case "year": return d.getDayOfMonth() == e.day.getDayOfMonth() && d.getMonth() == e.day.getMonth();
+            // né un 29 février : le 28 les années non bissextiles
+            case "year": return d.getMonth() == e.day.getMonth() && Math.min(e.day.getDayOfMonth(), d.lengthOfMonth()) == d.getDayOfMonth();
             default: return false;
         }
     }
@@ -44,11 +49,11 @@ final class Days {
         return null;
     }
 
-    /** Événements d'un jour, sans heure d'abord */
+    /** Événements d'un jour, sans heure d'abord, jours fériés et fêtes à la fin */
     static List<Event> on(List<Event> all, LocalDate d) {
         List<Event> out = new ArrayList<>();
         for (Event e : all) if (start(e, d) != null) out.add(e);
-        out.sort(Comparator.comparing((Event e) -> e.time == null ? "" : e.time));
+        out.sort(Comparator.comparing((Event e) -> e.scope.equals("holiday") ? "~" : e.time == null ? "" : e.time));
         return out;
     }
 
@@ -83,6 +88,7 @@ final class Days {
 
     /** « 19h30 », « 16h », ou « 28 → 30 » sur plusieurs jours */
     static String when(Event e, LocalDate d) {
+        if (e.born > 0) { int n = d.getYear() - e.born; return n > 0 ? n + (n > 1 ? " ans" : " an") : ""; }
         LocalDate s = start(e, d);
         if (e.span() > 0 && s != null) return s.getDayOfMonth() + " → " + s.plusDays(e.span()).getDayOfMonth();
         if (e.time == null) return "";

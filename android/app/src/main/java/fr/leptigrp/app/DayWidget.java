@@ -21,9 +21,9 @@ public class DayWidget extends BaseWidget {
         v.setViewVisibility(R.id.e1, evs.size() > 1 ? View.VISIBLE : View.GONE);
         if (!m.linked) opens(c, v, R.id.e0, "widget?new=1", "Relier mon compte");
         else if (evs.isEmpty()) opens(c, v, R.id.e0, "calendar?day=" + day, "Ouvrir le calendrier");
-        else opens(c, v, R.id.e0, "calendar/" + evs.get(0).id, evs.get(0).title);
+        else opens(c, v, R.id.e0, Days.page(evs.get(0), m.day(m.sel)), evs.get(0).title);
         // plus de 2 événements : la 2e case ouvre la liste du jour
-        if (m.linked && evs.size() == 2) opens(c, v, R.id.e1, "calendar/" + evs.get(1).id, evs.get(1).title);
+        if (m.linked && evs.size() == 2) opens(c, v, R.id.e1, Days.page(evs.get(1), m.day(m.sel)), evs.get(1).title);
         else if (m.linked && evs.size() > 2) opens(c, v, R.id.e1, "calendar?day=" + day, "Tous les événements du jour");
     }
 }

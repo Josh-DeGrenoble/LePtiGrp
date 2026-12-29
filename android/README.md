@@ -12,7 +12,7 @@ Le contenu de LePtiGrp se met à jour tout seul. Il ne faut une nouvelle version
 
 ## Liaison avec le compte
 La page `/widget` (src/lib/widget.ts) envoie à l'appli un jeton, la ville, les villes favorites, le thème et les couleurs par un lien `intent:`.
-Le jeton ne permet que de lire les événements, semaine par semaine, et de lire et cocher les pense-bêtes choisis (supabase/widget.sql).
+Le jeton ne permet que de lire les événements semaine par semaine et les anniversaires du calendrier, et de lire et cocher les pense-bêtes choisis (supabase/widget.sql).
 
 ## Notifs
 Chrome reçoit les notifs et les confie à l'appli (`DelegationService`), qui les affiche. Les toucher ouvre l'appli grâce au filtre de liens `https` vérifié par `assetlinks.json`.

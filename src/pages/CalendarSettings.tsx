@@ -49,6 +49,7 @@ export default function CalendarSettings() {
           {line('conv', 'conv', 'Tous les groupes', <IconUsers />, 'Sauf ceux réglés plus bas')}
           {line('friends', 'friends', 'Avec des amis choisis', <IconUserPlus size={20} />, 'Événements hors conversation')}
           {line('birthday', 'birthday', 'Anniversaires', <IconGift />)}
+          {line('holiday', 'holiday', 'Jours fériés et fêtes', <IconCalendar size={20} />)}
         </SGroup>
         {sorted.length > 0 && <SGroup title="Par conversation">
           {shown.map((c) => line(c.id, 'conv', name(c), <Avatar name={name(c)} url={c.avatar_url} size={28} />, undefined, c.id))}

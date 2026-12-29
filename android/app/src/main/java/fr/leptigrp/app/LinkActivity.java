@@ -67,7 +67,7 @@ public class LinkActivity extends Activity {
         boolean linked = token != null && token.matches("[0-9a-f]{64}");
         if (linked) e.putString("token", token).remove("events").remove("synced");
         if (linked && !token.equals(s.token())) e.remove("lists").remove("checks");
-        for (String k : new String[]{"c1", "c2", "c3", "on1"}) {
+        for (String k : new String[]{"c1", "c2", "c3", "c4", "c5", "on1"}) {
             String v = u.getQueryParameter(k);
             if (v != null && v.matches("#[0-9a-fA-F]{6}")) e.putString(k, v);
         }

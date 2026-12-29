@@ -75,9 +75,9 @@ public class BigWidget extends BaseWidget {
             // chaque événement complète cette intention avec son adresse : elle doit donc rester modifiable (Android 12+ l'exige écrit)
             v.setPendingIntentTemplate(R.id.events, PendingIntent.getActivity(c, 1, OpenActivity.open(c, "").setData(null),
                 (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0) | PendingIntent.FLAG_UPDATE_CURRENT));
-        } else if (evs.size() == 1 || evs.size() == 2) for (int i = 0; i < 2; i++) { Days.Event e = evs.get(Math.min(i, evs.size() - 1)); opens(c, v, EVENTS[i * 2], "calendar/" + e.id, e.title); }
+        } else if (evs.size() == 1 || evs.size() == 2) for (int i = 0; i < 2; i++) { Days.Event e = evs.get(Math.min(i, evs.size() - 1)); opens(c, v, EVENTS[i * 2], Days.page(e, m.day(m.sel)), e.title); }
         else for (int i = 0; i < 4; i++) {
-            if (i < evs.size()) opens(c, v, EVENTS[i], "calendar/" + evs.get(i).id, evs.get(i).title);
+            if (i < evs.size()) opens(c, v, EVENTS[i], Days.page(evs.get(i), m.day(m.sel)), evs.get(i).title);
             else opens(c, v, EVENTS[i], "calendar?day=" + day, "Ouvrir le calendrier");
         }
         // boutons : toujours en bas

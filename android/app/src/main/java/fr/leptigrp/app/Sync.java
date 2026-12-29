@@ -6,6 +6,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -49,11 +50,11 @@ final class Sync {
                 // un nouveau jeton a pu arriver pendant la requête : ne pas l'effacer avec la réponse de l'ancien
                 if (token.equals(s.token())) {
                     SharedPreferences.Editor e = s.p.edit();
-                    if (r.optBoolean("linked")) e.putString("events", r.getJSONArray("events").toString()).putLong("synced", System.currentTimeMillis());
+                    if (r.optBoolean("linked")) e.putString("events", events(r)).putLong("synced", System.currentTimeMillis());
                     else { e.remove("token").remove("events").remove("lists").remove("checks"); s.keepWeeks(Collections.emptySet()); }
                     e.apply();
                 }
-            } catch (IOException | JSONException e) { ok = false; }
+            } catch (IOException | JSONException | java.time.DateTimeException e) { ok = false; }
         }
         // 4 × 3 : la semaine d'avant et celle d'après sont prêtes pour les flèches, avec celle affichée
         Set<LocalDate> weeks = new HashSet<>();
@@ -86,15 +87,27 @@ final class Sync {
         return ok;
     }
 
+    /** Événements reçus, anniversaires ajoutés comme des événements annuels */
+    static String events(JSONObject r) throws JSONException {
+        JSONArray out = r.getJSONArray("events"), b = r.optJSONArray("birthdays");
+        for (int i = 0; b != null && i < b.length(); i++) {
+            JSONObject x = b.getJSONObject(i);
+            int year = x.optInt("year");  // sans année : 2000 (bissextile, le 29 février existe)
+            out.put(new JSONObject().put("id", "birthday").put("title", x.getString("title")).put("scope", "birthday").put("repeat", "year").put("born", year)
+                .put("day", LocalDate.of(year > 0 ? year : 2000, x.getInt("month"), x.getInt("day")).toString()));
+        }
+        return out.toString();
+    }
+
     /** Événements d'une autre semaine, si ceux qu'on a datent de plus de `age` ms ; false = pas de réseau */
     static boolean week(Store s, LocalDate from, long age) {
         String token = s.token();
         if (token == null || Math.abs(System.currentTimeMillis() - s.weekAt(from)) <= age) return true;
         try {
             JSONObject r = new JSONObject(rpc("widget_events", new JSONObject().put("p_token", token).put("p_from", from.toString())));
-            if (token.equals(s.token()) && r.optBoolean("linked")) s.saveWeek(from, r.getJSONArray("events").toString());
+            if (token.equals(s.token()) && r.optBoolean("linked")) s.saveWeek(from, events(r));
             return true;
-        } catch (IOException | JSONException e) { return false; }
+        } catch (IOException | JSONException | java.time.DateTimeException e) { return false; }
     }
 
     /** Envoie les coches faites sur le widget, puis relit les pense-bêtes. Un seul envoi à la fois : l'ordre des coches est gardé. */

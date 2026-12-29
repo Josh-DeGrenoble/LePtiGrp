@@ -32,7 +32,7 @@ final class Draw {
     private final float W, H;
     private final boolean dark, glass;
     private final int today;
-    private final int bg, surface, text, muted, solo, c1, c2, c3, on1, danger;
+    private final int bg, surface, text, muted, solo, c1, c2, c3, c4, c5, on1, danger;
     private final Typeface bold;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final TextPaint t = new TextPaint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
@@ -57,6 +57,8 @@ final class Draw {
         int a = s.color("c2", "#2f7d5b"), b = s.color("c3", "#d4901a");
         boolean lift = glass && dark;  // traits et points éclaircis : visibles sur une photo sombre
         c2 = lift ? mix(a, Color.WHITE, .6f) : a; c3 = lift ? mix(b, Color.WHITE, .75f) : b;
+        int f = s.color("c4", "#8a5a36"), g = s.color("c5", "#8b94a3");
+        c4 = lift ? mix(f, Color.WHITE, .6f) : f; c5 = lift ? mix(g, Color.WHITE, .6f) : g;
         solo = lift ? mix(c1, Color.WHITE, .6f) : c1; on1 = s.color("on1", "#ffffff");
         today = glass ? text : c1;  // sur une photo, la couleur de l'appli ne se lit pas toujours
         bold = x.getResources().getFont(R.font.sora_bold);
@@ -545,7 +547,7 @@ final class Draw {
         }
         return d.getDayOfWeek().getDisplayName(TextStyle.NARROW, fr).toUpperCase(fr);
     }
-    private int color(Days.Event e) { return e.refused ? danger : e.scope.equals("conv") ? c2 : e.scope.equals("friends") ? c3 : solo; }
+    private int color(Days.Event e) { return e.refused ? danger : e.scope.equals("conv") ? c2 : e.scope.equals("friends") ? c3 : e.scope.equals("birthday") ? c4 : e.scope.equals("holiday") ? c5 : solo; }
 
     /** Points et traits sous les jours, comme sur l'accueil */
     private void marks(Model m, float left, float cw, float y) {

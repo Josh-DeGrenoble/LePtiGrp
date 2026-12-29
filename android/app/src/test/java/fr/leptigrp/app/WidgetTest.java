@@ -36,7 +36,7 @@ public class WidgetTest {
     private Store s;
     private static final String TOKEN = "ab".repeat(32);
 
-    @Before public void setup() { c = ApplicationProvider.getApplicationContext(); s = new Store(c); s.p.edit().clear().commit(); }
+    @Before public void setup() { c = ApplicationProvider.getApplicationContext(); s = new Store(c); s.p.edit().clear().commit(); Holidays.on = false; }
 
     private static String day(int i) { return LocalDate.now().plusDays(i).toString(); }
     private static String ev(String id, String title, int day, Integer end, String time, String scope, boolean refused) {
@@ -156,6 +156,29 @@ public class WidgetTest {
         assertTrue(l.canScrollList(1)); l.scrollListBy(first.getHeight()); assertFalse(l.canScrollList(1));
         fill = null;
         assertNull(rows.getViewAt(3));
+    }
+    @Test public void anniversairesEtFetes() throws Exception {
+        link("&theme=light&c5=%23112233"); data();
+        assertEquals(0xff112233, s.color("c5", "#8b94a3"));
+        LocalDate d = LocalDate.now();
+        org.json.JSONObject r = new org.json.JSONObject("{\"linked\":true,\"events\":[" + ev("e1", "Raclette", 0, null, "19:30", "conv", false) + "],\"birthdays\":[{\"day\":" + d.getDayOfMonth() + ",\"month\":" + d.getMonthValue() + ",\"year\":1990,\"title\":\"Mon anniversaire\"},"
+            + "{\"day\":" + d.getDayOfMonth() + ",\"month\":" + d.getMonthValue() + ",\"year\":null,\"title\":\"Anniv de Léa\"}]}");
+        s.p.edit().putString("events", Sync.events(r)).commit();
+        java.util.List<Days.Event> evs = Days.on(new Model(s, 3).events, d);
+        assertEquals(3, evs.size()); assertEquals("Mon anniversaire", evs.get(0).title); assertEquals((d.getYear() - 1990) + " ans", Days.when(evs.get(0), d)); assertEquals("", Days.when(evs.get(1), d));
+        View v = show(new BigWidget(), 3, 380, 252, "grand-anniversaire");
+        assertEquals("calendar?day=" + d, url(v, R.id.e0)); assertEquals("calendar/e1", url(v, R.id.e2));
+        // serveur pas encore à jour (widget.sql) : les événements seuls
+        r.remove("birthdays"); assertEquals(r.getJSONArray("events").toString(), Sync.events(r));
+        // prochaine fête, après les événements du jour
+        Holidays.on = true;
+        Days.Event h = Holidays.between(d.plusDays(1), d.plusDays(120)).get(0);
+        int at = (int) (h.day.toEpochDay() - d.toEpochDay());
+        s.p.edit().putString("events", "[" + ev("e1", "Courses", at, null, "10:00", "solo", false) + "]").commit();
+        s.saveWeek(d.plusDays(Math.floorDiv(at, 7) * 7L), "[" + ev("e1", "Courses", at, null, "10:00", "solo", false) + "]");
+        s.select(3, at);
+        v = show(new BigWidget(), 3, 380, 252, "grand-fete");
+        assertEquals("calendar/e1", url(v, R.id.e0)); assertEquals("calendar?day=" + h.day, url(v, R.id.e2)); assertEquals(h.title, v.findViewById(R.id.e2).getContentDescription());
     }
     @Test public void semaines() throws Exception {
         link("&theme=light"); data();

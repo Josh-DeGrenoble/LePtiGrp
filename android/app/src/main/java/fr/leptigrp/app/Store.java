@@ -170,8 +170,8 @@ final class Store {
     List<Days.Event> week(LocalDate from) {
         if (hasWeek(from)) return events(WEEK + from);
         Map<String, Days.Event> known = new LinkedHashMap<>();
-        for (Days.Event e : events()) known.put(e.id, e);
-        for (String k : p.getAll().keySet()) if (k.startsWith(WEEK)) for (Days.Event e : events(k)) known.putIfAbsent(e.id, e);
+        for (Days.Event e : events()) known.put(e.id + e.title, e);
+        for (String k : p.getAll().keySet()) if (k.startsWith(WEEK)) for (Days.Event e : events(k)) known.putIfAbsent(e.id + e.title, e);
         return new ArrayList<>(known.values());
     }
     /** Oublie toutes les semaines sauf celles-ci */
@@ -191,7 +191,7 @@ final class Store {
                 Days.Event e = new Days.Event();
                 e.id = o.getString("id"); e.title = o.getString("title"); e.day = date(o, "day"); e.end = date(o, "end_day");
                 e.time = str(o, "at_time"); e.repeat = str(o, "repeat"); e.until = date(o, "repeat_until");
-                e.scope = o.optString("scope", "solo"); e.refused = o.optBoolean("refused");
+                e.scope = o.optString("scope", "solo"); e.refused = o.optBoolean("refused"); e.born = o.optInt("born");
                 out.add(e);
             }
         } catch (JSONException | RuntimeException e) { return new ArrayList<>(); }

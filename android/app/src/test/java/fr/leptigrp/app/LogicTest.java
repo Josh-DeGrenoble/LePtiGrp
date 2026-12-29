@@ -29,6 +29,28 @@ public class LogicTest {
         assertTrue(on(ev("2026-12-18", "2026-12-20", null, "week", null), "2026-12-27"));  // week-end récurrent, 3e jour
     }
 
+    private static String holiday(String day) {
+        List<Days.Event> l = Holidays.between(LocalDate.parse(day), LocalDate.parse(day));
+        return l.isEmpty() ? null : l.get(0).title;
+    }
+    @Test public void joursFeriesEtFetes() {
+        Holidays.on = true;
+        // mêmes dates que src/lib/holidays.test.ts
+        for (String d : new String[]{"2024-03-31", "2025-04-20", "2026-04-05", "2027-03-28", "2038-04-25"}) assertEquals(LocalDate.parse(d), Holidays.easter(Integer.parseInt(d.substring(0, 4))));
+        assertEquals("Ascension", holiday("2027-05-06")); assertEquals("Lundi de Pentecôte", holiday("2027-05-17")); assertEquals("Mardi gras", holiday("2027-02-09"));
+        assertEquals("Fête des mères", holiday("2026-05-31")); assertEquals("Fête des mères", holiday("2023-06-04")); assertEquals("Pentecôte", holiday("2023-05-28"));
+        assertEquals("Fête des pères", holiday("2027-06-20")); assertEquals("Fête des grands-mères", holiday("2026-03-01")); assertNull(holiday("2026-12-26"));
+        assertEquals(2, Holidays.between(LocalDate.parse("2026-12-29"), LocalDate.parse("2027-01-04")).size());  // deux années
+        assertEquals(24, Holidays.between(LocalDate.parse("2027-01-01"), LocalDate.parse("2027-12-31")).size());
+    }
+    @Test public void anniversaires() {
+        Days.Event b = ev("1992-02-29", null, null, "year", null);
+        b.id = "birthday"; b.born = 1992;
+        assertTrue(on(b, "2027-02-28")); assertFalse(on(b, "2028-02-28")); assertTrue(on(b, "2028-02-29"));
+        assertEquals("35 ans", Days.when(b, LocalDate.parse("2027-02-28"))); assertEquals("calendar?day=2027-02-28", Days.page(b, LocalDate.parse("2027-02-28")));
+        b.born = 0; assertEquals("", Days.when(b, LocalDate.parse("2027-02-28")));
+    }
+
     @Test public void traitsEtHeures() {
         Days.Event past = ev("2026-12-20", "2026-12-27", null, null, null), ski = ev("2026-12-27", "2027-01-05", null, null, null);
         List<Days.Bar> b = Days.bars(Arrays.asList(ski, past, ev("2026-12-27", "2026-12-28", null, null, null)), SAT);

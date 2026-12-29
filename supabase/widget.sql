@@ -1,6 +1,6 @@
--- LePtiGrp - Widgets Android : événements des 7 prochains jours et pense-bêtes choisis, avec un jeton dédié.
+-- LePtiGrp - Widgets Android : événements, anniversaires et pense-bêtes choisis, avec un jeton dédié.
 -- Le widget n'a ni le mot de passe, ni la session, ni les clés de chiffrement. Son jeton permet seulement de :
---   lire ces événements (widget_events), lire les pense-bêtes choisis pour un widget (widget_lists),
+--   lire les événements d'une semaine et les anniversaires de mon calendrier (widget_events), lire les pense-bêtes choisis pour un widget (widget_lists),
 --   y cocher ou décocher MES prises (widget_check). Rien d'autre : ni ajouter, ni modifier, ni supprimer, ni voir les autres listes.
 -- Seule l'empreinte du jeton est gardée en base. À lancer après security2.sql (relançable sans risque).
 
@@ -33,7 +33,8 @@ returns void language sql security definer set search_path = public as $$
   delete from widget_tokens where user_id = auth.uid()
 $$;
 
--- Événements visibles par le propriétaire du jeton entre p_from et p_from + 6 jours (récurrents : le widget calcule les dates)
+-- Événements visibles par le propriétaire du jeton entre p_from et p_from + 6 jours (récurrents : le widget calcule les dates).
+-- « birthdays » : le mien et ceux des amis qui l'ont rendu visible (même règle que birthdays.sql) ; à part des événements, les anciennes versions du widget les ignorent
 create or replace function public.widget_events(p_token text, p_from date)
 returns jsonb language plpgsql stable security definer set search_path = public as $$
 declare me uuid;
@@ -44,7 +45,7 @@ begin
     select jsonb_agg(jsonb_build_object(
       'id', e.id, 'title', e.title, 'day', e.day, 'end_day', e.end_day, 'at_time', to_char(e.at_time, 'HH24:MI'),
       'repeat', e.repeat, 'repeat_until', e.repeat_until,
-      'scope', case when e.conversation_id is not null then 'conv' when cardinality(e.participants) > 1 then 'friends' else 'solo' end,
+      'scope', case when e.is_birthday then 'birthday' when e.conversation_id is not null then 'conv' when cardinality(e.participants) > 1 then 'friends' else 'solo' end,
       'refused', exists (select 1 from event_replies r where r.event_id = e.id and r.user_id = me and not r.going)
     ) order by e.day, e.at_time nulls first)
     from events e
@@ -53,6 +54,13 @@ begin
       and e.day <= p_from + 6
       and case when e.repeat is null then coalesce(e.end_day, e.day) >= p_from
                else e.repeat_until is null or e.repeat_until + (coalesce(e.end_day, e.day) - e.day) >= p_from end
+  ), '[]'::jsonb), 'birthdays', coalesce((
+    select jsonb_agg(jsonb_build_object('day', b.day, 'month', b.month, 'year', b.year,
+             'title', case when b.user_id = me then 'Mon anniversaire'
+                           else 'Anniv ' || case when p.display_name ~* '^\s*[aeiouyàâäéèêëîïôöùûüh]' then 'd''' else 'de ' end || p.display_name end)
+             order by b.month, b.day, p.display_name)
+      from birthdays b join profiles p on p.id = b.user_id
+     where b.user_id = me or (b.visible and exists (select 1 from friendships f where f.user_id = me and f.friend_id = b.user_id))
   ), '[]'::jsonb));
 end $$;
 
