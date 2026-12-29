@@ -1,7 +1,6 @@
 import { Fragment, useRef, useState, type CSSProperties } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { IconBell, IconDown, IconPlus, IconSun } from './Icons'
-import { ReminderSheet } from './ReminderSheet'
+import { IconDown, IconPlus, IconSun } from './Icons'
 import { ToolIcon } from './ToolIcon'
 import { useBackClose } from '../lib/backClose'
 import { TOOLS, cachedTools, loadTools, ymdOf, type ToolItem, type ToolKind } from '../lib/tools'
@@ -9,7 +8,7 @@ import { TOOLS, cachedTools, loadTools, ymdOf, type ToolItem, type ToolKind } fr
 const KINDS: ToolKind[] = ['calendar', 'notes', 'accounts', 'polls', 'santa']  // ordre du menu ; la météo vient juste après le calendrier
 
 /**
- * Flèche ▽ de l'en-tête : menu des outils (calendrier, météo, pense-bête, comptes, sondage, rappel).
+ * Flèche ▽ de l'en-tête : menu des outils (calendrier, météo, pense-bête, comptes, sondage) ; les rappels se créent avec les événements (CreateSheet).
  * Dans une conversation (`convId`), chaque outil liste aussi ses éléments liés à la conv, et « Nouveau » ouvre la création déjà liée à la conv.
  */
 export function HeaderMenu({ convId }: { convId?: string }) {
@@ -18,7 +17,6 @@ export function HeaderMenu({ convId }: { convId?: string }) {
   const btn = useRef<HTMLButtonElement>(null)
   const [pos, setPos] = useState<CSSProperties | null>(null)
   const [linked, setLinked] = useState<Partial<Record<ToolKind, ToolItem[]>>>({})
-  const [reminder, setReminder] = useState(false)
 
   const open = () => {
     const r = btn.current!.getBoundingClientRect()
@@ -65,9 +63,7 @@ export function HeaderMenu({ convId }: { convId?: string }) {
         </div>
         {k === 'calendar' && <div className="hmenu-group"><button className="hmenu-item" onClick={() => go('/meteo')}><IconSun size={22} /><span>Météo</span></button></div>}
         </Fragment>)}
-        <button className="hmenu-item" onClick={() => { close(); setReminder(true) }}><IconBell /><span>Rappel</span></button>
       </div>
     </>}
-    <ReminderSheet open={reminder} onClose={() => setReminder(false)} convId={convId} />
   </>
 }

@@ -27,7 +27,6 @@ import { AppLogo } from '../components/AppLogo'
 import { AdminBadge } from '../components/AnnouncementCard'
 import type { Announcement } from '../lib/announcements'
 import { useAnnouncements } from '../lib/useAnnouncements'
-import { ReminderSheet } from '../components/ReminderSheet'
 
 export default function Conversations() {
   const showCal = useHomeCalendar()
@@ -35,16 +34,18 @@ export default function Conversations() {
   const [convs, setConvs] = useState<ConvSummary[]>(cachedConversations)
   const sizes = useConvSizes(convs)
   const [loaded, setLoaded] = useState(false)
-  // boutons du widget Android : /?rappel=AAAA-MM-JJ et /?photo=1 ouvrent la pop-up, puis l'adresse redevient l'accueil
+  // boutons du widget Android : /?rappel=AAAA-MM-JJ ouvre la création sur « Rappel perso », /?photo=1 l'appareil photo ;
+  // l'adresse redevient l'accueil, qui reste dessous pour le retour
+  const nav = useNavigate()
   const [params, setParams] = useSearchParams()
-  const [remindDay, setRemindDay] = useState<string | null>(null)
   const [camera, setCamera] = useState(false)
   useEffect(() => {
     const day = params.get('rappel')
     if (day === null && !params.has('photo')) return
-    if (day !== null) setRemindDay(day); else setCamera(true)
     setParams({}, { replace: true })
-  }, [params, setParams])
+    if (day !== null) nav(`/calendar/new?${new URLSearchParams({ type: 'rappel', day })}`, { state: { from: '/', root: '/' } })
+    else setCamera(true)
+  }, [params, setParams, nav])
   const [selected, setSelected] = useState<ConvSummary | null>(null)
 
   // Photos / vidéos pas encore ouvertes : bouton sur la ligne de la conv (façon Snap)
@@ -177,9 +178,8 @@ export default function Conversations() {
       </section>}
       {q && shown.length === 0 && !official && <p className="empty">Aucune discussion trouvée.</p>}
       <Link to="/new" className="fab home-plus" aria-label="Nouveau groupe"><IconPlus size={32} /></Link>
-      <Link to="/calendar/new" state={{ from: '/', root: '/' }} className="fab event-fab" aria-label="Nouvel événement"><IconCalendarPlus size={28} /></Link>
+      <Link to="/calendar/new" state={{ from: '/', root: '/' }} className="fab event-fab" aria-label="Nouvel événement ou rappel"><IconCalendarPlus size={28} /></Link>
       <HomeCamera convs={convs} me={me} ask={camera} onAsked={() => setCamera(false)} />
-      {remindDay !== null && <ReminderSheet open day={remindDay} onClose={() => setRemindDay(null)} />}
       <SnapViewer snaps={snaps} onClose={() => setSnaps(null)} />
 
       <Sheet open={!!selected} onClose={() => setSelected(null)} title={selected?.name ?? ''}>
