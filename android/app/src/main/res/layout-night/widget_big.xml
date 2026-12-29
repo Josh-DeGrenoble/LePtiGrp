@@ -34,11 +34,6 @@
                     <FrameLayout android:id="@+id/e3" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
                 </LinearLayout>
             </LinearLayout>
-            <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:paddingLeft="12dp" android:paddingRight="12dp">
-                <FrameLayout android:id="@+id/m0" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:visibility="gone" />
-                <FrameLayout android:id="@+id/m1" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:visibility="gone" />
-                <FrameLayout android:id="@+id/m2" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:visibility="gone" />
-            </LinearLayout>
             <ListView android:id="@+id/events" android:layout_width="match_parent" android:layout_height="match_parent" android:divider="@null" android:dividerHeight="0dp" android:listSelector="@android:color/transparent" android:scrollbars="vertical" android:fadeScrollbars="false" android:scrollbarSize="11dp" android:scrollbarStyle="insideOverlay" android:scrollbarThumbVertical="@drawable/scroll" android:visibility="gone" />
         </FrameLayout>
         <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="38" android:orientation="horizontal" android:paddingLeft="12dp" android:paddingRight="12dp">

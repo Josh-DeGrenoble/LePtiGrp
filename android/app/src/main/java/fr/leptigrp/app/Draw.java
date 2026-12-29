@@ -139,20 +139,19 @@ final class Draw {
 
         float line = ROW * unit, half = w / 2, mids = (y3 + y4) / 2;
         List<Days.Event> evs = Days.on(m.events, d);
-        boolean empty = m.linked && !m.loading && evs.isEmpty();
         if (!m.linked) put("Touche ici pour relier ton compte", half, mids + 5, 14, Typeface.DEFAULT_BOLD, text, Paint.Align.CENTER);
-        else if (evs.isEmpty()) { if (m.loading) put("Chargement…", 16, mids + 5, 14, Typeface.DEFAULT, muted, Paint.Align.LEFT); }
+        else if (evs.isEmpty()) put(m.loading ? "Chargement…" : "Rien de prévu ce jour", 16, mids + 5, 14, Typeface.DEFAULT, muted, Paint.Align.LEFT);
         else if (evs.size() == 1) event(evs.get(0), d, 16, w - 16, mids, "");
         else if (evs.size() == 2) for (int i = 0; i < 2; i++) event(evs.get(i), d, 16, w - 16, mids + line * (i - .5f), "");
         else if (evs.size() <= VISIBLE) for (int i = 0; i < evs.size(); i++) event(evs.get(i), d, i % 2 == 0 ? 16 : half + 7, i % 2 == 0 ? half - 7 : w - 16, mids + line * (i / 2 - .5f), "");
 
-        // créer un événement, un rappel, ou prendre une photo : toujours là, plus grands si rien n'est prévu
-        float top = empty ? y3 + 8 * unit : y4 + 2 * unit, bottom = 244 * unit, r = empty ? 18 : (bottom - top) / 2, bw = (w - 30 - 14) / 3;
+        // créer un événement, un rappel, ou prendre une photo : toujours là
+        float top = y4 + 2 * unit, bottom = 244 * unit, r = (bottom - top) / 2, bw = (w - 30 - 14) / 3;
         int[] icons = {R.drawable.ic_event, R.drawable.ic_remind, R.drawable.ic_photo};
         for (int i = 0; i < 3; i++) {
             float x = 15 + i * (bw + 7);
             p.setColor(surface); c.drawRoundRect(x, top, x + bw, bottom, r, r, p);
-            line(icons[i], x + bw / 2, (top + bottom) / 2, empty ? 27 : 21, text);
+            line(icons[i], x + bw / 2, (top + bottom) / 2, 21, text);
         }
     }
     /** Journée chargée : une ligne de la liste qui défile (2 événements), à la même échelle que big() */
@@ -337,6 +336,14 @@ final class Draw {
         }
         Forecast.Day d = s.day(m);
         float top = 46 * u, bottom = 121 * u;
+        // jour d'avant, jour d'après
+        float ay = (top + bottom) / 2;
+        for (int side = -1; side <= 1; side += 2) {
+            if (m.sel + side < 0 || m.sel + side >= Forecast.DAYS) continue;
+            float x = w / 2 + side * w * .447f;
+            p.setColor(surface); c.drawRoundRect(x - 10.5f, ay - 18, x + 10.5f, ay + 18, 10.5f, 10.5f, p);
+            arrow(x, ay, 4.5f, side, text);
+        }
         if (d == null || r == null) put(s.forecast == null ? "La météo arrive…" : "Pas encore de prévision", w / 2, (top + bottom) / 2 + 5, 14, Typeface.DEFAULT, muted, Paint.Align.CENTER);
         else if (s.tab == MeteoWidget.SUN) sunArc(d, s.now(m), top, bottom);
         else hours(d, s.tab, (int) Math.floor(s.now(m)), top, bottom);
@@ -391,13 +398,13 @@ final class Draw {
         // comme dans l'appli : la température occupe toute la hauteur, au moins 6° d'écart ; le vent part de 0
         double half = Math.max(6, max - min) / 2, mid = (min + max) / 2, lo = temp ? mid - half : 0, hi = temp ? mid + half : rain ? 100 : Math.max(30, max);
         int col = rain ? 0xff3b82f6 : temp ? dark ? 0xfff59e0b : 0xffe08a00 : dark ? 0xff2dd4bf : 0xff0f9488;
-        float hour = bottom - 2, bot = hour - (temp ? 32 : 14), up = top + 14, step = (w - 24) / 24;
-        if (now >= 0) { p.setColor(muted); p.setAlpha(120); c.drawRect(12 + (now + .5f) * step - .7f, top + 2, 12 + (now + .5f) * step + .7f, bot + 3, p); }
+        float hour = bottom - 2, bot = hour - (temp ? 32 : 14), up = top + 14, x0 = w * .1f, step = (w - 2 * x0) / 24;
+        if (now >= 0) { p.setColor(muted); p.setAlpha(120); c.drawRect(x0 + (now + .5f) * step - .7f, top + 2, x0 + (now + .5f) * step + .7f, bot + 3, p); }
         Path line = new Path();
         float first = -1, last = 0;
         float[] y = new float[24];
         for (int i = 0; i < 24; i++) {
-            float x = 12 + (i + .5f) * step;
+            float x = x0 + (i + .5f) * step;
             if (Double.isNaN(v[i])) { y[i] = Float.NaN; continue; }
             y[i] = bot - (float) ((v[i] - lo) / (hi - lo)) * (bot - up);
             if (rain) {
@@ -419,20 +426,20 @@ final class Draw {
             stroke(col, 2.8f); p.setStrokeJoin(Paint.Join.ROUND); c.drawPath(line, p); p.setStyle(Paint.Style.FILL);
         }
         for (int i = 1; i < 24; i += 3) {
-            float x = 12 + (i + .5f) * step;
+            float x = x0 + (i + .5f) * step;
             put(i + " h", x, hour, 11, Typeface.DEFAULT, muted, Paint.Align.CENTER);
             if (temp && d.sky[i] != null) icon(d.sky[i], x - 10, bot + 1, 20);
             if (!Float.isNaN(y[i]) && (now < 0 || Math.abs(i - now) > 1) && (!rain || v[i] >= 20)) put(Math.round(v[i]) + (temp ? "°" : ""), x, y[i] - 5, 12, Typeface.DEFAULT_BOLD, text, Paint.Align.CENTER);
         }
-        if (now >= 0 && !rain && !Float.isNaN(y[now])) dot(12 + (now + .5f) * step, y[now], 4.5f, col);
+        if (now >= 0 && !rain && !Float.isNaN(y[now])) dot(x0 + (now + .5f) * step, y[now], 4.5f, col);
     }
     /** Course du soleil : la courbe prend la couleur du ciel à chaque heure, le soleil est à sa place du moment */
     private void sunArc(Forecast.Day d, double now, float top, float bottom) {
         int a = d.sunrise, b = d.sunset;
         if (a < 0 || b <= a) { put("Pas de lever ni de coucher", w / 2, (top + bottom) / 2 + 5, 14, Typeface.DEFAULT, muted, Paint.Align.CENTER); return; }
         int[] sky = {0xfff59e0b, 0xfffcd34d, 0xff94a3b8, 0xff64748b};
-        float base = bottom - 18, high = base - top - 8, x0 = 34, len = w - 2 * x0;
-        p.setColor(muted); p.setAlpha(100); c.drawRect(14, base - .5f, w - 14, base + .5f, p);
+        float base = bottom - 18, high = base - top - 8, edge = w * .1f + 2, x0 = edge + 22, len = w - 2 * x0;
+        p.setColor(muted); p.setAlpha(100); c.drawRect(edge, base - .5f, w - edge, base + .5f, p);
         for (int i = 0; i < 24; i++) {
             float from = (Math.max(a, i * 60) - a) / (float) (b - a), to = (Math.min(b, i * 60 + 60) - a) / (float) (b - a);
             if (to <= from || d.sky[i] == null) continue;
@@ -454,7 +461,7 @@ final class Draw {
         }
         float at = (float) ((now * 60 - a) / (b - a));
         if (now >= 0 && at > 0 && at < 1) dot(x0 + len * at, base - (float) Math.sin(at * Math.PI) * high, 7.5f, 0xfffbbf24);
-        put(clock(a), 14, bottom - 2, 12, Typeface.DEFAULT_BOLD, text, Paint.Align.LEFT); put(clock(b), w - 14, bottom - 2, 12, Typeface.DEFAULT_BOLD, text, Paint.Align.RIGHT);
+        put(clock(a), edge, bottom - 2, 12, Typeface.DEFAULT_BOLD, text, Paint.Align.LEFT); put(clock(b), w - edge, bottom - 2, 12, Typeface.DEFAULT_BOLD, text, Paint.Align.RIGHT);
         String[] names = {"Soleil", "Éclaircies", "Nuages"};
         t.setTextSize(11); t.setTypeface(glass ? MEDIUM : Typeface.DEFAULT);
         float x = w / 2 - (t.measureText(String.join("", names)) + 3 * 11 + 2 * 9) / 2;

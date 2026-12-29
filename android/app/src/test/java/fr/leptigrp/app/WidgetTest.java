@@ -120,11 +120,10 @@ public class WidgetTest {
         s.select(3, 3);  // 2 événements : l'un au-dessus de l'autre
         v = show(new BigWidget(), 3, 380, 252, "grand-2");
         assertEquals("calendar/e3", url(v, R.id.e0)); assertEquals("calendar/e4", url(v, R.id.e2));
-        assertEquals(View.GONE, v.findViewById(R.id.m0).getVisibility());
         s.select(3, 6);
         v = show(new BigWidget(), 3, 380, 252, "grand-vide");
-        assertEquals("calendar/new?day=" + day(6), url(v, R.id.m0)); assertEquals("?rappel=" + day(6), url(v, R.id.m1)); assertEquals("?photo=1", url(v, R.id.m2));
-        assertEquals(View.GONE, v.findViewById(R.id.e0).getVisibility());
+        assertEquals("calendar/new?day=" + day(6), url(v, R.id.n0)); assertEquals("calendar?day=" + day(6), url(v, R.id.e0));
+        assertEquals("Rien de prévu ce jour", v.findViewById(R.id.e0).getContentDescription());
         s.select(3, 5);  // 3 événements : 2 colonnes
         v = show(new BigWidget(), 3, 380, 252, "grand-choisi");
         assertEquals("calendar/e7", url(v, R.id.e2)); assertEquals("calendar?day=" + day(5), url(v, R.id.e3));
@@ -162,7 +161,7 @@ public class WidgetTest {
         link("&theme=light"); data();
         s.select(3, 7);  // pas encore reçue : on le dit, sans écrire que rien n'est prévu
         View v = show(new BigWidget(), 3, 380, 252, "grand-attente");
-        assertTrue(new Model(s, 3, true).loading); assertEquals(View.GONE, v.findViewById(R.id.m0).getVisibility());
+        assertTrue(new Model(s, 3, true).loading); assertEquals("Chargement", v.findViewById(R.id.e0).getContentDescription());
         s.saveWeek(LocalDate.now().plusDays(7), "[" + ev("n1", "Dentiste", 7, null, "09:15", "solo", false) + "," + ev("n2", "Week-end à Lyon", 11, 14, null, "friends", false) + "]");
         v = show(new BigWidget(), 3, 380, 252, "grand-suivante");
         assertEquals("calendar/n1", url(v, R.id.e0)); assertEquals(View.VISIBLE, v.findViewById(R.id.back).getVisibility());
@@ -363,6 +362,9 @@ public class WidgetTest {
         View v = show(new MeteoWidget(), id, 380, 166, "meteo-pluie");
         assertEquals("meteo/" + day(0), url(v, R.id.chart));
         assertTrue(String.valueOf(v.findViewById(R.id.chart).getContentDescription()).startsWith("Pluie : "));
+        // flèches : pas de jour avant aujourd'hui, ni après le 14e
+        assertEquals(View.INVISIBLE, v.findViewById(R.id.prev).getVisibility());
+        assertEquals(new Model(s, id).date(1), v.findViewById(R.id.next).getContentDescription());
         String[] order = {"Pluie", "Soleil", "Température", "Vent"};
         for (int i = 0; i < 4; i++) {
             touch(id, "tab", i); assertEquals(i, s.tab(id)); assertEquals(order[i], MeteoWidget.TABS[i]);
@@ -390,6 +392,7 @@ public class WidgetTest {
         assertEquals(13, s.selected(id)); assertEquals(MeteoWidget.MAIN, s.screen(id));
         v = show(new MeteoWidget(), id, 380, 166, "meteo-jour-13");  // pas encore de risque de pluie si loin
         assertEquals("meteo/" + day(13), url(v, R.id.chart));
+        assertEquals(View.INVISIBLE, v.findViewById(R.id.next).getVisibility()); assertEquals(new Model(s, id).date(12), v.findViewById(R.id.prev).getContentDescription());
         touch(id, "tab", MeteoWidget.TEMP); show(new MeteoWidget(), id, 380, 166, "meteo-jour-13-temp");
         touch(id, "tab", MeteoWidget.RAIN); touch(id, "day", 1);
         show(new MeteoWidget(), id, 380, 166, "meteo-neige"); show(new MeteoWidget(), id, 390, 230, "meteo-haut");

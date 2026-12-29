@@ -90,6 +90,10 @@ public class MeteoWidget extends BaseWidget {
             sets(c, v, R.id.day, id, "screen", DAYS, m.date(m.sel) + ", changer de jour");
             opens(c, v, R.id.read, "meteo/" + m.day(m.sel), "Ouvrir la météo");
             opens(c, v, R.id.chart, "meteo/" + m.day(m.sel), describe(s, m));
+            for (int k = -1; k <= 1; k += 2) {  // jour d'avant, jour d'après
+                int zone = k < 0 ? R.id.prev : R.id.next, to = m.sel + k;
+                if (to < 0 || to >= Forecast.DAYS) v.setViewVisibility(zone, View.INVISIBLE); else sets(c, v, zone, id, "day", to, m.date(to));
+            }
             for (int i = 0; i < TABS.length; i++) sets(c, v, TAB_ZONES[i], id, "tab", i, TABS[i] + (i == s.tab ? ", affiché" : ""));
         }
     }

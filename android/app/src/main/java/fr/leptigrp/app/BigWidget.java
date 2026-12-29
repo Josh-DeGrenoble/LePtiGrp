@@ -63,11 +63,12 @@ public class BigWidget extends BaseWidget {
         v.setViewVisibility(R.id.back, m.week == 0 ? View.GONE : View.VISIBLE);
 
         List<Days.Event> evs = Days.on(m.events, m.day(m.sel));
-        boolean empty = m.linked && !m.loading && evs.isEmpty(), scrolls = m.linked && evs.size() > Draw.VISIBLE;
+        boolean scrolls = m.linked && evs.size() > Draw.VISIBLE;
         for (int z : EVENTS) v.setViewVisibility(z, View.GONE);
         v.setViewVisibility(R.id.events, scrolls ? View.VISIBLE : View.GONE);
         // une ligne par événement (cases de gauche, sur toute la largeur), 2 colonnes à partir de 3, liste qui défile à partir de 5
         if (!m.linked) for (int i = 0; i < 4; i += 2) opens(c, v, EVENTS[i], "widget?new=1", "Relier mon compte");
+        else if (evs.isEmpty()) for (int i = 0; i < 4; i += 2) opens(c, v, EVENTS[i], "calendar?day=" + day, m.loading ? "Chargement" : "Rien de prévu ce jour");
         else if (scrolls) {
             // l'adresse change avec le jour : la liste repart du début
             v.setRemoteAdapter(R.id.events, new Intent(c, ListService.class).setData(Uri.parse("widget://events/" + id + "/" + day)));
@@ -75,16 +76,13 @@ public class BigWidget extends BaseWidget {
             v.setPendingIntentTemplate(R.id.events, PendingIntent.getActivity(c, 1, OpenActivity.open(c, "").setData(null),
                 (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0) | PendingIntent.FLAG_UPDATE_CURRENT));
         } else if (evs.size() == 1 || evs.size() == 2) for (int i = 0; i < 2; i++) { Days.Event e = evs.get(Math.min(i, evs.size() - 1)); opens(c, v, EVENTS[i * 2], "calendar/" + e.id, e.title); }
-        else if (!evs.isEmpty()) for (int i = 0; i < 4; i++) {
+        else for (int i = 0; i < 4; i++) {
             if (i < evs.size()) opens(c, v, EVENTS[i], "calendar/" + evs.get(i).id, evs.get(i).title);
             else opens(c, v, EVENTS[i], "calendar?day=" + day, "Ouvrir le calendrier");
         }
-        // boutons : en bas, et jusque sous les jours quand rien n'est prévu
-        int[][] buttons = {{R.id.n0, R.id.m0}, {R.id.n1, R.id.m1}, {R.id.n2, R.id.m2}};
+        // boutons : toujours en bas
+        int[] buttons = {R.id.n0, R.id.n1, R.id.n2};
         String[] pages = {"calendar/new?day=" + day, "?rappel=" + day, "?photo=1"}, names = {"Créer un événement", "Créer un rappel", "Prendre une photo"};
-        for (int i = 0; i < 3; i++) {
-            opens(c, v, buttons[i][0], pages[i], names[i]);
-            if (empty) opens(c, v, buttons[i][1], pages[i], names[i]); else v.setViewVisibility(buttons[i][1], View.GONE);
-        }
+        for (int i = 0; i < 3; i++) opens(c, v, buttons[i], pages[i], names[i]);
     }
 }
