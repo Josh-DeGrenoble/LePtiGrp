@@ -127,7 +127,7 @@ with c(ordre, fichier, type, a, b) as (values
   (25, 'circles.sql',       'fn',     'join_circle', null), (25, 'circles.sql', 'fn', 'circle_can', null),
   (25, 'circles.sql',       'fn',     'rename_circle', null), (25, 'circles.sql', 'fn', 'circle_people', null),
   (25, 'circles.sql',       'src',    'circle_add', 'is_friend'),
-  (25, 'circles.sql',       'fn',     'set_circle_color', null), (25, 'circles.sql', 'src', 'list_circles', 'member_ids'),
+  (25, 'circles.sql',       'fn',     'set_circle_color', null), (25, 'circles.sql', 'src', 'list_circles', 'c.color'),
 
   (26, 'orphans.sql',       'fn',     'admin_orphan_accounts', null), (26, 'orphans.sql', 'fn', 'admin_delete_orphans', null),
   (26, 'orphans.sql',       'src',    'orphan_protected', 'app_admins'), (26, 'orphans.sql', 'fn', 'orphan_candidates', null),
