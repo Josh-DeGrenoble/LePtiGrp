@@ -10,8 +10,10 @@ import org.json.JSONObject;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -35,16 +37,63 @@ final class Store {
     }
 
     /** Jour choisi dans un widget (0 = aujourd'hui) ; revient tout seul à aujourd'hui */
-    int selected(int widget) {
+    int selected(int widget) { int i = offset(widget); return i < 0 || i >= Forecast.DAYS ? 0 : i; }
+    /** Pareil sur le 4 × 3, qui va aussi dans le passé et plus loin */
+    int offset(int widget) {
         LocalDate today = LocalDate.now();
         if (System.currentTimeMillis() - p.getLong("sel_at_" + widget, 0) > BACK_TO_TODAY) return 0;
-        long i = LocalDate.parse(p.getString("sel_" + widget, today.toString())).toEpochDay() - today.toEpochDay();
-        return i < 0 || i >= Days.COUNT ? 0 : (int) i;
+        return (int) (LocalDate.parse(p.getString("sel_" + widget, today.toString())).toEpochDay() - today.toEpochDay());
     }
     void select(int widget, int day) {
         p.edit().putString("sel_" + widget, LocalDate.now().plusDays(day).toString()).putLong("sel_at_" + widget, System.currentTimeMillis()).apply();
     }
-    void forget(int widget) { p.edit().remove("sel_" + widget).remove("sel_at_" + widget).remove("list_" + widget).remove("list_at_" + widget).apply(); }
+    void forget(int widget) { p.edit().remove("sel_" + widget).remove("sel_at_" + widget).remove("list_" + widget).remove("list_at_" + widget)
+        .remove("tab_" + widget).remove("screen_" + widget).remove("screen_at_" + widget).remove("city_" + widget).apply(); }
+
+    // ---------- Météo détaillée ----------
+    /** key = « latitude,longitude » */
+    static final class City { final String key, name; City(String key, String name) { this.key = key; this.name = name; } }
+
+    /** Villes proposées par le widget : celles envoyées par LePtiGrp, au moins la ville affichée dans l'appli */
+    List<City> cities() {
+        List<City> out = new ArrayList<>();
+        if (!hasCity()) return out;
+        try {
+            JSONArray a = new JSONArray(p.getString("cities", "[]"));
+            for (int i = 0; i < a.length(); i++) { JSONArray x = a.getJSONArray(i); out.add(new City(x.getString(1) + "," + x.getString(2), x.getString(0))); }
+        } catch (JSONException e) { out.clear(); }
+        if (out.isEmpty()) out.add(new City(p.getString("lat", "") + "," + p.getString("lon", ""), p.getString("city", "Ma ville")));
+        return out;
+    }
+    /** Ville choisie dans ce widget, sinon celle de l'appli ; null sans ville */
+    City cityOf(int widget) {
+        List<City> all = cities();
+        for (String k : new String[]{p.getString("city_" + widget, null), p.getString("lat", "") + "," + p.getString("lon", "")})
+            for (City x : all) if (x.key.equals(k)) return x;
+        return all.isEmpty() ? null : all.get(0);
+    }
+    int tab(int widget) { return Math.max(0, Math.min(MeteoWidget.TABS.length - 1, p.getInt("tab_" + widget, 0))); }
+    /** Choix de la ville ou du jour ; laissé ouvert, il se referme à la mise à jour suivante */
+    int screen(int widget) { return System.currentTimeMillis() - p.getLong("screen_at_" + widget, 0) > BACK_TO_TODAY ? MeteoWidget.MAIN : p.getInt("screen_" + widget, MeteoWidget.MAIN); }
+    /** Bouton du widget touché : tab, screen, day ou city. Un jour ou une ville choisis ramènent au graphique. */
+    void meteo(int widget, String what, String value) {
+        SharedPreferences.Editor e = p.edit();
+        if (what.equals("city")) e.putString("city_" + widget, value);
+        else if (what.equals("day")) select(widget, Integer.parseInt(value));
+        else if (what.equals("tab")) e.putInt("tab_" + widget, Integer.parseInt(value));
+        e.putInt("screen_" + widget, what.equals("screen") ? Integer.parseInt(value) : MeteoWidget.MAIN).putLong("screen_at_" + widget, System.currentTimeMillis()).apply();
+    }
+    String forecast(String city) { return p.getString("fc_" + city, null); }
+    long forecastAt(String city) { return p.getLong("fcat_" + city, 0); }
+    void saveForecast(String city, String raw) { p.edit().putString("fc_" + city, raw).putLong("fcat_" + city, System.currentTimeMillis()).apply(); }
+    /** Oublie les prévisions des villes qui ne sont plus proposées */
+    void cleanForecasts() {
+        List<String> keep = new ArrayList<>();
+        for (City x : cities()) keep.add(x.key);
+        SharedPreferences.Editor e = p.edit();
+        for (String k : p.getAll().keySet()) if (k.startsWith("fc_") && !keep.contains(k.substring(3))) e.remove(k).remove("fcat_" + k.substring(3));
+        e.apply();
+    }
 
     // ---------- Pense-bêtes ----------
     static final class Item { long id; String text, qty, cat; boolean mine, done; }
@@ -112,10 +161,31 @@ final class Store {
     private static String str(JSONObject o, String k) { return o.isNull(k) ? null : o.optString(k, null); }
     private static LocalDate date(JSONObject o, String k) { String s = str(o, k); return s == null ? null : LocalDate.parse(s); }
 
-    List<Days.Event> events() {
+    // Autres semaines du 4 × 3 : une réponse par semaine, rangée à son premier jour
+    private static final String WEEK = "ev@", WEEK_AT = "evat@";
+    boolean hasWeek(LocalDate from) { return p.contains(WEEK + from); }
+    long weekAt(LocalDate from) { return p.getLong(WEEK_AT + from, 0); }
+    void saveWeek(LocalDate from, String events) { p.edit().putString(WEEK + from, events).putLong(WEEK_AT + from, System.currentTimeMillis()).apply(); }
+    /** Événements de la semaine ; pas encore reçue : ceux qu'on connaît déjà (les récurrents, par exemple) */
+    List<Days.Event> week(LocalDate from) {
+        if (hasWeek(from)) return events(WEEK + from);
+        Map<String, Days.Event> known = new LinkedHashMap<>();
+        for (Days.Event e : events()) known.put(e.id, e);
+        for (String k : p.getAll().keySet()) if (k.startsWith(WEEK)) for (Days.Event e : events(k)) known.putIfAbsent(e.id, e);
+        return new ArrayList<>(known.values());
+    }
+    /** Oublie toutes les semaines sauf celles-ci */
+    void keepWeeks(Collection<LocalDate> keep) {
+        SharedPreferences.Editor e = p.edit();
+        for (String k : p.getAll().keySet()) if (k.startsWith(WEEK) && !keep.contains(LocalDate.parse(k.substring(WEEK.length())))) e.remove(k).remove(WEEK_AT + k.substring(WEEK.length()));
+        e.apply();
+    }
+
+    List<Days.Event> events() { return events("events"); }
+    private List<Days.Event> events(String key) {
         List<Days.Event> out = new ArrayList<>();
         try {
-            JSONArray a = new JSONArray(p.getString("events", "[]"));
+            JSONArray a = new JSONArray(p.getString(key, "[]"));
             for (int i = 0; i < a.length(); i++) {
                 JSONObject o = a.getJSONObject(i);
                 Days.Event e = new Days.Event();

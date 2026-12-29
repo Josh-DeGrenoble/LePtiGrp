@@ -19,7 +19,7 @@ import java.time.ZoneId;
 public abstract class BaseWidget extends AppWidgetProvider {
     static final String SELECT = "fr.leptigrp.app.SELECT", MIDNIGHT = "fr.leptigrp.app.MIDNIGHT";
     static final int[] DAY_ZONES = {R.id.d0, R.id.d1, R.id.d2, R.id.d3, R.id.d4, R.id.d5, R.id.d6};
-    private static final Class<?>[] ALL = {DayWidget.class, WeekWidget.class, BigWidget.class, ListWidget.class};
+    private static final Class<?>[] ALL = {DayWidget.class, WeekWidget.class, BigWidget.class, ListWidget.class, MeteoWidget.class};
 
     abstract int layout();
     abstract void draw(Draw d, Model m);
@@ -33,7 +33,7 @@ public abstract class BaseWidget extends AppWidgetProvider {
     }
     static void redrawAll(Context c) {
         AppWidgetManager m = AppWidgetManager.getInstance(c);
-        for (BaseWidget w : new BaseWidget[]{new DayWidget(), new WeekWidget(), new BigWidget(), new ListWidget()})
+        for (BaseWidget w : new BaseWidget[]{new DayWidget(), new WeekWidget(), new BigWidget(), new ListWidget(), new MeteoWidget()})
             for (int id : ids(c, w.getClass())) w.redraw(c, m, id);
     }
 
@@ -64,15 +64,20 @@ public abstract class BaseWidget extends AppWidgetProvider {
     }
 
     void redraw(Context c, AppWidgetManager m, int id) {
-        Bundle o = m.getAppWidgetOptions(id);
-        // téléphone à la verticale : largeur mini, hauteur maxi
-        int w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH), h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT);
-        m.updateAppWidget(id, views(c, id, w > 0 ? w : 340, h > 0 ? h : defaultHeight()));
+        int[] s = size(m, id);
+        m.updateAppWidget(id, views(c, id, s[0], s[1]));
     }
+    /** Largeur et hauteur en dp, téléphone à la verticale : largeur mini, hauteur maxi */
+    int[] size(AppWidgetManager m, int id) {
+        Bundle o = m.getAppWidgetOptions(id);
+        int w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH), h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT);
+        return new int[]{w > 0 ? w : 340, h > 0 ? h : defaultHeight()};
+    }
+    Model model(Store s, int id) { return new Model(s, id); }
 
     RemoteViews views(Context c, int id, int w, int h) {
         Store s = new Store(c);
-        Model m = new Model(s, id);
+        Model m = model(s, id);
         RemoteViews v = new RemoteViews(c.getPackageName(), layout());
         String theme = s.look();
         // thème Auto : les deux images, le téléphone affiche la bonne ; sinon la même des deux côtés

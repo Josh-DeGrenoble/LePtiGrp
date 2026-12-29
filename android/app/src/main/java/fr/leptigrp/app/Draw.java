@@ -109,17 +109,21 @@ final class Draw {
     /** Échelle du 4 × 3 : BigWidget en a besoin pour placer l'horloge, qui n'est pas dans l'image */
     static float bigScale(int w, int h) { return Math.min(1.25f, Math.min(w / 320f, h / 236f)); }
 
+    /** Hauteurs du 4 × 3, sur 252 : météo, jours, événements, boutons (mêmes proportions que les zones de widget_big.xml) */
+    private static final float DAYS_Y = 106, EVENTS_Y = 166, BUTTONS_Y = 214, ROW = 23;
+    static final int VISIBLE = 4;  // au-delà, les événements défilent (EventRows)
+
     void big(Model m, LocalTime now) {
         fit(320, 236, 1.25f);
-        float unit = h / 252, y1 = 70 * unit, y2 = 122 * unit, y3 = 190 * unit;  // mêmes proportions que les zones de widget_big.xml
+        float unit = h / 252, y1 = 64 * unit, y2 = DAYS_Y * unit, y3 = EVENTS_Y * unit, y4 = BUTTONS_Y * unit;
         LocalDate d = m.day(m.sel);
         Wx wx = m.weather.days.get(d);
-        float mid = y1 / 2 + 5, bar = y1 + (y2 - y1) / 2;
+        float mid = y1 / 2 + 2, bar = y1 + 17 * unit;
         if (wx != null) {
             float x = w - 16;
             if (!m.cityName.isEmpty()) {  // lieu sous les températures, qui remontent un peu
                 t.setTypeface(Typeface.DEFAULT); t.setTextSize(12);
-                put(TextUtils.ellipsize(m.cityName, t, w / 2 - 24, TextUtils.TruncateAt.END).toString(), x, mid + 22, 12, Typeface.DEFAULT, muted, Paint.Align.RIGHT);
+                put(TextUtils.ellipsize(m.cityName, t, w / 2 - 24, TextUtils.TruncateAt.END).toString(), x, mid + 21, 12, Typeface.DEFAULT, muted, Paint.Align.RIGHT);
                 mid -= 6;
             }
             x -= put(wx.max + "°", x, mid + 10, 28, bold, text, Paint.Align.RIGHT) + 5;
@@ -127,25 +131,70 @@ final class Draw {
             icon(wx, x - 42, mid - 21, 42);
             Wx[] hours = m.weather.hours.get(d);
             if (hours != null) { bar(Wx.segments(hours), 16, w - 16, bar); onBar(m, d, now, Wx.segments(hours), 16, w - 16, bar); }
+        } else if (m.week != 0) {  // semaine passée, ou trop loin pour la météo : la date prend sa place
+            String s = m.date(m.sel);
+            put(s.substring(0, 1).toUpperCase(Locale.FRANCE) + s.substring(1), 16, bar + 8, 20, bold, text, Paint.Align.LEFT);
         } else put(!m.city ? "Touche ici pour choisir ta ville" : "La météo arrive…", w / 2, bar + 5, 14, Typeface.DEFAULT, muted, Paint.Align.CENTER);
-        calendar(m, y2 + (y3 - y2 - 60) / 2 + 3);
+        strip(m, y2 + (y3 - y2 - 60) / 2 + 1);
 
-        float line = 25 * unit, room = h - 6 - y3, ey = y3 + room / 2 - line / 2, half = w / 2;
+        float line = ROW * unit, half = w / 2, mids = (y3 + y4) / 2;
         List<Days.Event> evs = Days.on(m.events, d);
-        if (!m.linked) put("Touche ici pour relier ton compte", half, y3 + room / 2 + 5, 14, Typeface.DEFAULT_BOLD, text, Paint.Align.CENTER);
-        else if (evs.isEmpty()) {  // créer un événement, un rappel, ou prendre une photo
-            float r = Math.min(21, room / 2 - 3), y = y3 + room / 2;
-            int[] icons = {R.drawable.ic_event, R.drawable.ic_remind, R.drawable.ic_photo};
-            float bw = (w - 32 - 20) / 3;
-            for (int i = 0; i < 3; i++) {
-                float x = 16 + i * (bw + 10);
-                p.setColor(surface); c.drawRoundRect(x, y - r, x + bw, y + r, r, r, p);
-                line(icons[i], x + bw / 2, y, 24, text);
-            }
-        } else if (evs.size() == 1) event(evs.get(0), d, 16, w - 16, y3 + room / 2, "");
-        else if (evs.size() == 2) for (int i = 0; i < 2; i++) event(evs.get(i), d, 16, w - 16, ey + line * i, "");
-        else for (int i = 0; i < Math.min(4, evs.size()); i++)  // journée chargée : 2 colonnes
-            event(evs.get(i), d, i % 2 == 0 ? 16 : half + 7, i % 2 == 0 ? half - 7 : w - 16, ey + line * (i / 2), i == 3 && evs.size() > 4 ? "+" + (evs.size() - 4) : "");
+        boolean empty = m.linked && !m.loading && evs.isEmpty();
+        if (!m.linked) put("Touche ici pour relier ton compte", half, mids + 5, 14, Typeface.DEFAULT_BOLD, text, Paint.Align.CENTER);
+        else if (evs.isEmpty()) { if (m.loading) put("Chargement…", 16, mids + 5, 14, Typeface.DEFAULT, muted, Paint.Align.LEFT); }
+        else if (evs.size() == 1) event(evs.get(0), d, 16, w - 16, mids, "");
+        else if (evs.size() == 2) for (int i = 0; i < 2; i++) event(evs.get(i), d, 16, w - 16, mids + line * (i - .5f), "");
+        else if (evs.size() <= VISIBLE) for (int i = 0; i < evs.size(); i++) event(evs.get(i), d, i % 2 == 0 ? 16 : half + 7, i % 2 == 0 ? half - 7 : w - 16, mids + line * (i / 2 - .5f), "");
+
+        // créer un événement, un rappel, ou prendre une photo : toujours là, plus grands si rien n'est prévu
+        float top = empty ? y3 + 8 * unit : y4 + 2 * unit, bottom = 244 * unit, r = empty ? 18 : (bottom - top) / 2, bw = (w - 30 - 14) / 3;
+        int[] icons = {R.drawable.ic_event, R.drawable.ic_remind, R.drawable.ic_photo};
+        for (int i = 0; i < 3; i++) {
+            float x = 15 + i * (bw + 7);
+            p.setColor(surface); c.drawRoundRect(x, top, x + bw, bottom, r, r, p);
+            line(icons[i], x + bw / 2, (top + bottom) / 2, empty ? 27 : 21, text);
+        }
+    }
+    /** Journée chargée : une ligne de la liste qui défile (2 événements), à la même échelle que big() */
+    static Draw eventRow(Context x, Store s, int w, int h, boolean dark, Days.Event a, Days.Event b, LocalDate day) {
+        float k = bigScale(w, h);
+        Draw d = new Draw(x, s, w, Math.round(ROW * h / 252), dark, !s.glass().equals("theme"));
+        d.bitmap.eraseColor(0);
+        d.c.scale(k, k);
+        d.w = d.W / k; d.h = d.H / k;
+        d.event(a, day, 16, d.w / 2 - 7, d.h / 2, "");
+        if (b != null) d.event(b, day, d.w / 2 + 3, d.w - 22, d.h / 2, "");  // place pour la barre de défilement
+        return d;
+    }
+    /** Barre des jours du 4 × 3 : flèches pour changer de semaine, et retour à aujourd'hui comme sur l'accueil */
+    private void strip(Model m, float y) {
+        float left = w * .1f, cw = w * .8f / (m.week == 0 ? 7 : 8), cy = y + 31, r = Math.min(16.5f, cw / 2 - 1.5f);
+        for (int s = -1; s <= 1; s += 2) {
+            float x = w / 2 + s * w * .445f;
+            p.setColor(surface); c.drawRoundRect(x - 11.5f, cy - 16.5f, x + 11.5f, cy + 16.5f, 11.5f, 11.5f, p);
+            arrow(x, cy, 4.5f, s, text);
+        }
+        for (int i = 0; i < 7; i++) {
+            LocalDate d = m.col(i);
+            float cx = left + cw * (i + .5f);
+            boolean on = m.week * 7 + i == m.sel, today = d.equals(m.today);
+            put(name(d), cx, y + 10, 12, on || today ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT, on || today ? this.today : muted, Paint.Align.CENTER);
+            p.setColor(on ? c1 : surface); c.drawCircle(cx, cy, r, p);
+            if (today && !on) { stroke(c1, 2); c.drawCircle(cx, cy, r - 1, p); p.setStyle(Paint.Style.FILL); }
+            put(String.valueOf(d.getDayOfMonth()), cx, cy + 5, 14, bold, on ? on1 : text, Paint.Align.CENTER);
+        }
+        marks(m, left, cw, y + 51);
+        if (m.week == 0) return;
+        float cx = left + cw * 7.5f;
+        p.setColor(c1); p.setShadowLayer(3, 0, 1.5f, 0x55000000); c.drawCircle(cx, cy, r, p); p.clearShadowLayer();
+        arrow(cx, cy, 5.5f, m.week > 0 ? -1 : 1, on1);
+    }
+    /** Chevron : side -1 vers la gauche, 1 vers la droite */
+    private void arrow(float x, float y, float s, int side, int color) {
+        stroke(color, 2.4f); p.setStrokeJoin(Paint.Join.ROUND);
+        Path q = new Path();
+        q.moveTo(x - side * s / 2, y - s); q.lineTo(x + side * s / 2, y); q.lineTo(x - side * s / 2, y + s);
+        c.drawPath(q, p); p.setStyle(Paint.Style.FILL);
     }
     /** Sur la barre météo : un curseur à l'heure actuelle et un point par événement du jour choisi */
     private void onBar(Model m, LocalDate d, LocalTime now, List<Wx.Seg> segs, float x0, float x1, float mid) {
@@ -252,16 +301,200 @@ final class Draw {
                 c.drawRoundRect(cx - 21, y + 16, cx + 21, y + 50, 12, 12, p);
             }
             icon(wx, cx - 17, y + 16, 34);
-            String max = wx.max + "°", min = " " + wx.min + "°";
-            t.setTextSize(12); t.setTypeface(Typeface.DEFAULT_BOLD); float a = t.measureText(max);
-            t.setTypeface(Typeface.DEFAULT); float b = t.measureText(min);
-            float x = cx - (a + b) / 2;
-            put(max, x, y + 63, 12, Typeface.DEFAULT_BOLD, text, Paint.Align.LEFT);
-            put(min, x + a, y + 63, 12, Typeface.DEFAULT, muted, Paint.Align.LEFT);
+            minMax(wx, cx, y + 63, 12);
         }
         marks(m, 8, cw, y + 68);
         // la météo reste lisible sans compte : on signale seulement que les événements manquent
         if (!m.linked) put("Touche pour relier ton compte", w / 2, y + 76, 11, Typeface.DEFAULT_BOLD, today, Paint.Align.CENTER);
+    }
+
+    // ---------- 4 × 2 : météo détaillée ----------
+    private static final int SNOW = 0xff22c1d6;
+    void meteo(Model m, MeteoWidget.State s) {
+        fit(320, 158, 1.25f);
+        float u = h / 166;  // mêmes proportions que les zones de widget_meteo.xml
+        if (s.city == null) { put("Touche ici pour choisir ta ville", w / 2, h / 2 + 5, 14, Typeface.DEFAULT_BOLD, today, Paint.Align.CENTER); return; }
+        if (s.screen != MeteoWidget.MAIN) {
+            boolean cities = s.screen == MeteoWidget.CITIES;
+            float y = (cities ? 25 : 23) * u;
+            put(cities ? "Mes villes" : "Quel jour ?", 17, y + 6, 17, bold, text, Paint.Align.LEFT);
+            pill(w - 58, y - 15, w - 12, y + 15, surface);
+            stroke(text, 2.2f); c.drawLine(w - 40, y - 5, w - 30, y + 5, p); c.drawLine(w - 30, y - 5, w - 40, y + 5, p); p.setStyle(Paint.Style.FILL);
+            if (cities) pickCity(s, u); else pickDay(m, s, u);
+            return;
+        }
+        // ville et jour : deux boutons ; à droite, la valeur du moment
+        float y = 26 * u, x1 = w * .38f, x2 = w * .65f;
+        pill(12, y - 15, x1 - 3, y + 15, surface); pill(x1 + 3, y - 15, x2 - 3, y + 15, surface);
+        pin(25, y); chevron(x1 - 17, y); chevron(x2 - 17, y);
+        label(s.city.name, 36, x1 - 26, y + 5);
+        label(m.sel == 0 ? "Auj." : shortDay(m.day(m.sel)), x1 + 12, x2 - 23, y + 5);
+        String[] r = MeteoWidget.read(s, m);
+        if (r != null) {
+            put(r[0], w - 15, r[1].isEmpty() ? y + 7 : y + 1, 20, bold, text, Paint.Align.RIGHT);
+            t.setTypeface(glass ? MEDIUM : Typeface.DEFAULT); t.setTextSize(11);
+            put(TextUtils.ellipsize(r[1], t, w - 15 - x2 - 2, TextUtils.TruncateAt.END).toString(), w - 15, y + 15, 11, Typeface.DEFAULT, muted, Paint.Align.RIGHT);
+        }
+        Forecast.Day d = s.day(m);
+        float top = 46 * u, bottom = 121 * u;
+        if (d == null || r == null) put(s.forecast == null ? "La météo arrive…" : "Pas encore de prévision", w / 2, (top + bottom) / 2 + 5, 14, Typeface.DEFAULT, muted, Paint.Align.CENTER);
+        else if (s.tab == MeteoWidget.SUN) sunArc(d, s.now(m), top, bottom);
+        else hours(d, s.tab, (int) Math.floor(s.now(m)), top, bottom);
+
+        float ty = 140 * u, tw = (w - 24) / 4;
+        pill(12, ty - 14.5f, w - 12, ty + 14.5f, surface);
+        for (int i = 0; i < 4; i++) {
+            boolean on = i == s.tab;
+            if (on) pill(12 + tw * i, ty - 14.5f, 12 + tw * (i + 1), ty + 14.5f, c1);
+            put(MeteoWidget.TABS[i], 12 + tw * (i + .5f), ty + 4.5f, 12.5f, on ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT, on ? on1 : muted, Paint.Align.CENTER);
+        }
+    }
+    private void pickCity(MeteoWidget.State s, float u) {
+        float cw = (w - 16) / 2;
+        for (int i = 0; i <= s.cities.size() && i < MeteoWidget.MAX_CITIES; i++) {
+            float x = 8 + cw * (i % 2) + 4, y = (46 + 37.5f * (i / 2) + 18.75f) * u, right = x + cw - 8;
+            boolean more = i == s.cities.size(), on = !more && s.cities.get(i).key.equals(s.city.key);
+            pill(x, y - 16.5f, right, y + 16.5f, on ? c1 : surface);
+            Typeface f = on ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT;
+            t.setTypeface(f); t.setTextSize(14);
+            put(TextUtils.ellipsize(more ? "+ Ajouter" : s.cities.get(i).name, t, right - x - 24, TextUtils.TruncateAt.END).toString(), (x + right) / 2, y + 5, 14, f, on ? on1 : more ? muted : text, Paint.Align.CENTER);
+        }
+    }
+    /** 14 jours sur 2 lignes : date, temps, max et min */
+    private void pickDay(Model m, MeteoWidget.State s, float u) {
+        float cw = (w - 20) / 7;
+        for (int i = 0; i < Forecast.DAYS; i++) {
+            LocalDate d = m.day(i);
+            float cx = 10 + cw * (i % 7 + .5f), y = (42 + 60 * (i / 7) + 30) * u - 25;
+            boolean on = i == m.sel, now = i == 0;
+            Typeface f = on || now ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT;
+            String label = name(d) + " " + d.getDayOfMonth();
+            if (on) {
+                t.setTypeface(f); t.setTextSize(12);
+                float half = Math.min(cw / 2, t.measureText(label) / 2 + 6);
+                pill(cx - half, y - 2, cx + half, y + 14, c1);
+            }
+            put(label, cx, y + 10.5f, 12, f, on ? on1 : now ? today : muted, Paint.Align.CENTER);
+            Forecast.Day x = s.forecast == null ? null : s.forecast.days.get(d);
+            if (x == null) { put("–", cx, y + 34, 14, Typeface.DEFAULT, muted, Paint.Align.CENTER); continue; }
+            icon(x.w, cx - 12, y + 15, 24);
+            minMax(x.w, cx, y + 49, 11);
+        }
+    }
+    /** Courbe (température, vent) ou barres (risque de pluie), valeur et heure toutes les 3 h ; `now` = heure en cours ou -1 */
+    private void hours(Forecast.Day d, int tab, int now, float top, float bottom) {
+        double[] v = tab == MeteoWidget.RAIN ? d.rain : tab == MeteoWidget.TEMP ? d.temp : d.wind;
+        double min = Double.MAX_VALUE, max = -Double.MAX_VALUE;
+        for (double n : v) if (!Double.isNaN(n)) { min = Math.min(min, n); max = Math.max(max, n); }
+        if (max < min) { put("Pas encore de prévision", w / 2, (top + bottom) / 2 + 5, 14, Typeface.DEFAULT, muted, Paint.Align.CENTER); return; }
+        boolean temp = tab == MeteoWidget.TEMP, rain = tab == MeteoWidget.RAIN;
+        // comme dans l'appli : la température occupe toute la hauteur, au moins 6° d'écart ; le vent part de 0
+        double half = Math.max(6, max - min) / 2, mid = (min + max) / 2, lo = temp ? mid - half : 0, hi = temp ? mid + half : rain ? 100 : Math.max(30, max);
+        int col = rain ? 0xff3b82f6 : temp ? dark ? 0xfff59e0b : 0xffe08a00 : dark ? 0xff2dd4bf : 0xff0f9488;
+        float hour = bottom - 2, bot = hour - (temp ? 32 : 14), up = top + 14, step = (w - 24) / 24;
+        if (now >= 0) { p.setColor(muted); p.setAlpha(120); c.drawRect(12 + (now + .5f) * step - .7f, top + 2, 12 + (now + .5f) * step + .7f, bot + 3, p); }
+        Path line = new Path();
+        float first = -1, last = 0;
+        float[] y = new float[24];
+        for (int i = 0; i < 24; i++) {
+            float x = 12 + (i + .5f) * step;
+            if (Double.isNaN(v[i])) { y[i] = Float.NaN; continue; }
+            y[i] = bot - (float) ((v[i] - lo) / (hi - lo)) * (bot - up);
+            if (rain) {
+                int falls = d.falls(i);
+                p.setColor(falls == 1 ? SNOW : col);
+                if (falls == 2) p.setShader(new LinearGradient(x - 5, 0, x + 5, 0, new int[]{col, col, SNOW, SNOW}, new float[]{0, .5f, .5f, 1}, Shader.TileMode.CLAMP));
+                p.setAlpha(i == now ? 255 : v[i] < 20 ? glass ? 130 : 90 : glass ? 235 : 200);
+                c.drawRoundRect(x - step * .34f, Math.min(y[i], bot - 2), x + step * .34f, bot, 2.5f, 2.5f, p);
+                p.setShader(null);
+            } else {
+                if (first < 0) { line.moveTo(x, y[i]); first = x; } else line.lineTo(x, y[i]);
+                last = x;
+            }
+        }
+        if (!rain) {
+            Path area = new Path(line);
+            area.lineTo(last, bot + 4); area.lineTo(first, bot + 4); area.close();
+            p.setColor(col); p.setAlpha(40); c.drawPath(area, p);
+            stroke(col, 2.8f); p.setStrokeJoin(Paint.Join.ROUND); c.drawPath(line, p); p.setStyle(Paint.Style.FILL);
+        }
+        for (int i = 1; i < 24; i += 3) {
+            float x = 12 + (i + .5f) * step;
+            put(i + " h", x, hour, 11, Typeface.DEFAULT, muted, Paint.Align.CENTER);
+            if (temp && d.sky[i] != null) icon(d.sky[i], x - 10, bot + 1, 20);
+            if (!Float.isNaN(y[i]) && (now < 0 || Math.abs(i - now) > 1) && (!rain || v[i] >= 20)) put(Math.round(v[i]) + (temp ? "°" : ""), x, y[i] - 5, 12, Typeface.DEFAULT_BOLD, text, Paint.Align.CENTER);
+        }
+        if (now >= 0 && !rain && !Float.isNaN(y[now])) dot(12 + (now + .5f) * step, y[now], 4.5f, col);
+    }
+    /** Course du soleil : la courbe prend la couleur du ciel à chaque heure, le soleil est à sa place du moment */
+    private void sunArc(Forecast.Day d, double now, float top, float bottom) {
+        int a = d.sunrise, b = d.sunset;
+        if (a < 0 || b <= a) { put("Pas de lever ni de coucher", w / 2, (top + bottom) / 2 + 5, 14, Typeface.DEFAULT, muted, Paint.Align.CENTER); return; }
+        int[] sky = {0xfff59e0b, 0xfffcd34d, 0xff94a3b8, 0xff64748b};
+        float base = bottom - 18, high = base - top - 8, x0 = 34, len = w - 2 * x0;
+        p.setColor(muted); p.setAlpha(100); c.drawRect(14, base - .5f, w - 14, base + .5f, p);
+        for (int i = 0; i < 24; i++) {
+            float from = (Math.max(a, i * 60) - a) / (float) (b - a), to = (Math.min(b, i * 60 + 60) - a) / (float) (b - a);
+            if (to <= from || d.sky[i] == null) continue;
+            Path q = new Path();
+            for (int k = 0; k <= 8; k++) {
+                float z = from + (to - from) * k / 8, x = x0 + len * z, y = base - (float) Math.sin(z * Math.PI) * high;
+                if (k == 0) q.moveTo(x, y); else q.lineTo(x, y);
+            }
+            stroke(sky[d.sky[i].kind.ordinal()], 6.5f); p.setStrokeCap(Paint.Cap.BUTT); c.drawPath(q, p); p.setStyle(Paint.Style.FILL);
+        }
+        // icônes sous la courbe, là où il y a la place
+        int every = Math.max(1, (int) Math.ceil(44 / (len * 60 / (b - a))));
+        for (int i = 0; i < 24; i += every) {
+            float z = (i * 60 + 30 - a) / (float) (b - a);
+            if (z < .32f || z > .68f || d.sky[i] == null) continue;
+            float x = x0 + len * z;
+            icon(d.sky[i], x - 10, base - 35, 20);
+            put(i + " h", x, base - 4, 10.5f, Typeface.DEFAULT, muted, Paint.Align.CENTER);
+        }
+        float at = (float) ((now * 60 - a) / (b - a));
+        if (now >= 0 && at > 0 && at < 1) dot(x0 + len * at, base - (float) Math.sin(at * Math.PI) * high, 7.5f, 0xfffbbf24);
+        put(clock(a), 14, bottom - 2, 12, Typeface.DEFAULT_BOLD, text, Paint.Align.LEFT); put(clock(b), w - 14, bottom - 2, 12, Typeface.DEFAULT_BOLD, text, Paint.Align.RIGHT);
+        String[] names = {"Soleil", "Éclaircies", "Nuages"};
+        t.setTextSize(11); t.setTypeface(glass ? MEDIUM : Typeface.DEFAULT);
+        float x = w / 2 - (t.measureText(String.join("", names)) + 3 * 11 + 2 * 9) / 2;
+        for (int i = 0; i < 3; i++) {
+            p.setColor(sky[i]); c.drawCircle(x + 3.5f, bottom - 6, 3.5f, p);
+            x += 11 + put(names[i], x + 11, bottom - 2, 11, Typeface.DEFAULT, muted, Paint.Align.LEFT) + 9;
+        }
+    }
+    private static String clock(int min) { return min / 60 + " h " + String.format(Locale.ROOT, "%02d", min % 60); }
+    private static String shortDay(LocalDate d) {
+        String s = d.getDayOfWeek().getDisplayName(TextStyle.SHORT, Locale.FRANCE).replace(".", "");
+        return s.substring(0, 1).toUpperCase(Locale.FRANCE) + s.substring(1) + ". " + d.getDayOfMonth();
+    }
+    private void pill(float x0, float y0, float x1, float y1, int color) { p.setColor(color); float r = (y1 - y0) / 2; c.drawRoundRect(x0, y0, x1, y1, r, r, p); }
+    /** Prépare un trait ; remettre Style.FILL après */
+    private void stroke(int color, float width) { p.setColor(color); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(width); p.setStrokeCap(Paint.Cap.ROUND); }
+    private void dot(float x, float y, float r, int color) {
+        p.setColor(dark ? 0xcc111318 : 0xffffffff); c.drawCircle(x, y, r + 2, p);
+        p.setColor(color); c.drawCircle(x, y, r, p);
+    }
+    private void chevron(float x, float y) {
+        stroke(text, 2); c.drawLine(x - 4, y - 2, x, y + 2, p); c.drawLine(x, y + 2, x + 4, y - 2, p); p.setStyle(Paint.Style.FILL);
+    }
+    private void pin(float x, float y) {
+        Path q = new Path();
+        q.moveTo(x, y + 6.5f); q.cubicTo(x - 1.5f, y + 5, x - 5, y + 1.5f, x - 5, y - 1.5f);
+        q.arcTo(new RectF(x - 5, y - 6.5f, x + 5, y + 3.5f), 180, 180); q.cubicTo(x + 5, y + 1.5f, x + 1.5f, y + 5, x, y + 6.5f);
+        stroke(text, 1.7f); c.drawPath(q, p); c.drawCircle(x, y - 1.5f, 1.3f, p); p.setStyle(Paint.Style.FILL);
+    }
+    private void label(String s, float x0, float x1, float y) {
+        t.setTypeface(Typeface.DEFAULT_BOLD); t.setTextSize(13.5f);
+        put(TextUtils.ellipsize(s, t, x1 - x0, TextUtils.TruncateAt.END).toString(), x0, y, 13.5f, Typeface.DEFAULT_BOLD, text, Paint.Align.LEFT);
+    }
+    /** « 9° 2° » centré, le max en gras */
+    private void minMax(Wx wx, float cx, float y, float size) {
+        String max = wx.max + "°", min = " " + wx.min + "°";
+        t.setTextSize(size); t.setTypeface(Typeface.DEFAULT_BOLD); float a = t.measureText(max);
+        t.setTypeface(glass ? MEDIUM : Typeface.DEFAULT); float x = cx - (a + t.measureText(min)) / 2;
+        put(max, x, y, size, Typeface.DEFAULT_BOLD, text, Paint.Align.LEFT);
+        put(min, x + a, y, size, Typeface.DEFAULT, muted, Paint.Align.LEFT);
     }
 
     // ---------- Pense-bête : en-tête et messages (les lignes sont une vraie liste Android, voir ListService) ----------
@@ -322,7 +555,7 @@ final class Draw {
             for (Days.Bar b : m.bars) if (b.lane == 0 && b.col <= i && i < b.col + b.len) under = true;
             int n = 0;
             int[] col = new int[3];
-            for (Days.Event e : Days.on(m.events, m.day(i))) {
+            for (Days.Event e : Days.on(m.events, m.col(i))) {
                 boolean drawn = false;
                 for (Days.Bar b : m.bars) if (b.e == e && b.col <= i && i < b.col + b.len) drawn = true;
                 if (!drawn && n < 3) col[n++] = color(e);

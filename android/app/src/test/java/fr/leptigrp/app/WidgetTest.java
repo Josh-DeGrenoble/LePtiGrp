@@ -106,20 +106,24 @@ public class WidgetTest {
         show(new DayWidget(), 1, 390, 230, "jour-haut");
     }
     private String url(View v, int zone) { return clicked(v, zone).getDataString().replace("https://le-pti-grp.vercel.app/", ""); }
+    private int count(View v) { return ((android.widget.ListView) v.findViewById(R.id.events)).getAdapter().getCount(); }
     @Test public void grand() throws Exception {
         link("&glass=black"); data();
         // seulement les événements du jour choisi, jamais ceux des jours suivants
         View v = show(new BigWidget(), 3, 380, 252, "grand-noir");
         assertEquals("calendar/e1", url(v, R.id.e0)); assertEquals("calendar/e1", url(v, R.id.e2));
         assertEquals(View.GONE, v.findViewById(R.id.e1).getVisibility()); assertEquals(View.GONE, v.findViewById(R.id.e3).getVisibility());
+        assertEquals(View.GONE, v.findViewById(R.id.back).getVisibility()); assertEquals(View.GONE, v.findViewById(R.id.events).getVisibility());
         assertEquals("meteo/" + day(0), url(v, R.id.top));
-        s.select(3, 3);
+        // les trois boutons sont là même avec un événement
+        assertEquals("calendar/new?day=" + day(0), url(v, R.id.n0)); assertEquals("?rappel=" + day(0), url(v, R.id.n1)); assertEquals("?photo=1", url(v, R.id.n2));
+        s.select(3, 3);  // 2 événements : l'un au-dessus de l'autre
         v = show(new BigWidget(), 3, 380, 252, "grand-2");
         assertEquals("calendar/e3", url(v, R.id.e0)); assertEquals("calendar/e4", url(v, R.id.e2));
+        assertEquals(View.GONE, v.findViewById(R.id.m0).getVisibility());
         s.select(3, 6);
-        // journée vide : trois boutons, qui s'ouvrent sur le jour touché
         v = show(new BigWidget(), 3, 380, 252, "grand-vide");
-        assertEquals("calendar/new?day=" + day(6), url(v, R.id.n0)); assertEquals("?rappel=" + day(6), url(v, R.id.n1)); assertEquals("?photo=1", url(v, R.id.n2));
+        assertEquals("calendar/new?day=" + day(6), url(v, R.id.m0)); assertEquals("?rappel=" + day(6), url(v, R.id.m1)); assertEquals("?photo=1", url(v, R.id.m2));
         assertEquals(View.GONE, v.findViewById(R.id.e0).getVisibility());
         s.select(3, 5);  // 3 événements : 2 colonnes
         v = show(new BigWidget(), 3, 380, 252, "grand-choisi");
@@ -128,11 +132,54 @@ public class WidgetTest {
         s.select(3, 0);
         link("&glass=white"); busy(4);
         v = show(new BigWidget(), 3, 380, 252, "grand-4-blanc");
-        assertEquals("calendar/e4", url(v, R.id.e3));
+        assertEquals("calendar/e4", url(v, R.id.e3)); assertEquals(View.GONE, v.findViewById(R.id.events).getVisibility());
+    }
+    @Test public void grandDefile() throws Exception {
         link("&glass=black"); busy(6);
-        v = show(new BigWidget(), 3, 380, 252, "grand-6-noir");
-        assertEquals("calendar?day=" + day(0), url(v, R.id.e3));
-        show(new BigWidget(), 3, 390, 320, "grand-haut");
+        android.os.Bundle o = new android.os.Bundle();
+        int id = pose(BigWidget.class, R.layout.widget_big);
+        o.putInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 380); o.putInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 252);
+        android.appwidget.AppWidgetManager.getInstance(c).updateAppWidgetOptions(id, o);
+        EventRows rows = new EventRows(c, id, LocalDate.now());
+        rows.onDataSetChanged();
+        assertEquals(3, rows.getCount()); assertArrayEquals(new int[]{380, 252}, rows.size);
+        fill = rows;
+        View v = show(new BigWidget(), id, 380, 252, "grand-6-noir");
+        android.widget.ListView l = v.findViewById(R.id.events);
+        assertEquals(View.VISIBLE, l.getVisibility()); assertEquals(3, count(v)); assertEquals(View.GONE, v.findViewById(R.id.e0).getVisibility());
+        View first = l.getChildAt(0);
+        float dp = c.getResources().getDisplayMetrics().density;
+        assertEquals(23, first.getHeight() / dp, 1); assertEquals(first.getHeight(), first.findViewById(R.id.e0).getHeight());
+        // toucher un événement complète l'intention du modèle avec son adresse
+        Intent i = OpenActivity.open(c, "").setData(null);
+        i.fillIn(new Intent().setData(Uri.parse("https://le-pti-grp.vercel.app/calendar/e1")), 0);
+        assertEquals("https://le-pti-grp.vercel.app/calendar/e1", i.getDataString());
+        assertTrue(l.canScrollList(1)); l.scrollListBy(first.getHeight()); assertFalse(l.canScrollList(1));
+        fill = null;
+        assertNull(rows.getViewAt(3));
+    }
+    @Test public void semaines() throws Exception {
+        link("&theme=light"); data();
+        s.select(3, 7);  // pas encore reçue : on le dit, sans écrire que rien n'est prévu
+        View v = show(new BigWidget(), 3, 380, 252, "grand-attente");
+        assertTrue(new Model(s, 3, true).loading); assertEquals(View.GONE, v.findViewById(R.id.m0).getVisibility());
+        s.saveWeek(LocalDate.now().plusDays(7), "[" + ev("n1", "Dentiste", 7, null, "09:15", "solo", false) + "," + ev("n2", "Week-end à Lyon", 11, 14, null, "friends", false) + "]");
+        v = show(new BigWidget(), 3, 380, 252, "grand-suivante");
+        assertEquals("calendar/n1", url(v, R.id.e0)); assertEquals(View.VISIBLE, v.findViewById(R.id.back).getVisibility());
+        assertEquals("calendar?day=" + day(7), url(v, R.id.top));  // au-delà des prévisions
+        s.saveWeek(LocalDate.now().minusDays(7), "[" + ev("p1", "Réveillon", -4, null, "20:00", "conv", false) + "]");
+        s.select(3, -4);
+        Model m = new Model(s, 3, true);
+        assertEquals(-1, m.week); assertEquals(LocalDate.now().minusDays(7), m.col(0));
+        v = show(new BigWidget(), 3, 380, 252, "grand-passee");
+        assertEquals("calendar/p1", url(v, R.id.e0));
+        // les autres widgets restent sur les prochains jours
+        assertEquals(0, new Model(s, 3).sel); assertEquals(0, new Model(s, 3).week);
+        // délié ou changé de compte : ces semaines sont oubliées
+        link(""); assertFalse(s.hasWeek(LocalDate.now().plusDays(7)));
+        int id = pose(BigWidget.class, R.layout.widget_big);
+        new BigWidget().onReceive(c, new Intent(BaseWidget.SELECT).putExtra("widget", id).putExtra("day", 9));
+        assertEquals(9, s.offset(id));
     }
     private void busy(int n) {
         data();
@@ -212,11 +259,12 @@ public class WidgetTest {
         fill = rows;
         try { return show(new ListWidget(), id, wd, hd, name); } finally { fill = null; }
     }
-    private ListService.Rows fill;
+    private android.widget.RemoteViewsService.RemoteViewsFactory fill;
     private void plug(View x) {
         android.widget.ListView l = x.findViewById(R.id.items);
+        if (l == null) l = x.findViewById(R.id.events);
         if (l == null || fill == null) return;
-        ListService.Rows rows = fill;
+        android.widget.RemoteViewsService.RemoteViewsFactory rows = fill;
         l.setAdapter(new android.widget.BaseAdapter() {
             @Override public int getCount() { return rows.getCount(); }
             @Override public Object getItem(int i) { return i; }
@@ -280,6 +328,79 @@ public class WidgetTest {
         link("&list=" + L1 + "&widget=99"); assertNull(s.listId(99));
     }
 
+    // ---------- Météo détaillée ----------
+    /** 15 jours de prévisions ; le 2e jour il neige, les 3 derniers n'ont pas de risque de pluie heure par heure */
+    private static String forecast() throws Exception {
+        org.json.JSONObject h = new org.json.JSONObject(), d = new org.json.JSONObject();
+        String[] hk = {"time", "temperature_2m", "apparent_temperature", "precipitation_probability", "precipitation", "weather_code", "wind_speed_10m", "snowfall"};
+        String[] dk = {"time", "weather_code", "temperature_2m_max", "temperature_2m_min", "precipitation_sum", "snowfall_sum", "sunrise", "sunset", "uv_index_max", "wind_speed_10m_max", "wind_gusts_10m_max", "sunshine_duration"};
+        for (String k : hk) h.put(k, new org.json.JSONArray());
+        for (String k : dk) d.put(k, new org.json.JSONArray());
+        int[] rain = {0, 0, 0, 0, 0, 0, 0, 0, 5, 5, 5, 10, 20, 45, 60, 75, 85, 80, 65, 40, 25, 10, 5, 5}, codes = {61, 73, 0, 2, 3, 0, 80, 3, 2, 0, 61, 95, 3, 2, 0};
+        for (int i = 0; i < 15; i++) {
+            boolean snow = i == 1, wet = codes[i] >= 61;
+            Object[] dv = {day(i), codes[i], 9 - i % 4 * 2, 2 - i % 3 * 2, snow ? 8 : wet ? 6.4 : 0, snow ? 5.6 : 0, day(i) + "T08:16", day(i) + "T16:58", 1.2, 32, 41, 11400};
+            for (int k = 0; k < dk.length; k++) d.getJSONArray(dk[k]).put(dv[k]);
+            for (int x = 0; x < 24; x++) {
+                int p = wet ? rain[x] : 0;
+                Object[] hv = {day(i) + String.format("T%02d:00", x), (snow ? -5 : 0) + 5.5 - 3.5 * Math.cos((x - 2) * Math.PI / 12), (snow ? -8 : -3) + 5.5 - 3.5 * Math.cos((x - 2) * Math.PI / 12), i > 11 ? org.json.JSONObject.NULL : p,
+                    p > 40 ? .9 : 0, p > 40 ? codes[i] : x < 8 ? 3 : x < 11 ? 2 : x < 14 ? 0 : 3, 8 + 24 * Math.exp(-Math.pow((x - 16) / 5.0, 2)), snow && p > 40 ? .63 : 0};
+                for (int k = 0; k < hk.length; k++) h.getJSONArray(hk[k]).put(hv[k]);
+            }
+        }
+        return new org.json.JSONObject().put("utc_offset_seconds", java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 1000).put("daily", d).put("hourly", h).toString();
+    }
+    private int pose(Class<? extends BaseWidget> k, int layout) { return Shadows.shadowOf(android.appwidget.AppWidgetManager.getInstance(c)).createWidget(k, layout); }
+    private static final String CITIES = "&cities=" + Uri.encode("[[\"Grenoble\",\"45.19\",\"5.72\"],[\"Lyon\",\"45.75\",\"4.85\"],[\"Annecy\",\"45.9\",\"6.13\"],[\"Marseille\",\"43.3\",\"5.38\"]]");
+    private void touch(int id, String what, Object value) { new MeteoWidget().onReceive(c, new Intent(MeteoWidget.SET).putExtra("widget", id).putExtra("what", what).putExtra("value", String.valueOf(value))); }
+
+    @Test public void meteo() throws Exception {
+        int id = pose(MeteoWidget.class, R.layout.widget_meteo);
+        assertEquals("widget", url(show(new MeteoWidget(), id, 380, 166, "meteo-sans-ville"), R.id.top));
+        link(CITIES);
+        show(new MeteoWidget(), id, 380, 166, "meteo-attente");
+        s.saveForecast("45.19,5.72", forecast());
+        View v = show(new MeteoWidget(), id, 380, 166, "meteo-pluie");
+        assertEquals("meteo/" + day(0), url(v, R.id.chart));
+        assertTrue(String.valueOf(v.findViewById(R.id.chart).getContentDescription()).startsWith("Pluie : "));
+        String[] order = {"Pluie", "Soleil", "Température", "Vent"};
+        for (int i = 0; i < 4; i++) {
+            touch(id, "tab", i); assertEquals(i, s.tab(id)); assertEquals(order[i], MeteoWidget.TABS[i]);
+            show(new MeteoWidget(), id, 380, 166, "meteo-onglet-" + i);
+            show(new MeteoWidget(), id, 300, 130, "meteo-petit-" + i);
+        }
+        // ville : les favorites, puis « + Ajouter » ; le choix ne touche que ce widget
+        touch(id, "screen", MeteoWidget.CITIES);
+        v = show(new MeteoWidget(), id, 380, 166, "meteo-villes");
+        assertEquals(View.VISIBLE, v.findViewById(R.id.g_cities).getVisibility()); assertEquals(View.GONE, v.findViewById(R.id.g_main).getVisibility());
+        assertEquals("Lyon", v.findViewById(R.id.c1).getContentDescription()); assertEquals("widget", url(v, R.id.c4)); assertEquals(View.INVISIBLE, v.findViewById(R.id.c5).getVisibility());
+        touch(id, "city", "45.75,4.85");
+        assertEquals("Lyon", s.cityOf(id).name); assertEquals("Grenoble", s.cityOf(99).name); assertEquals(MeteoWidget.MAIN, s.screen(id));
+        // plus en favorite : retour à la ville de l'appli
+        link("&cities=" + Uri.encode("[[\"Grenoble\",\"45.19\",\"5.72\"],[\"Faux\",\"x\",\"1\"]]"));
+        assertEquals("Grenoble", s.cityOf(id).name); assertEquals(1, s.cities().size());
+    }
+    @Test public void meteoDeuxSemaines() throws Exception {
+        int id = pose(MeteoWidget.class, R.layout.widget_meteo);
+        link(CITIES + "&glass=black"); s.saveForecast("45.19,5.72", forecast());
+        touch(id, "screen", MeteoWidget.DAYS);
+        View v = show(new MeteoWidget(), id, 380, 166, "meteo-jours");
+        for (int z : new int[]{R.id.p0, R.id.p6, R.id.p7, R.id.p13}) assertTrue(v.findViewById(z).getWidth() > 0 && v.findViewById(z).hasOnClickListeners());
+        touch(id, "day", 13);
+        assertEquals(13, s.selected(id)); assertEquals(MeteoWidget.MAIN, s.screen(id));
+        v = show(new MeteoWidget(), id, 380, 166, "meteo-jour-13");  // pas encore de risque de pluie si loin
+        assertEquals("meteo/" + day(13), url(v, R.id.chart));
+        touch(id, "tab", MeteoWidget.TEMP); show(new MeteoWidget(), id, 380, 166, "meteo-jour-13-temp");
+        touch(id, "tab", MeteoWidget.RAIN); touch(id, "day", 1);
+        show(new MeteoWidget(), id, 380, 166, "meteo-neige"); show(new MeteoWidget(), id, 390, 230, "meteo-haut");
+        MeteoWidget.State st = new MeteoWidget.State(s, id);
+        assertArrayEquals(new String[]{"85 %", "à 16 h · 5,6 cm"}, MeteoWidget.read(st, new Model(s, id)));
+        // réponse illisible : rien n'est inventé
+        assertNull(Forecast.of("{}")); assertNull(Forecast.of(null));
+        s.saveForecast("1,2", "{}"); s.cleanForecasts();
+        assertNull(s.forecast("1,2")); assertNotNull(s.forecast("45.19,5.72"));
+    }
+
     @Test public void lieuDeLaMeteo() throws Exception {
         link("&glass=black"); data();
         assertEquals("Grenoble", new Model(s, 3).cityName);
@@ -301,6 +422,7 @@ public class WidgetTest {
                 link("&theme=" + (k.equals("dark") ? "dark" : "light") + "&glass=" + (k.equals("black") || k.equals("white") ? k : "theme")); data();
                 s.setList(5, L1); s.saveLists(lists(), new org.json.JSONObject());
                 show(new BigWidget(), 3, 380, 252, "apercu-big-" + k); show(new DayWidget(), 1, 380, 166, "apercu-day-" + k);
+                s.saveForecast("45.19,5.72", forecast()); show(new MeteoWidget(), 7, 380, 166, "apercu-meteo-" + k);
                 show(new WeekWidget(), 2, 380, 92, "apercu-week-" + k); showList(5, 380, 252, "apercu-list-" + k);
             }
         } finally { java.util.TimeZone.setDefault(old); }
