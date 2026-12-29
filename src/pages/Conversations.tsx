@@ -13,7 +13,7 @@ import { IconGear, IconPlus, IconUser, IconStar, IconSearch, IconCalendarPlus, I
 import { useUnseen, markSnapsSeen } from '../lib/snaps'
 import { SnapViewer, type Snap } from '../components/SnapViewer'
 import { EmptyState } from '../components/EmptyState'
-import { readCache, useAllPending, useOnline, type Pending } from '../lib/network'
+import { hiddenPending, readCache, useAllPending, useOnline, type Pending } from '../lib/network'
 import { Sheet, SheetButton } from '../components/Sheet'
 import { NotifToggles, ActivityToggles } from '../components/NotifToggles'
 import { useOnResume } from '../lib/network'
@@ -99,7 +99,7 @@ export default function Conversations() {
     if (!r.content && !r.ciphertext) return null
     if (c.last_kind === 'activity') return toolLine(c.last_content)
     const p = plainOf(r)
-    return !p ? '🔒' : p.status === 'locked' ? '🔒 Message chiffré' : p.status === 'invalid' ? '⚠️ Message illisible' : (p.text || (p.photo ? (p.photo.v ? '🎬 Vidéo' : '📷 Photo') : p.file ? fileLabel(p.file) : ''))
+    return !p ? '🔒' : p.status === 'locked' ? '🔒 Message chiffré' : p.status === 'invalid' ? '⚠️ Message illisible' : ((p.part?.x ? `${p.part.x}…` : p.text) || (p.photo ? (p.photo.v ? '🎬 Vidéo' : '📷 Photo') : p.file ? fileLabel(p.file) : ''))
   }
   // Messages pas encore partis (hors ligne, ou envoi qui traîne plus de 2 s) : signalés sur la ligne de la conv
   const outbox = useAllPending()
@@ -111,7 +111,7 @@ export default function Conversations() {
     const t = setTimeout(() => tick((n) => n + 1), 2100)
     return () => clearTimeout(t)
   }, [fresh.length])
-  const pendingOf = (c: ConvSummary) => outbox.filter((p) => p.conversation_id === c.id && (p.failed || !online || !fresh.includes(p)))
+  const pendingOf = (c: ConvSummary) => outbox.filter((p) => p.conversation_id === c.id && !hiddenPending(p, outbox) && (p.failed || !online || !fresh.includes(p)))
   const [q, setQ] = useState('')
   const shown = convs.filter((c) => !q.trim() || norm(c.name ?? '').includes(norm(q.trim())))
   const favs = shown.filter((c) => c.is_favorite)

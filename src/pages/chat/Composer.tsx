@@ -3,7 +3,7 @@ import { ask, notify } from '../../components/Dialog'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { errMsg, type Member } from '../../lib/supabase'
 import { queueMessage, readCache, writeCache } from '../../lib/network'
-import { MAX_TEXT, splitText } from '../../lib/longText'
+import { partIndex } from '../../lib/longText'
 import { spaceBlock } from '../../lib/usage'
 import { Avatar } from '../../components/Avatar'
 import { IconClose, IconSend, IconCamera, IconImage, IconTrash, IconClock, IconReply, IconClip, IconMic } from '../../components/Icons'
@@ -32,8 +32,6 @@ export function Composer({ convId, members, me, canMentionAll, reply, replyName,
     return () => clearTimeout(t)
   }, [text, convId])
   const input = useRef<HTMLTextAreaElement>(null)
-  // au-delà de la limite, le message part en plusieurs morceaux : on prévient avant l'envoi
-  const parts = useMemo(() => text.length > MAX_TEXT / 4 ? splitText(text.trim()).length : 1, [text])
   useEffect(() => { if (reply) input.current?.focus() }, [reply])
   const others = useMemo(() => members.filter((m) => m.user_id !== me && m.profiles), [members, me])
 
@@ -160,7 +158,7 @@ export function Composer({ convId, members, me, canMentionAll, reply, replyName,
   return (
     <div className="composer-wrap">
       {scheduled.list.length > 0 && <button className="sched-bar pop-in" onClick={() => setSchedOpen(true)}>
-        <IconClock size={16} /><span>{scheduled.list.length > 1 ? `${scheduled.list.length} messages programmés` : 'Message programmé'} · {whenLabel(scheduled.list[0].send_at)}</span>
+        <IconClock size={16} /><span>{firsts(scheduled.list).length > 1 ? `${firsts(scheduled.list).length} messages programmés` : 'Message programmé'} · {whenLabel(scheduled.list[0].send_at)}</span>
       </button>}
       <ScheduleSheet open={scheduling} onClose={() => setScheduling(false)} preview={text.trim()} onPick={schedule} />
       <ScheduledList open={schedOpen} onClose={() => setSchedOpen(false)} list={scheduled.list} names={new Map(members.map((m) => [m.user_id, m.profiles?.display_name ?? '?']))} />
@@ -177,7 +175,6 @@ export function Composer({ convId, members, me, canMentionAll, reply, replyName,
         <IconReply size={18} /><Quote r={reply} name={replyName} />
         <button className="icon-btn" onClick={onCancelReply} aria-label="Annuler la réponse"><IconClose size={18} /></button>
       </div>}
-      {parts > 1 && <div className="split-hint">Message long ({text.trim().length.toLocaleString('fr-FR')} caractères) : il partira en {parts} messages.</div>}
       {file && <PhotoEditor file={file} onCancel={() => setFile(null)} onSend={sendPhoto} />}
       <AttachSheet attach={attach} onClose={() => setAttach(null)} onSend={sendAttach} />
       {recording ? <VoiceRecorder onClose={() => setRecording(false)} onSend={sendVoice} /> : <div className="composer">
@@ -203,25 +200,31 @@ export function Composer({ convId, members, me, canMentionAll, reply, replyName,
   )
 }
 
+const firsts = (list: Scheduled[]) => list.filter((s) => partIndex(s.client_id) === 1)
+
 /** Mes messages programmés dans la conv : envoyer maintenant, changer l'heure, supprimer */
 export function ScheduledList({ open, onClose, list, names }: { open: boolean; onClose: () => void; list: Scheduled[]; names: Map<string, string> }) {
   const plainOf = useDecrypted(list)
   const [moving, setMoving] = useState<Scheduled | null>(null)
   useEffect(() => { if (open && !list.length) onClose() }, [open, list.length, onClose])
+  // message séparé en morceaux : une seule ligne, chaque action vaut pour tous (dans l'ordre)
+  const each = async (s: Scheduled, fn: (x: Scheduled) => Promise<unknown>) => {
+    const all = list.filter((x) => x === s || plainOf(x)?.part?.g === s.client_id).sort((a, b) => partIndex(a.client_id) - partIndex(b.client_id))
+    for (const x of all) await fn(x)
+  }
   const run = async (fn: () => Promise<unknown>) => { try { await fn() } catch (e) { notify(errMsg(e)) } }
   return <>
     <Sheet open={open && !moving} onClose={onClose} title="Messages programmés">
       <div className="sched-list">
-        {list.map((s) => {
+        {firsts(list).map((s) => {
           const p = plainOf(s)
           return <div key={s.id} className="sched-item">
             <div className="sched-when"><IconClock size={15} /> {whenLabel(s.send_at)}</div>
-            {p?.part && <div className="lm-part">Partie {p.part.i} sur {p.part.n}</div>}
             <div className="sched-text">{!p ? '🔒 Déchiffrement…' : p.text ? renderMentions(p.text, names) : '…'}</div>
             <div className="sched-actions">
-              <button onClick={() => run(() => sendScheduledNow(s))}><IconSend size={16} /> Envoyer</button>
+              <button onClick={() => run(() => each(s, sendScheduledNow))}><IconSend size={16} /> Envoyer</button>
               <button onClick={() => setMoving(s)}><IconClock size={16} /> Heure</button>
-              <button className="danger" onClick={async () => { if (await ask('Supprimer ce message programmé ?')) run(() => cancelScheduled(s)) }}><IconTrash size={16} /></button>
+              <button className="danger" onClick={async () => { if (await ask('Supprimer ce message programmé ?')) run(() => each(s, cancelScheduled)) }}><IconTrash size={16} /></button>
             </div>
           </div>
         })}
@@ -229,6 +232,6 @@ export function ScheduledList({ open, onClose, list, names }: { open: boolean; o
     </Sheet>
     <ScheduleSheet open={!!moving} onClose={() => setMoving(null)} action="Déplacer" initial={moving?.send_at}
       preview={moving ? plainOf(moving)?.text : undefined}
-      onPick={async (d) => { if (moving) await run(() => rescheduleMessage(moving, d)); setMoving(null) }} />
+      onPick={async (d) => { if (moving) await run(() => each(moving, (x) => rescheduleMessage(x, d))); setMoving(null) }} />
   </>
 }

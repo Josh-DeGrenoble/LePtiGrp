@@ -1,4 +1,5 @@
-/** Longs messages : limite d'un message (séparé au-delà), et endroit où reprendre la lecture dans la pop-up */
+/** Longs messages : au-delà de MAX_TEXT, enregistrés en plusieurs morceaux mais montrés comme un seul message.
+ *  Ici aussi : endroit où reprendre la lecture dans la pop-up. */
 export const MAX_TEXT = 5000
 /** Place du texte dans un message chiffré (24 000 caractères en base, soit 18 000 octets, moins signature, citation, mentions…) */
 const MAX_BYTES = 15000
@@ -6,10 +7,29 @@ const MAX_BYTES = 15000
 /** Octets du texte une fois dans le message (mis en JSON deux fois : voir sealMessage) */
 const bytes = (s: string) => new TextEncoder().encode(JSON.stringify(JSON.stringify(s))).length
 
-/** part : morceau i sur n d'un long message, g = identifiant commun à tous ses morceaux */
-export type PartRef = { g: string; i: number; n: number }
+/** part : morceau i sur n d'un long message, g = client_id du premier.
+ *  x (morceaux suivants) : début du message, pour l'aperçu de l'accueil */
+export type PartRef = { g: string; i: number; n: number; x?: string }
+
+/** Numéro d'un morceau, lisible sans déchiffrer (accueil, fonction push) : les suivants ont un client_id UUID « version 8 »
+ *  dont les 2 premiers chiffres sont le numéro ; tous les autres messages sont en version 4. */
+export const partIndex = (clientId?: string | null) => (clientId?.[14] === '8' ? parseInt(clientId.slice(0, 2), 16) : 1)
+export function partId(i: number) {
+  const u = crypto.randomUUID()
+  return `${i.toString(16).padStart(2, '0')}${u.slice(2, 14)}8${u.slice(15)}`
+}
+
+/** Recolle les morceaux dans l'ordre */
+export function joinParts(texts: string[]) {
+  return texts.reduce((a, b) => {
+    // tout premiers messages séparés (29/12) : espaces retirés à la coupure
+    const trimmed = !/\s$/.test(a) && !/^\s/.test(b) && /\s/.test(a.slice(a.length / 2))
+    return a + (trimmed ? (/[.!?…:]$/.test(a) ? '\n\n' : ' ') : '') + b
+  })
+}
 
 /** Coupe un texte trop long en morceaux, si possible entre deux paragraphes, sinon deux lignes, deux phrases ou deux mots.
+ *  Rien n'est retiré : les morceaux mis bout à bout redonnent le texte exact.
  *  `taken` : octets déjà pris par la pièce jointe du premier morceau. */
 export function splitText(text: string, taken = 0): string[] {
   const out: string[] = []
@@ -23,8 +43,8 @@ export function splitText(text: string, taken = 0): string[] {
     while (max > 1 && (/^[\udc00-\udfff\u200d\ufe0f]/.test(rest.slice(max, max + 1)) || rest[max - 1] === '\u200d')) max--
     const head = rest.slice(0, max)
     const at = lastEnd(head, /\n\s*\n/g, 0.5) ?? lastEnd(head, /\n/g, 0.6) ?? lastEnd(head, /[.!?…]\s+/g, 0.6) ?? lastEnd(head, /\s+/g, 0.5) ?? max
-    out.push(rest.slice(0, at).trimEnd())
-    rest = rest.slice(at).trimStart()
+    out.push(rest.slice(0, at))
+    rest = rest.slice(at)
     room = MAX_BYTES
     if (!rest) return out
   }
