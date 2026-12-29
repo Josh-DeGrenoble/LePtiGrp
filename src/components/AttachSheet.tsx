@@ -1,3 +1,4 @@
+import { MAX_TEXT } from '../lib/longText'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Sheet, SheetAction } from './Sheet'
 import { IconPlay } from './Icons'
@@ -50,7 +51,7 @@ export function AttachSheet({ attach, onClose, onSend }: {
       {vids.length > 0 && !tooBig.length && <p className="muted small">{hd ? 'Vidéos envoyées telles quelles (compressées seulement au-delà de 20 Mo).' : 'Les vidéos sont compressées en 720p sur ton téléphone avant l\'envoi : 20 Mo maximum, environ 2 min.'}</p>}
       {attach.kind === 'media' && <SnapToggle snap={snap} onChange={setSnap} disabled={busy} />}
       {attach.kind === 'media' && <HdToggle hd={hd} onChange={setHd} disabled={busy} />}
-      <input className="attach-caption" placeholder={n > 1 ? 'Légende (envoyée après)…' : 'Ajouter une légende…'} value={caption} maxLength={4000}
+      <input className="attach-caption" placeholder={n > 1 ? 'Légende (envoyée après)…' : 'Ajouter une légende…'} value={caption} maxLength={MAX_TEXT}
         onChange={(e) => setCaption(e.target.value)} disabled={busy} />
       {busy && slow && <p className="attach-warn">Compression lente sur ce téléphone (aussi longue que la vidéo) : garde l'écran allumé et l'appli ouverte.</p>}
       <SheetAction onClick={send} disabled={busy || tooBig.length === n}>

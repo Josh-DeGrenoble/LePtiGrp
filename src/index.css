@@ -2039,3 +2039,37 @@ input.reminder-title:focus { box-shadow: none; }
 .reminder-moment.on { background: var(--primary); color: var(--primary-text); }
 .reminder-moment.on :is(small, svg) { color: inherit; }
 .reminder-time { border-top: 1px solid var(--border); margin-top: 8px; }
+
+/* Longs messages : 20 lignes puis un fondu, bouton en haut et en bas ; lecture dans une carte au centre */
+.lm-cut { max-height: calc(var(--lines) * 1.35em); overflow: hidden;
+  -webkit-mask-image: linear-gradient(#000 calc(100% - var(--faded) * 1.35em), #0002); mask-image: linear-gradient(#000 calc(100% - var(--faded) * 1.35em), #0002); }
+.lm-btn { display: flex; align-items: center; gap: 8px; width: calc(100% + 8px); margin: 6px -4px 4px; padding: 9px 10px; border-radius: 11px; text-align: left;
+  font-size: calc(14.5px * (1 + (var(--ts, 1) - 1) * .5)); font-weight: 600; line-height: 1.2; color: var(--primary); background: color-mix(in srgb, var(--primary) 12%, transparent); }
+.lm-btn > span:first-of-type { flex: 1; min-width: 0; }
+.lm-btn > svg { flex: none; }
+.lm-btn .msg-meta { float: none; margin: 0; font-weight: 400; color: var(--text); }
+.bubble.mine .lm-btn { color: inherit; background: #ffffff2b; }
+.bubble.mine .lm-btn .msg-meta { color: inherit; }
+:is(.bubble, .line).pinned .lm-btn { color: inherit; background: #00000014; }
+:is(.bubble, .line).pinned .lm-btn .msg-meta { color: inherit; }
+/* message trop long, séparé à l'envoi */
+.lm-part, .lm-next { display: flex; align-items: center; gap: 8px; margin: 4px 0; font-size: calc(12.5px * var(--ts, 1)); font-weight: 700; opacity: .8; }
+.lm-part::after, .lm-next::before { content: ''; flex: 1; border-top: 1.5px dashed currentColor; opacity: .5; }
+.lm-next { font-weight: 600; clear: both; }
+.split-hint { padding: 6px 14px 0; font-size: 13px; color: var(--muted); }
+
+.lr-backdrop { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; background: #0008; animation: fade .18s;
+  padding: calc(env(safe-area-inset-top) + 12px) 10px calc(env(safe-area-inset-bottom) + 12px); }
+.lr { display: flex; flex-direction: column; width: 100%; max-width: 640px; max-height: 100%; overflow: hidden; border-radius: 22px; background: var(--bg); box-shadow: var(--shadow); animation: mm-in .2s ease-out; }
+.lr-head { flex: none; display: flex; align-items: center; gap: 10px; padding: 12px 8px 11px 16px; border-bottom: 1px solid var(--border); }
+.lr-who { flex: 1; min-width: 0; }
+.lr-head b { display: block; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lr-head small { color: var(--muted); font-size: 13px; }
+.lr-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 18px 18px; white-space: pre-wrap; word-break: break-word; font-size: calc(16.5px * var(--ts, 1)); line-height: 1.5; user-select: text; -webkit-user-select: text; }
+.lr-body .lm-btn { margin: 0 0 12px; width: 100%; }
+.lr-body .lm-btn:last-child { margin: 14px 0 0; }
+.lr-read { background: color-mix(in srgb, var(--primary) 15%, transparent); border-radius: 5px; box-decoration-break: clone; -webkit-box-decoration-break: clone; padding: 2px 0; }
+.lr-here { display: inline-block; margin: 0 6px 0 4px; padding: 1px 9px; border-radius: 99px; background: var(--primary); color: var(--primary-text); font-size: .74em; font-weight: 700; line-height: 1.5; vertical-align: .1em; user-select: none; -webkit-user-select: none; }
+.lr-actions { flex: none; display: flex; border-top: 1px solid var(--border); padding: 4px 6px; }
+.lr-actions button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 4px; border-radius: 12px; font-size: 13px; font-weight: 500; color: var(--primary); }
+.lr-actions button:active { background: var(--surface); }

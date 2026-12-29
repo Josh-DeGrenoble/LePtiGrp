@@ -9,6 +9,7 @@
  * - Clé de conversation (« epoch ») : 32 octets aléatoires, scellée pour chaque membre (crypto_box_seal).
  * - Message : XChaCha20-Poly1305 avec la clé de l'epoch, signé Ed25519 par son auteur.
  */
+import type { PartRef } from '../longText'
 import type Sodium from 'libsodium-wrappers-sumo'
 import { loadSodium } from './sodiumLoader'
 import { generateMnemonic, entropyToMnemonic, mnemonicToEntropy } from '@scure/bip39'
@@ -166,7 +167,8 @@ export type ReplyRef = { c: string; a: string | null; x: string }
 export type DebtRef = { l: string; n: string; t: { f: string; fn: string; to: string; tn: string; c: number }[] }
 /** l : rappel d'un pense-bête (l = id, n = nom, i = éléments pas encore pris avec la quantité qui manque, r = nombre d'autres non listés) */
 export type TodoRef = { l: string; n: string; i: { x: string; q: string }[]; r: number }
-export type Body = { u: string; t: string; m: string[]; a: boolean; p?: PhotoRef; f?: FileRef; r?: ReplyRef; d?: DebtRef; l?: TodoRef }
+/** s : morceau d'un message trop long, séparé à l'envoi (ignoré par les anciennes versions, qui affichent le texte) */
+export type Body = { u: string; t: string; m: string[]; a: boolean; p?: PhotoRef; f?: FileRef; r?: ReplyRef; d?: DebtRef; l?: TodoRef; s?: PartRef }
 
 /** Contenu venu d'un autre téléphone : on ne garde que ce qui a la bonne forme */
 export function readVoice(f: FileRef): VoiceInfo | undefined {
@@ -183,6 +185,10 @@ function readPhoto(p: PhotoRef | undefined): PhotoRef | undefined {
   return { path: p.path, k: p.k, w: n(p.w, 1), h: n(p.h, 1), th: img(p.th) ?? '',
     ...(p.v && typeof p.v === 'object' ? { v: { m: String(p.v.m), d: n(p.v.d), s: n(p.v.s) } } : {}),
     ...(po ? { po } : {}), ...(p.t === 'webp' ? { t: 'webp' as const } : {}) }
+}
+function readPart(s: PartRef | undefined): PartRef | undefined {
+  if (!s || typeof s.g !== 'string' || !Number.isInteger(s.i) || !Number.isInteger(s.n) || s.i < 1 || s.n < 2 || s.i > s.n || s.n > 999) return undefined
+  return { g: s.g, i: s.i, n: s.n }
 }
 function readDebts(d: DebtRef | undefined): DebtRef | undefined {
   if (!d || typeof d.l !== 'string' || !/^[0-9a-f-]{36}$/i.test(d.l) || typeof d.n !== 'string' || !Array.isArray(d.t)) return undefined
@@ -240,7 +246,7 @@ export function openMessage(key: Uint8Array, conv: string, epoch: number, client
     const f = body.f && typeof body.f.path === 'string' && typeof body.f.k === 'string' && typeof body.f.n === 'string' && typeof body.f.m === 'string'
       ? { path: body.f.path, k: body.f.k, n: body.f.n.slice(0, 120), m: body.f.m, s: Number(body.f.s) || 0, ...(voice ? { a: voice } : {}) } : undefined
     const r = body.r && typeof body.r.c === 'string' && typeof body.r.x === 'string' ? { c: body.r.c, a: typeof body.r.a === 'string' ? body.r.a : null, x: body.r.x.slice(0, 200) } : undefined
-    return { body: { ...body, m: Array.isArray(body.m) ? body.m : [], a: !!body.a, p, f, r, d: readDebts(body.d), l: readTodo(body.l) }, sig: s, signed: `${ad}|${b}` }
+    return { body: { ...body, m: Array.isArray(body.m) ? body.m : [], a: !!body.a, p, f, r, d: readDebts(body.d), l: readTodo(body.l), s: readPart(body.s) }, sig: s, signed: `${ad}|${b}` }
   } catch { return null }
 }
 

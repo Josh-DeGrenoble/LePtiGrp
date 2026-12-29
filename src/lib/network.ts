@@ -3,6 +3,7 @@ import { supabase, type Message } from './supabase'
 import { encryptMessage, forgetDevice } from './e2ee'
 import type { PhotoRef, FileRef, ReplyRef, DebtRef, TodoRef } from './crypto/core'
 import { takeNotifReplies, REPLIES } from './notifReplies'
+import { splitText, type PartRef } from './longText'
 import { setBadge } from './badge'
 
 // ---------- État de la connexion ----------
@@ -35,7 +36,7 @@ export function writeCache(key: string, value: unknown) {
 // ---------- File d'attente des messages (envoi hors-ligne) ----------
 
 export type Pending = Pick<Message, 'conversation_id' | 'author_id' | 'mentions' | 'mention_all' | 'created_at'>
-  & { content: string; client_id: string; failed?: string; photo?: PhotoRef; file?: FileRef; reply?: ReplyRef; debts?: DebtRef; todo?: TodoRef; snap?: boolean }
+  & { content: string; client_id: string; failed?: string; photo?: PhotoRef; file?: FileRef; reply?: ReplyRef; debts?: DebtRef; todo?: TodoRef; part?: PartRef; snap?: boolean }
 
 const KEY = 'outbox'
 const listeners = new Set<() => void>()
@@ -66,8 +67,20 @@ export function useAllPending() {
   return outbox
 }
 
+/** Texte trop long : plusieurs messages à la suite. Pièce jointe, citation et mentions restent sur le premier. */
+export function splitMessage<T extends { content: string; mentions: string[]; mention_all: boolean; client_id?: string; photo?: PhotoRef; file?: FileRef; reply?: ReplyRef }>(m: T): (T & { client_id: string; part?: PartRef })[] {
+  const client_id = m.client_id ?? crypto.randomUUID()
+  const texts = splitText(m.content, m.photo || m.file ? JSON.stringify([m.photo, m.file]).length : 0)
+  if (texts.length < 2) return [{ ...m, client_id }]
+  return texts.map((content, k) => ({
+    ...m, content, client_id: k ? crypto.randomUUID() : client_id, part: { g: client_id, i: k + 1, n: texts.length },
+    ...(k ? { mentions: [], mention_all: false, photo: undefined, file: undefined, reply: undefined } : {}),
+  }))
+}
+
 export function queueMessage(m: Omit<Pending, 'client_id' | 'created_at'> & { client_id?: string }) {
-  set([...outbox, { ...m, client_id: m.client_id ?? crypto.randomUUID(), created_at: new Date().toISOString() }])
+  const now = Date.now()
+  set([...outbox, ...splitMessage(m).map((x, k) => ({ ...x, created_at: new Date(now + k).toISOString() }))])
   flushOutbox()
 }
 
@@ -97,7 +110,7 @@ export async function flushOutbox() {
   try {
     for (const p of outbox.filter((x) => !x.failed)) {
       if (!outbox.some((x) => x.client_id === p.client_id)) continue  // annulé entre-temps
-      const { failed: _f, created_at: _c, photo, file, reply: _r, debts: _d, todo: _t, snap, ...row } = p
+      const { failed: _f, created_at: _c, photo, file, reply: _r, debts: _d, todo: _t, part: _p, snap, ...row } = p
       // photo / vidéo envoyée en caché : invisible chez les autres tant qu'ils ne l'ont pas ouverte (snap.sql)
       const media_kind = photo ? (photo.v ? 'video' : 'photo') : file ? 'file' : null
       // Chiffré juste avant l'envoi, avec la clé à jour de la conversation
