@@ -76,19 +76,19 @@ export async function removeAnnFiles(paths: string[]) {
 
 export type AdminUser = { id: string; display_name: string; avatar_url: string | null; android: boolean; iphone: boolean }
 export type Phones = { android: boolean; iphone: boolean }
-export type Mode = 'all' | 'tag' | 'pick'
+export type Mode = 'all' | 'circle' | 'pick'
 
 /** Les deux cochés = tout le monde, y compris les comptes sans téléphone reconnu (ordinateur seulement) */
 export const byPhone = (users: AdminUser[], ph: Phones) =>
   ph.android && ph.iphone ? users : users.filter((u) => (ph.android && u.android) || (ph.iphone && u.iphone))
 
-export const withTag = (friends: FriendWithTags[], tags: string[]) =>
-  new Set(friends.filter((f) => f.tags.some((t) => tags.includes(t.id))).map((f) => f.id))
+export const inCircles = (friends: FriendWithTags[], circles: string[]) =>
+  new Set(friends.filter((f) => f.tags.some((t) => circles.includes(t.id))).map((f) => f.id))
 
 /** Le téléphone filtre toujours, quel que soit le choix des personnes */
 export function recipients(users: AdminUser[], ph: Phones, mode: Mode, tagged: Set<string>, picked: string[]) {
   const base = byPhone(users, ph)
-  return mode === 'all' ? base : mode === 'tag' ? base.filter((u) => tagged.has(u.id)) : base.filter((u) => picked.includes(u.id))
+  return mode === 'all' ? base : mode === 'circle' ? base.filter((u) => tagged.has(u.id)) : base.filter((u) => picked.includes(u.id))
 }
 
 /** « 11 personnes : 8 Android, 3 iPhone » */

@@ -58,8 +58,8 @@ export function AdminComponents() {
           <div className="kit-bar fade-bar"><b>Titre du bloc</b><small className="muted">La bande prend la couleur de --bar.</small></div>
         </SGroup>
 
-        <SGroup title="Tags">
-          <div className="kit-row">{TAG_COLORS.map((c, i) => <TagChip key={c} tag={{ id: c, name: `Tag ${i + 1}`, color: c }} filled={i % 2 === 0} />)}</div>
+        <SGroup title="Cercles d'amis">
+          <div className="kit-row">{TAG_COLORS.map((c, i) => <TagChip key={c} tag={{ id: c, name: `Cercle ${i + 1}`, color: c }} filled={i % 2 === 0} />)}</div>
         </SGroup>
 
         <SGroup title="Couleurs d'appli : texte lisible" note="Contraste du texte sur la couleur (4,5 minimum pour du texte normal).">

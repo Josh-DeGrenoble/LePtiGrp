@@ -1,20 +1,18 @@
 import { HeaderMenu } from '../components/HeaderMenu'
 import { BackButton } from '../components/BackButton'
-import { LimitedInput } from '../components/LimitedInput'
 import { notify } from '../components/Dialog'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { supabase, errMsg, type Tag } from '../lib/supabase'
+import { supabase, errMsg } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { norm } from '../lib/format'
-import { loadFriends, cachedFriends, friendLink, loadCircleTags, cachedCircleTags, matchesTag, NO_TAG, TAG_COLORS, type FriendWithTags } from '../lib/friends'
+import { loadFriends, cachedFriends, friendLink, matchesCircle, NO_CIRCLE, type Circle } from '../lib/friends'
 import { Screen } from '../components/Layout'
 import { Avatar } from '../components/Avatar'
-import { CircleChip, TagChip } from '../components/TagChip'
-import { IconShare, IconTag, IconSearch, IconUserPlus, IconClose, IconScan, IconPlus } from '../components/Icons'
-import { Sheet } from '../components/Sheet'
+import { TagChip } from '../components/TagChip'
+import { IconShare, IconUsers, IconSearch, IconUserPlus, IconClose, IconScan, IconPlus } from '../components/Icons'
 import { QrSheet, QrScanner } from '../components/Qr'
-import { useCircles, CircleSheets, CircleRow, type Circle } from '../components/Circles'
+import { CircleSheets, CircleRow } from '../components/Circles'
 import { SGroup, SRow } from '../components/SettingsRow'
 import { ProfileEditor } from '../components/ProfileEditor'
 import { EmptyState } from '../components/EmptyState'
@@ -24,40 +22,23 @@ type Suggestion = { id: string; display_name: string; avatar_url: string | null;
 export default function Friends() {
   const { profile } = useAuth()
   const nav = useNavigate()
-  const [friends, setFriends] = useState<FriendWithTags[]>(() => cachedFriends().friends)
-  const [tags, setTags] = useState<Tag[]>(() => cachedFriends().tags)
+  const [{ friends, tags, circles }, setFriends] = useState(cachedFriends)
   const [code, setCode] = useState('')
   const [adding, setAdding] = useState(false)
   const [search, setSearch] = useState('')
   const [msg, setMsg] = useState('')
-  const [editing, setEditing] = useState<FriendWithTags | null>(null)
-  const [newTag, setNewTag] = useState('')
   const [filter, setFilter] = useState<string | null>(null)
   const [editProfile, setEditProfile] = useState(false)
   const [qr, setQr] = useState(false)
   const [scan, setScan] = useState(false)
-  const { circles, load: loadCircles } = useCircles()
-  const [circleTags, setCircleTags] = useState(cachedCircleTags)
   const [circle, setCircle] = useState<Circle | null>(null)
   const [creating, setCreating] = useState(false)
   const [suggestions, setSuggestions] = useState<Suggestion[]>([])
 
   const load = useCallback(async () => {
-    let r
-    try { r = await loadFriends() } catch (e) { if (navigator.onLine) setMsg(`Erreur : ${errMsg(e)}`); return }
-    setFriends(r.friends); setTags(r.tags)
-    setEditing((e) => (e ? r.friends.find((f) => f.id === e.id) ?? null : null))
+    try { setFriends(await loadFriends()) } catch (e) { if (navigator.onLine) setMsg(`Erreur : ${errMsg(e)}`) }
   }, [])
   useEffect(() => { load() }, [load])
-
-  // Tags automatiques : relus dès qu'un cercle change (hors ligne : dernière version connue)
-  const me = profile?.id
-  useEffect(() => {
-    if (!circles || !me) return
-    let stale = false
-    loadCircleTags(circles, me).then((r) => { if (!stale) setCircleTags(r) }).catch(() => { /* cache */ })
-    return () => { stale = true }
-  }, [circles, me])
 
   // Suggestions (au moins 3 amis en commun), chargées à l'ouverture de « Nouvel ami »
   useEffect(() => {
@@ -90,35 +71,14 @@ export default function Friends() {
     nav(`/c/${data}${settings ? '/settings' : ''}`, { state: { from: '/friends' } })
   }
 
-  const toggleTag = async (tag: Tag, on: boolean) => {
-    if (!editing) return
-    const q = on
-      ? supabase.from('friend_tags').insert({ tag_id: tag.id, friend_id: editing.id })
-      : supabase.from('friend_tags').delete().eq('tag_id', tag.id).eq('friend_id', editing.id)
-    const { error } = await q
-    if (error) notify(errMsg(error))
-    load()
-  }
-
-  const createTagFor = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!editing || !newTag.trim()) return
-    const { data, error } = await supabase.from('tags')
-      .insert({ name: newTag.trim(), color: TAG_COLORS[tags.length % TAG_COLORS.length] }).select().single()
-    if (error) return notify(errMsg(error))
-    await supabase.from('friend_tags').insert({ tag_id: data.id, friend_id: editing.id })
-    setNewTag(''); load()
-  }
-
-  const circlesOf = (id: string) => circleTags.filter((c) => c.memberIds.includes(id))
-  const shownCircles = circleTags.filter((c) => friends.some((f) => c.memberIds.includes(f.id)))
-  // tag ou cercle supprimé pendant qu'il filtrait : on revient à tous les amis
-  const active = filter === NO_TAG || [...tags, ...shownCircles].some((t) => t.id === filter) ? filter : null
+  // cercle supprimé pendant qu'il filtrait : on revient à tous les amis
+  const shownCircles = tags.filter((t) => friends.some((f) => matchesCircle(f, t.id)))
+  const active = filter === NO_CIRCLE || shownCircles.some((t) => t.id === filter) ? filter : null
   const pick = (id: string) => setFilter(active === id ? null : id)
   const dim = (id: string) => (active && active !== id ? 'dim' : '')
-  const hasNoTag = active === NO_TAG || friends.some((f) => matchesTag(f, circleTags, NO_TAG))
+  const hasNoCircle = active === NO_CIRCLE || friends.some((f) => matchesCircle(f, NO_CIRCLE))
   const shown = friends
-    .filter((f) => matchesTag(f, circleTags, active))
+    .filter((f) => matchesCircle(f, active))
     .filter((f) => norm(f.display_name).includes(norm(search.trim())))
 
   return (
@@ -126,7 +86,7 @@ export default function Friends() {
       <BackButton to="/" />
       <h1>Amis</h1>
       <HeaderMenu />
-      <Link to="/tags" className="icon-btn" aria-label="Gérer les tags"><IconTag /></Link>
+      <Link to="/cercles" className="icon-btn" aria-label="Mes cercles d'amis"><IconUsers /></Link>
     </>}>
       {profile && (
         <div className="card me-card">
@@ -178,23 +138,20 @@ export default function Friends() {
         text={`Ajoute-moi sur LePtiGrp ! Code : ${profile.friend_code}`}
         caption={`Fais-le scanner pour t'ajouter en ami. Code : ${profile.friend_code}`}>
         <SGroup title="Ou partager un cercle d'amis" note="Qui ouvre le lien d'un cercle devient ami avec tout le cercle. Chaque membre peut le modifier, pour tout le monde.">
-          {(circles ?? []).map((c) => <CircleRow key={c.id} c={c} onClick={() => { setQr(false); setCircle(c) }} />)}
+          {circles.map((c) => <CircleRow key={c.id} c={c} onClick={() => { setQr(false); setCircle(c) }} />)}
           <SRow icon={<IconPlus size={18} />} label="Créer un cercle" chevron={false} onClick={() => { setQr(false); setCreating(true) }} />
         </SGroup>
       </QrSheet>}
-      <CircleSheets open={circle} setOpen={setCircle} creating={creating} setCreating={setCreating} reload={loadCircles} />
+      <CircleSheets open={circle} setOpen={setCircle} creating={creating} setCreating={setCreating} reload={load} />
       <QrScanner open={scan} onClose={() => setScan(false)} />
 
-      {(tags.length > 0 || shownCircles.length > 0) && (
+      {shownCircles.length > 0 && (
         <div className="chip-filter truncate">
-          {tags.map((t) => (
-            <span key={t.id} className={dim(t.id)}><TagChip tag={t} onClick={() => pick(t.id)} /></span>
+          {shownCircles.map((t) => (
+            <span key={t.id} className={dim(t.id)}><TagChip tag={t} filled={active === t.id} onClick={() => pick(t.id)} /></span>
           ))}
-          {shownCircles.map((c) => (
-            <span key={c.id} className={dim(c.id)}><CircleChip name={c.name} pressed={active === c.id} onClick={() => pick(c.id)} /></span>
-          ))}
-          {hasNoTag && <span className={dim(NO_TAG)}>
-            <button type="button" className="chip no-tag" aria-pressed={active === NO_TAG} onClick={() => pick(NO_TAG)}>Sans tag</button>
+          {hasNoCircle && <span className={dim(NO_CIRCLE)}>
+            <button type="button" className="chip no-tag" aria-pressed={active === NO_CIRCLE} onClick={() => pick(NO_CIRCLE)}>Sans cercle</button>
           </span>}
         </div>
       )}
@@ -210,11 +167,9 @@ export default function Friends() {
                 <div className="friend-name">{f.display_name}</div>
                 <div className="chips">
                   {f.tags.map((t) => <TagChip key={t.id} tag={t} />)}
-                  {circlesOf(f.id).map((c) => <CircleChip key={c.id} name={c.name} />)}
                 </div>
               </div>
             </button>
-            <button className="icon-btn" onClick={() => setEditing(f)} aria-label="Modifier"><IconTag size={20} /></button>
           </div>
         ))}
         {friends.length > 0 && shown.length === 0 && <p className="empty">Aucun ami trouvé.</p>}
@@ -222,26 +177,6 @@ export default function Friends() {
       </div>
 
       <ProfileEditor open={editProfile} onClose={() => setEditProfile(false)} />
-
-      <Sheet open={!!editing} onClose={() => setEditing(null)} title={editing ? `Tags de ${editing.display_name}` : ''}>
-        {editing && <>
-          <div className="tag-checks">
-            {tags.map((t) => {
-              const on = editing.tags.some((x) => x.id === t.id)
-              return (
-                <label key={t.id} className="check-row">
-                  <input type="checkbox" checked={on} onChange={(e) => toggleTag(t, e.target.checked)} />
-                  <TagChip tag={t} />
-                </label>
-              )
-            })}
-          </div>
-          <form className="inline-form" onSubmit={createTagFor}>
-            <LimitedInput placeholder="Nouveau tag" value={newTag} max={30} onChange={(e) => setNewTag(e.target.value)} />
-            <button className="btn" disabled={!newTag.trim()}>Créer</button>
-          </form>
-        </>}
-      </Sheet>
     </Screen>
   )
 }

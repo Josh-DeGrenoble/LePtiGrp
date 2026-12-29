@@ -25,7 +25,7 @@ export function AdminAnnouncements() {
   }
   return (
     <SGroup title="Annonces" note="Reçues dans la conv officielle « LePtiGrp », en lecture seule. Leur texte n'est pas chiffré de bout en bout.">
-      <SRow icon={<IconMegaphone />} label="Nouvelle annonce" sub="À tous, par téléphone, par tag ou au choix" onClick={() => nav('/admin/annonce')} />
+      <SRow icon={<IconMegaphone />} label="Nouvelle annonce" sub="À tous, par téléphone, par cercle ou au choix" onClick={() => nav('/admin/annonce')} />
       {rows.map((r) => <SRow key={r.id} icon={<span aria-hidden>📣</span>} label={r.test ? `Test : ${r.title}` : r.title}
         sub={`${shortDate(r.created_at)} · lue par ${r.seen} sur ${r.sent}${r.target ? ` · ${r.target}` : ''}`}
         right={<button className="icon-btn" onClick={() => del(r)} aria-label={`Supprimer ${r.title}`}><IconTrash size={18} /></button>} />)}

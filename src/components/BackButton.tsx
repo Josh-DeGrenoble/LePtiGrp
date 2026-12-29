@@ -95,8 +95,9 @@ export function toolBack(from: string | undefined, conv: string | null | undefin
   return from ?? (conv ? `/c/${conv}` : '/')
 }
 
-export function BackButton({ to }: { to: string }) {
+/** `guard` : rend false pour rester sur la page (modifs pas enregistrées) */
+export function BackButton({ to, guard }: { to: string; guard?: () => Promise<boolean> }) {
   const nav = useNavigate()
-  const back = () => goBack(nav, to)
+  const back = async () => { if (!guard || await guard()) goBack(nav, to) }
   return <button className="icon-btn" onClick={back} aria-label="Retour"><IconBack /></button>
 }

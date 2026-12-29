@@ -8,7 +8,7 @@ import type { Share } from '../lib/tools'
 
 const MODES: { mode: Share['mode']; label: string }[] = [{ mode: 'me', label: 'Moi seul' }, { mode: 'conv', label: 'Une conv' }, { mode: 'free', label: 'Avec des amis' }]
 
-/** Avec qui partager un outil : moi seul, les membres d'une conv, ou des amis choisis (filtre par tags) */
+/** Avec qui partager un outil : moi seul, les membres d'une conv, ou des amis choisis (filtre par cercles) */
 export function ShareChooser({ value, onChange, noSolo, fold }: { value: Share; onChange: (s: Share) => void; noSolo?: boolean
   /** conv choisie : la liste se replie sur elle, avec « Changer » */
   fold?: boolean }) {
