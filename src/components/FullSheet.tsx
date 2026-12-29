@@ -6,8 +6,10 @@ import { IconClose } from './Icons'
  * Fenêtre de saisie qui prend tout l'écran : croix en haut, bouton principal toujours visible en bas (au-dessus du clavier).
  * Ne se ferme que par la croix ou le retour du téléphone, jamais en balayant ou en touchant à côté.
  */
-export function FullSheet({ open, onClose, title, action, autoFocus, children }: {
+export function FullSheet({ open, onClose, title, action, autoFocus, head, children }: {
   open: boolean; onClose: () => void; title: string; children: ReactNode; autoFocus?: boolean
+  /** remplace le titre dans l'en-tête (le titre reste lu par les lecteurs d'écran) */
+  head?: ReactNode
   action: { label: string; onClick: () => void; disabled?: boolean }
 }) {
   const box = useRef<HTMLDivElement>(null)
@@ -20,7 +22,7 @@ export function FullSheet({ open, onClose, title, action, autoFocus, children }:
     <div className="full-sheet" role="dialog" aria-label={title}>
       <header className="topbar">
         <button type="button" className="icon-btn" onClick={onClose} aria-label="Fermer"><IconClose /></button>
-        <h1>{title}</h1>
+        {head ?? <h1>{title}</h1>}
         <span className="full-sheet-side" />
       </header>
       <div className="full-sheet-body" ref={box}>{children}</div>
