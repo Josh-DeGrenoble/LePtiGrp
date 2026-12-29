@@ -175,6 +175,8 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--primary); 
 .tag-settings .title-edit { font-size: 20px; max-width: 100%; }
 .title-edit span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .circle-links { display: flex; }
+.circle-save { display: flex; gap: 8px; }
+.circle-save .primary { flex: 1; }
 .circle-hint { margin: 8px 4px 0; }
 .small-colors .color { width: 24px; height: 24px; }
 .search { margin: 12px 0 2px; }
@@ -1158,7 +1160,6 @@ html.landscape-lock body::after {
 .circle-person > span { flex: 1; }
 .circle-person .check { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--border); display: grid; place-items: center; color: #fff; flex: none; transition: background .15s, border-color .15s; }
 .circle-person.in .check { background: var(--primary); border-color: var(--primary); }
-.circle-person.busy { opacity: .5; pointer-events: none; }
 .circle-sep { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin: 10px 4px 2px; }
 
 /* Filtre du chat : pastille de nouveaux messages masqués, critères combinés */

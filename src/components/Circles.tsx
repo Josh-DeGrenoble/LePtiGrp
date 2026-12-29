@@ -1,9 +1,9 @@
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { supabase, errMsg } from '../lib/supabase'
 import { circleLink, listCircles, type Circle } from '../lib/friends'
 import { shareLink } from '../lib/share'
 import { SGroup, SRow } from './SettingsRow'
-import { Sheet } from './Sheet'
+import { Sheet, SheetAction } from './Sheet'
 import { LimitedInput } from './LimitedInput'
 import { ask, notify } from './Dialog'
 import { QrCode } from './Qr'
@@ -37,26 +37,41 @@ export function CircleSheets({ open, setOpen, creating, setCreating, reload, lin
   const [people, setPeople] = useState<Person[]>([])
   const [search, setSearch] = useState('')
 
-  const [busy, setBusy] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const lock = useRef(false)
+  const [was, setWas] = useState<Set<string>>(new Set()) // membres enregistrés
   const [initIn, setInitIn] = useState(0)
   const [hidden, setHidden] = useState(0) // membres qui ne sont pas mes amis : comptés, pas affichés
   // ordre figé au chargement (membres d'abord) : cocher / décocher ne fait pas sauter les lignes
   const loadPeople = (c: Circle) => supabase.rpc('circle_people', { circle: c.id }).then(({ data, error }) => {
     if (error) return notify(errMsg(error))
     const n = (data as Person[]).filter((p) => p.in_circle).length
+    setWas(new Set((data as Person[]).filter((p) => p.in_circle).map((p) => p.id)))
     setInitIn(n); setHidden(Math.max(0, c.members - n))
     setPeople([...(data as Person[])].sort((a, b) => Number(b.in_circle) - Number(a.in_circle) || a.display_name.localeCompare(b.display_name)))
   })
   const manage = (c: Circle) => { setOpen(null); setSearch(''); setPeople([]); setManaging(c); loadPeople(c) }
-  // une touche = ajouter ou retirer (les amitiés déjà créées restent)
-  const toggle = async (p: Person) => {
-    setBusy(p.id)
-    const { data, error } = await supabase.rpc(p.in_circle ? 'circle_remove' : 'circle_add', { circle: managing!.id, who: p.id })
-    setBusy(null)
-    if (error) return notify(errMsg(error))
-    setPeople((xs) => xs.map((x) => x.id === p.id ? { ...x, in_circle: !p.in_circle } : x))
-    if (!p.in_circle && typeof data === 'number' && data > 0) notify(`${p.display_name} ajouté : ${data} nouvel${data > 1 ? 'les' : 'le'} amitié${data > 1 ? 's' : ''}`)
+  // une touche = cocher ou décocher ; rien ne part avant « Enregistrer » (les amitiés déjà créées restent)
+  const toggle = (p: Person) => setPeople((xs) => xs.map((x) => x.id === p.id ? { ...x, in_circle: !x.in_circle } : x))
+  const changed = people.filter((p) => p.in_circle !== was.has(p.id))
+  const savePeople = async () => {
+    if (lock.current) return
+    lock.current = true; setBusy(true)
+    let links = 0
+    for (const p of changed) {
+      const { data, error } = await supabase.rpc(p.in_circle ? 'circle_add' : 'circle_remove', { circle: managing!.id, who: p.id })
+      if (error) { notify(errMsg(error)); break }
+      if (p.in_circle) links += Number(data) || 0
+      setWas((w) => { const n = new Set(w); if (p.in_circle) n.add(p.id); else n.delete(p.id); return n })
+    }
+    lock.current = false; setBusy(false)
+    if (links) notify(`${links} ${links > 1 ? 'nouvelles amitiés' : 'nouvelle amitié'} dans le cercle.`)
     load()
+  }
+  const closePeople = async () => {
+    if (lock.current || (changed.length && !(await ask('Fermer sans enregistrer les membres ?')))) return
+    const c = managing!
+    setManaging(null); setOpen(people.length ? { ...c, members: hidden + was.size } : c)
   }
 
   const run = async (fn: string, args: Record<string, unknown>) => {
@@ -107,7 +122,7 @@ export function CircleSheets({ open, setOpen, creating, setCreating, reload, lin
       </div>}
     </Sheet>
 
-    <Sheet open={!!managing} onClose={() => { const c = managing!; setManaging(null); setOpen(people.length ? { ...c, members: hidden + people.filter((p) => p.in_circle).length } : c) }} title={managing ? `Membres · ${managing.name}` : ''} tall>
+    <Sheet open={!!managing} onClose={closePeople} title={managing ? `Membres · ${managing.name}` : ''} tall>
       {managing && (() => {
         const q = norm(search.trim())
         const list = q ? people.filter((p) => norm(p.display_name).includes(q)) : people
@@ -119,7 +134,7 @@ export function CircleSheets({ open, setOpen, creating, setCreating, reload, lin
           <div className="circle-people">
             {list.map((p, i) => <Fragment key={p.id}>
               {!q && i === initIn && i > 0 && <div className="circle-sep">Mes autres amis</div>}
-              <button className={`circle-person${p.in_circle ? ' in' : ''}${busy === p.id ? ' busy' : ''}`} onClick={() => toggle(p)} aria-pressed={p.in_circle}>
+              <button className={`circle-person${p.in_circle ? ' in' : ''}`} disabled={busy} onClick={() => toggle(p)} aria-pressed={p.in_circle}>
                 <Avatar name={p.display_name} url={p.avatar_url} size={36} />
                 <span>{p.display_name}</span>
                 <span className="check">{p.in_circle && <IconCheck size={16} />}</span>
@@ -127,6 +142,7 @@ export function CircleSheets({ open, setOpen, creating, setCreating, reload, lin
             </Fragment>)}
             {list.length === 0 && <p className="muted small">{q ? 'Aucun ami trouvé.' : 'Chargement…'}</p>}
           </div>
+          {changed.length > 0 && <SheetAction onClick={savePeople} disabled={busy}>{busy ? 'Enregistrement…' : 'Enregistrer'}</SheetAction>}
         </>
       })()}
     </Sheet>
