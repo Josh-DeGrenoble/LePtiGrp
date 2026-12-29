@@ -80,7 +80,10 @@ export function CircleSheets({ open, setOpen, creating, setCreating, reload, lin
     setOpen(null); load()
   }
   const create = async () => {
+    if (lock.current) return  // réseau lent, double appui : le cercle était créé deux fois
+    lock.current = true; setBusy(true)
     const { data, error } = await supabase.rpc('create_circle', { circle_name: name.trim() })
+    lock.current = false; setBusy(false)
     if (error) return notify(errMsg(error))
     setCreating(false); setName(''); await load()
     const c = { ...(data as Circle), members: 1 }
@@ -103,7 +106,7 @@ export function CircleSheets({ open, setOpen, creating, setCreating, reload, lin
     <Sheet open={creating} onClose={() => setCreating(false)} title="Nouveau cercle d'amis" form autoFocus>
       <LimitedInput max={40} placeholder="Nom (ex. : Soirée ski)" value={name} onChange={(e) => setName(e.target.value)} />
       <p className="muted small">Chaque personne qui ouvre son lien devient amie avec toutes celles du cercle. Tu en fais partie d'office.</p>
-      <button className="btn primary wide" disabled={!name.trim()} onClick={create}>Créer le cercle</button>
+      <button className="btn primary wide" disabled={!name.trim() || busy} onClick={create}>{busy ? 'Création…' : 'Créer le cercle'}</button>
     </Sheet>
 
     <Sheet top open={!!open} onClose={() => setOpen(null)} title={open?.name}>
