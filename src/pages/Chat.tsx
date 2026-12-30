@@ -545,6 +545,8 @@ function Chat({ id }: { id: string }) {
           <small>{c.conv?.is_group ? `${c.members.length} membres` : 'Infos de la discussion'}</small></span>
       </Link>
       <HeaderMenu convId={id} />
+      {pinAbove && !active && <button className="pin-up pop-in" onClick={goPin} onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()}
+        aria-label="Remonter au message épinglé précédent"><IconArrowUp size={18} /><IconPin size={14} filled /></button>}
       <button className={`icon-btn chat-filter${active ? ' on' : ''}`} onClick={() => setFilterOpen(true)}
         aria-label={hiddenNew ? `Filtrer les messages (${hiddenNew} nouveaux masqués)` : 'Filtrer les messages'}><IconFilter filled={active} />
         {hiddenNew > 0 && <span className="filter-dot fade-in">{hiddenNew > 3 ? '+' : hiddenNew}</span>}</button>
@@ -553,8 +555,6 @@ function Chat({ id }: { id: string }) {
       {snapRows.length > 0 && <button className="snap-float pop-in" onClick={() => setSnaps(snapRows.flatMap(snapOf))}
         aria-label={`Voir ${snapRows.length} photo${snapRows.length > 1 ? 's' : ''} cachée${snapRows.length > 1 ? 's' : ''}`}>
         <IconImage size={18} />{snapRows.length > 99 ? '99+' : snapRows.length} à voir</button>}
-      {pinAbove && <button className={`pin-up pop-in${!atBottom ? ' raised' : ''}`} onClick={goPin} onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()}
-        aria-label="Remonter au message épinglé précédent"><IconArrowUp size={18} /><IconPin size={14} filled /></button>}
       {!atBottom && <button className="scroll-down pop-in" onClick={toBottom} onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()} aria-label={unseen ? `${unseen} nouveaux messages` : 'Aller en bas'}>
         <IconArrowDown />{unseen > 0 && <span className="scroll-badge">{unseen > 99 ? '99+' : unseen}</span>}</button>}
       {typing.typers.length > 0 && <div className="typing-row fade-in" aria-live="polite"><span className="typing-dots" aria-hidden><i /><i /><i /></span>
