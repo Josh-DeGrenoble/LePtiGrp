@@ -124,7 +124,7 @@ export function LineView({ m, plain, mine, names, onMenu, onPhoto, last, onTap, 
         : plain.status === 'locked' ? <i className="muted">🔒 Message illisible : envoyé avant ton arrivée ou avec une ancienne phrase</i>
         : plain.status === 'invalid' ? <i className="muted">⚠️ Message altéré ou signature invalide</i>
         : plain.debts ? <DebtCard debts={plain.debts} me={me} conv={m.conversation_id} names={names} />
-        : plain.todo ? <TodoCard todo={plain.todo} conv={m.conversation_id} />
+        : plain.todo ? <TodoCard todo={plain.todo} conv={m.conversation_id} at={m.created_at} />
         : renderMentions(m.poll_id ? withPollEmoji(plain.text, pollEmoji) : plain.text, names)}
         {meta}</div>}
       {photo && !plain.text && <span className="msg-meta photo-meta">{hhmm(new Date(m.created_at))}
@@ -206,7 +206,7 @@ export function PendingLine({ p, replyName, names, onRead }: { p: Pending; reply
       {p.photo && <Photo photo={p.photo} />}
       {p.file && (p.file.a ? <VoiceCard f={p.file} /> : <FileCard f={p.file} />)}
       {/* même mise en page que le message envoyé (heure + coche grisée) : rien ne bouge quand il arrive */}
-      {p.content && (p.debts || p.todo ? <div className="bubble-text">{p.debts ? <DebtCard debts={p.debts} me={p.author_id ?? ''} conv={p.conversation_id} /> : <TodoCard todo={p.todo!} conv={p.conversation_id} />}{meta}</div>
+      {p.content && (p.debts || p.todo ? <div className="bubble-text">{p.debts ? <DebtCard debts={p.debts} me={p.author_id ?? ''} conv={p.conversation_id} /> : <TodoCard todo={p.todo!} conv={p.conversation_id} at={p.created_at} />}{meta}</div>
         : <LongText text={p.content} meta={meta} more={p.part?.i === 1} onRead={onRead}>{renderMentions(p.content, names)}</LongText>)}
       {p.failed ? <>
         <div className="line-status">⚠️ Non envoyé</div>

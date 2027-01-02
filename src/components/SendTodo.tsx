@@ -56,9 +56,9 @@ export function SendTodo({ list, todo, people, me, onClose }: { list: List; todo
         {todo.r > 0 && <span className="muted">{todoMore(todo.r)}</span>}
       </div>
       {linked
-        ? <p className="muted small share-hint">Envoyé {conv?.name ? `dans « ${conv.name} »` : 'dans la conversation'}. Toucher le message ouvre le pense-bête.</p>
+        ? <p className="muted small share-hint">Envoyé {conv?.name ? `dans « ${conv.name} »` : 'dans la conversation'}. Le message suit la liste en direct ; le toucher ouvre le pense-bête.</p>
         : <>
-          <p className="muted small share-hint">Envoyé en message privé. Toucher le message ouvre le pense-bête.</p>
+          <p className="muted small share-hint">Envoyé en message privé. Le message suit la liste en direct ; le toucher ouvre le pense-bête.</p>
           <div className="list">{others.map((p) => {
             const friend = friends.includes(p.id), on = chosen.includes(p)
             return <button key={p.id} className={`tag-friend picker-friend${on ? ' on' : ''}`} disabled={!friend || busy} aria-pressed={on}

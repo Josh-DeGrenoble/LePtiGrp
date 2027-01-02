@@ -32,6 +32,7 @@ import { eventWhen, repeatLabel } from '../lib/tools'
 import { TOOL_PATH, type Reaction, Line, Activity, SeenRow, QuickBar, PendingLine, EMOJIS } from './chat/Line'
 import { LongReader } from './chat/LongText'
 import { Composer } from './chat/Composer'
+import { withLiveTodo } from '../lib/todoLive'
 import { isEventCreation, useChatEvents, dispoOf, DispoLines, DispoBar, HoursSheet, saveReply } from '../components/EventDispo'
 import { spanLabel, toMin } from '../lib/dispo'
 import { isPhotoMsg, PhotoGrid } from './chat/Media'
@@ -463,7 +464,8 @@ function Chat({ id }: { id: string }) {
     if (prev && (album || follows(prev, it)) && !alone(prev) && !alone(it) && (album || !(prev.m && seenBy.has(prev.m.id)))) groups[groups.length - 1].push(it)
     else groups.push([it])
   })
-  const selPlain = selected && plainOf(selected)
+  const livePlain = (m: Message) => { const p = plainOf(m); return p && withLiveTodo(p, m.created_at) }  // rappel « reste à prendre » : texte à jour
+  const selPlain = selected && livePlain(selected)
   // nouveaux messages des autres arrivés depuis l'activation du filtre et masqués par lui
   const hiddenNew = active ? shown.filter((m) => m.author_id !== me && Date.parse(m.created_at) > since && !keepMsg(m)).length : 0
   const unseen = atBottom ? 0 : shown.filter((m) => m.author_id !== me && m.kind !== 'activity' && m.kind !== 'member' && !seen.current.has(m.id)).length
@@ -478,7 +480,7 @@ function Chat({ id }: { id: string }) {
   const startReply = (g: Item[], target: HTMLElement) => {
     const m = swipedMsg(g, target)
     if (!m) return
-    const pl = plainOf(m)
+    const pl = livePlain(m)
     const x = pl?.text ? (m.poll_id ? withPollEmoji(pl.text, pollEmojiOf(m.poll_id)) : pl.text).slice(0, 140) : pl?.photo ? (pl.photo.v ? '🎬 Vidéo' : '📷 Photo') : pl?.file ? fileLabel(pl.file) : m.poll_id ? `${pollEmojiOf(m.poll_id)} Sondage` : '…'
     setReply({ c: m.client_id ?? `m${m.id}`, a: m.author_id, x })
   }
