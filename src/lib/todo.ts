@@ -1,4 +1,5 @@
-/** Rappel « reste à prendre » d'un pense-bête envoyé dans le chat : ce que personne n'a encore pris, au moment de l'envoi */
+/** Rappel « reste à prendre » d'un pense-bête envoyé dans le chat : ce que personne n'a encore pris.
+ *  Liste figée à l'envoi (notif, hors ligne) ; la carte du chat, elle, suit le pense-bête (todoLive.ts) */
 import type { TodoRef } from './crypto/core'
 import type { List, ListItem } from './supabase'
 import { sections } from './notes'
